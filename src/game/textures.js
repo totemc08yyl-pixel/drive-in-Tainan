@@ -1,6 +1,9 @@
 // 用程式畫的紋理和共用材質，不必下載圖片。亂數固定，每次開都長一樣。
 import * as THREE from 'three';
 
+// 頂點顏色只在三角形範圍內取樣。否則遠處很小的三角形會算出超過範圍的亮度，泛光後變成白點
+for (const name of ['color_pars_vertex', 'color_pars_fragment']) THREE.ShaderChunk[name] = THREE.ShaderChunk[name].replace('varying vec4 vColor', 'centroid varying vec4 vColor');
+
 // 固定種子的亂數；不用 Math.random，才不會影響派客
 export function seeded(seed) {
   let s = seed;
