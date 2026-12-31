@@ -1,15 +1,19 @@
 import * as THREE from 'three';
 import { createCarModel } from './car-model.js';
+import { createCockpit } from './cockpit.js';
 import { driveStep, STEP } from './drive.js';
 import { createFareScene } from './fare-scene.js';
 import { to3 } from './geometry.js';
 import { Indicator } from './indicator.js';
+import { Glow } from './glow.js';
 import { createInput } from './input.js';
 import { FINISH_BEFORE_M } from './journey.js';
 import { createMinimap } from './minimap.js';
 import { createMotoModel } from './moto-model.js';
 import { distanceText } from './navigator.js';
+import { Particles } from './particles.js';
 import { CAR, createCar, MOTO } from './physics.js';
+import { Probe } from './probe.js';
 import { Resolution, LEVELS, savedLevel, saveLevel } from './quality.js';
 import { RoadNet } from './roadnet.js';
 import { PASS_SCORE } from './rule-settings.js';
@@ -50,7 +54,8 @@ async function start() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.92;
   const scene = new THREE.Scene();
-  const sky = createSky(scene);
+  const sky = createSky(scene, renderer);
+  sky.setRich(savedLevel(phone).rich);
   finish.setReflection(createReflection(renderer, sky));
   const SIGHT_M = phone ? 420 : 650;
   scene.fog = new THREE.Fog(HORIZON, SIGHT_M * 0.22, SIGHT_M);
@@ -77,12 +82,17 @@ async function start() {
   const drawMinimap = createMinimap($('#minimap'), world.tiles);
   const fareScene = createFareScene(scene);
   const traffic = new Traffic(net, { count: phone ? 7 : 15 });
-  const trafficScene = createTrafficScene(scene);
+  const trafficScene = createTrafficScene(scene, { small: phone });
   // 建物和車流都要檢查碰撞
   const solid = { hitBox: (...pose) => world.city.hitBox(...pose) ?? traffic.hitBox(...pose) };
   const models = { car: createCarModel(), moto: createMotoModel() };
   scene.add(models.car.object, models.moto.object);
+  const cockpits = { car: createCockpit('car', models.car), moto: createCockpit('moto', models.moto) };
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 900);
+  let first = savedView(); // 第一人稱
+  const particles = new Particles(scene);
+  let glow = null; // 泛光和即時反射只在高畫質建立
+  let probe = null;
 
   // ---------- 畫質 ----------
   let level = savedLevel(phone);
@@ -100,6 +110,9 @@ async function start() {
     shadow.camera.updateProjectionMatrix();
     shadow.normalBias = level.shadowBias;
     finish.setRich(level.rich);
+    sky.setRich(level.rich);
+    particles.setLevel(level);
+    if (level.rich) { glow ??= new Glow(renderer); probe ??= new Probe(renderer, scene, sky); }
     world.setLevel(level);
     $('#quality').value = level.id;
   }
@@ -238,6 +251,7 @@ async function start() {
       session.begin(car);
       place(car);
       Object.keys(shown).forEach((k) => delete shown[k]);
+      particles.clear();
       traffic.clear(); finished = false; clock = 0; closing = 0; owed = 0;
       nav = session.guide.update(car, 0, session.stop);
       fareScene.clear();
@@ -276,6 +290,7 @@ async function start() {
 
   function onHit(hit) {
     const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
+    if (hit.impactKmh > 6) particles.burst({ x: car.x + Math.cos(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, y: car.y + Math.sin(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, z: car.z }, hit.impactKmh);
     const [charged] = session.referee.collide(what, hit.impactKmh, nav.here, clock);
     if (charged) charges.push(charged); else session.shift?.relocate();
     toast(`撞到${what}。${phone ? '按住煞車' : '按 ↓ '}倒車，或${RESET}${phone ? '' : ' 回到車道'}`, { hit: true, seconds: 5, title: charged ? `碰撞　−${charged.points} 分` : '' });
@@ -314,6 +329,7 @@ async function start() {
     $('#limit').classList.toggle('none', limit === null);
     if (limit !== null) setText('#limit', String(limit));
     $('#speed').classList.toggle('over', over);
+    gauges.limit = limit; gauges.over = over;
     for (const side of ['left', 'right']) { $(`#lamp-${side}`).classList.toggle('lit', lamp.lit === side); $(`#turn-${side}`).classList.toggle('lit', lamp.lit === side); }
   }
 
@@ -369,6 +385,48 @@ async function start() {
     aimSun(view.to[0], -view.to[1]);
   }
 
+  let shownRoad = '';
+  // ---------- 視角 ----------
+  const gauges = { limit: null, over: false };
+  function setView(next) {
+    first = next;
+    saveView(first);
+    $('#view-pick').value = first ? 'first' : 'chase';
+    document.body.classList.toggle('first', first);
+  }
+  $('#view-pick').onchange = () => setView($('#view-pick').value === 'first');
+  $('#eye').addEventListener('pointerdown', (e) => { e.preventDefault(); if (mode === 'driving') setView(!first); });
+  addEventListener('keydown', (e) => { if (e.code === 'KeyC' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && mode === 'driving') setView(!first); });
+  setView(first);
+
+  // 自排變速箱的轉速，只給儀表看，不影響駕駛
+  function engineRpm() {
+    const v = Math.abs(car.speed) * 3.6;
+    const tops = [0, 18, 38, 62, 92, 128, 200];
+    const g = Math.max(1, tops.findIndex((t) => v < t));
+    return 0.8 + (v < 1 ? 0 : 1.1 + ((v - tops[g - 1]) / (tops[g] - tops[g - 1])) * 1.7) + car.throttle * 0.5;
+  }
+  const eyeAt = new THREE.Vector3();
+  const eyeTurn = new THREE.Quaternion();
+  const lookSide = new THREE.Quaternion();
+  const forward = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
+  const up = new THREE.Vector3(0, 1, 0);
+  function firstPerson(model, dt) {
+    model.object.updateMatrixWorld(true);
+    camera.position.copy(model.body.localToWorld(eyeAt.copy(model.eye)));
+    // 頭會保持大致水平，並往彎內看一點
+    glance += ((ride === 'moto' ? 0.45 : 0.32) * car.steer - glance) * (dt ? 1 - Math.exp(-dt * 5) : 1);
+    model.object.getWorldQuaternion(eyeTurn);
+    if (ride === 'moto') eyeTurn.multiply(lookSide.setFromAxisAngle(new THREE.Vector3(1, 0, 0), model.body.rotation.x * 0.55));
+    camera.quaternion.copy(eyeTurn).multiply(lookSide.setFromAxisAngle(up, glance)).multiply(forward).multiply(lookSide.setFromAxisAngle(new THREE.Vector3(1, 0, 0), ride === 'moto' ? -0.13 : -0.075));
+  }
+  let glance = 0;
+  // 玩家的車改映出周圍真實的街景
+  function reflect(model) {
+    const fresh = probe.step(model.object.position, model.object);
+    if (fresh) for (const m of Object.values(models)) m.object.traverse((o) => { if (o.material?.envMap && o.material.userData.own !== false) o.material.envMap = fresh; });
+  }
+
   function render(pose, dt) {
     if (camera.view?.enabled) camera.clearViewOffset();
     const model = models[ride];
@@ -377,6 +435,14 @@ async function start() {
     model.object.position.set(...to3(pose.x, pose.y, pose.z));
     model.object.rotation.set(0, pose.heading, pose.pitch, 'YXZ');
     model.update(car, dt, lamp.lit, session.shift?.state !== 'ride');
+
+    const inside = first && mode !== 'start' && mode !== 'finished';
+    for (const k of Object.keys(cockpits)) cockpits[k].show(inside && k === ride);
+    const { shift } = session;
+    if (inside) {
+      const riding = shift?.state === 'ride';
+      cockpits[ride].update({ speed: Math.round(Math.abs(car.speed) * 3.6), rpm: Math.round(engineRpm() * 10) / 10, gear: car.reversing ? 'R' : 'D', lamp: lamp.lit, brake: car.braking, ...gauges, fare: taxi ? `${riding ? shift.fare : shift.income} 元` : `${session.referee.score} 分`, note: taxi ? (riding ? '載客中' : '空車　本班營業額') : '目前分數', road: shownRoad }, car, dt);
+    }
 
     // 跟車鏡頭：方向稍微落後車身，後方有建物時拉近
     camYaw += wrap(pose.heading - camYaw) * (1 - Math.exp(-dt * 4.5));
@@ -389,17 +455,40 @@ async function start() {
     camera.position.set(...to3(pose.x - dir[0] * d, pose.y - dir[1] * d, pose.z + (ride === 'moto' ? 2.8 : 3.1) + (1 - camReach) * 1.2));
     look.set(...to3(pose.x + dir[0] * 7, pose.y + dir[1] * 7, pose.z + 1));
     camera.lookAt(look);
-    const fov = 58 + Math.min(12, Math.abs(car.speed) * 0.45);
+    if (inside) firstPerson(model, dt);
+    const near = inside ? 0.07 : 0.3;
+    if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
+    const fov = inside ? (ride === 'moto' ? 66 : 64) + Math.min(5, Math.abs(car.speed) * 0.2) : 58 + Math.min(12, Math.abs(car.speed) * 0.45);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
     const ahead = level.shadowReach * 0.55;
     aimSun(model.object.position.x + dir[0] * ahead, model.object.position.z - dir[1] * ahead);
     showcase();
     sky.update(skyTime += dt || 1 / 240);
-    renderer.render(scene, camera);
+    if (level.rich) glow.render(scene, camera); else renderer.render(scene, camera);
+    if (level.rich && mode === 'driving') reflect(model);
+    // 先畫主畫面，陰影圖已經更新，後照鏡直接沿用
+    if (inside) cockpits[ride].renderMirrors(renderer, scene, level.rich);
   }
 
-  world.warm(() => renderer.render(scene, camera));
+  // 每種車、兩種視角和特效都先在地底畫一次，開車途中才不會因為第一次出現而停頓
+  world.warm(() => {
+    const under = { x: car.x, y: car.y, z: -60, heading: 0, speed: 0, braking: false, side: null };
+    trafficScene.update([{ ...under, moto: false, color: 0 }, { ...under, moto: false, color: 0.011 }, { ...under, moto: true, color: 0 }], 0);
+    particles.emit([car.x, -60, -car.y], [0, 0, 0], {});
+    particles.update(0, { car, z: 0, moto: false, off: false, trees: [], height: 100 });
+    const draw = () => (level.rich ? glow.render(scene, camera) : renderer.render(scene, camera));
+    if (level.rich) for (let i = 0; i < 14; i++) reflect(models[ride]);
+    // 乘客、停車區標示這些還沒出現的東西也一起準備
+    const hidden = [];
+    scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    draw();
+    for (const o of hidden) o.visible = false;
+    draw();
+    for (const k of Object.keys(cockpits)) { cockpits[k].show(true); draw(); for (let i = 0; i < 3; i++) cockpits[k].renderMirrors(renderer, scene, true); cockpits[k].show(false); }
+    particles.clear();
+    trafficScene.update([], 0);
+  });
 
   let skyTime = 0;
   let last = performance.now();
@@ -416,7 +505,8 @@ async function start() {
     tilt += (slope - tilt) * k;
     return shownZ;
   }
-  let shownRoad = '';
+  let trees = [];
+  let treesAt = [1e9, 0];
   const frames = [];
   function advance(dt) {
     world.follow(car.x, car.y);
@@ -462,8 +552,10 @@ async function start() {
       $('#gear').textContent = car.reversing ? 'R' : 'D';
     }
     world.updateSignals(clock);
-    trafficScene.update(traffic.cars, clock);
+    trafficScene.update(traffic.cars, clock, mode === 'driving' && !waiting ? dt : 0);
     fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0);
+    if (Math.hypot(car.x - treesAt[0], car.y - treesAt[1]) > 15) { treesAt = [car.x, car.y]; trees = world.props.trees(car.x, car.y); }
+    particles.update(mode === 'driving' && !waiting ? dt : 0, { car, z: car.z, moto: ride === 'moto', off: nav.off, trees, height: renderer.domElement.height });
     const t = owed / STEP;
     if (!$('#hud').hidden) drawMinimap(car, session.leg, dt, session.shift?.target?.atM);
     render({
@@ -495,6 +587,11 @@ async function start() {
   $('#go').textContent = '出發';
   $('#go').focus();
 }
+
+// 記住上次用的視角
+const VIEW_KEY = 'tainan-taxi-view';
+function savedView() { try { return localStorage.getItem(VIEW_KEY) === 'first'; } catch { return false; } }
+function saveView(on) { try { localStorage.setItem(VIEW_KEY, on ? 'first' : 'chase'); } catch { /* 存不了就只在這次有效 */ } }
 
 // 網址加 ?fps 時，在畫面上顯示每秒張數、最慢的一幀和目前解析度
 function createFps(renderer, level) {

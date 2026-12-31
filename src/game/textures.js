@@ -172,13 +172,51 @@ export function groundMaterial({ color, layer, detail, wear, period = 5, grain =
 export function grounded(material) {
   material.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAbove;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAbove = position.y;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAbove;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.55, 1.0, smoothstep(-0.3, 2.4, vAbove));');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAbove;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.55, 1.0, smoothstep(-0.3, 2.4, vAbove));')
+      // 路面曬到太陽後反彈的暖光，越靠近地面越強
+      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.17, 0.145, 0.11) * exp(-max(vAbove, 0.0) * 0.28);\n#include <opaque_fragment>');
   };
   material.customProgramCacheKey = () => 'grounded';
   return material;
 }
 
 // ---------- 車輛與金屬：會映出反射圖的材質 ----------
+// 依物件自己的座標畫細節，不需要貼圖座標。離遠了就淡掉，不會閃爍
+function local(material, key, code) {
+  material.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;\nvarying vec3 vFace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position;\nvFace = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;\nvarying vec3 vFace;\nfloat spin3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${code}`);
+  };
+  material.customProgramCacheKey = () => key;
+  return material;
+}
+const FLAKES = `{
+  float near = 1.0 - smoothstep(0.3, 2.2, length(fwidth(vSpot)) * 420.0);
+  vec3 cell = floor(vSpot * 420.0);
+  vec3 tilt = vec3(spin3(cell), spin3(cell + 17.0), spin3(cell + 43.0)) - 0.5;
+  normal = normalize(normal + tilt * 0.34 * near);
+}`;
+const CARBON = `{
+  vec3 a = abs(vFace);
+  vec2 p = (a.x > a.y && a.x > a.z ? vSpot.zy : a.y > a.z ? vSpot.xz : vSpot.xy) * 260.0;
+  float near = 1.0 - smoothstep(0.25, 0.9, length(fwidth(p)));
+  vec2 c = floor(p);
+  float over = step(mod(c.x + c.y, 4.0), 1.5);
+  vec2 f = fract(p) - 0.5;
+  float strand = 1.0 - 1.6 * (over > 0.5 ? f.x * f.x : f.y * f.y);
+  diffuseColor.rgb *= mix(1.0, mix(0.45, 2.1, over) * strand, near);
+  normal = normalize(normal + (over > 0.5 ? vec3(f.x, 0.0, 0.0) : vec3(0.0, f.y, 0.0)) * 0.5 * near);
+}`;
+const RUBBER = `{
+  float r = length(vSpot.xy);
+  float turn = atan(vSpot.y, vSpot.x) / 6.2831853;
+  float tread = smoothstep(0.945, 0.965, r / 0.33);
+  float groove = smoothstep(0.32, 0.4, abs(fract(vSpot.z * 21.0) - 0.5));
+  float block = smoothstep(0.36, 0.44, abs(fract(turn * 64.0 + abs(vSpot.z) * 3.0) - 0.5));
+  float letters = (1.0 - tread) * step(0.8, r / 0.33) * step(r / 0.33, 0.86) * step(0.45, fract(turn * 46.0)) * step(fract(turn * 2.0), 0.3);
+  diffuseColor.rgb *= 1.0 - 0.7 * tread * max(groove, block);
+  diffuseColor.rgb += letters * 0.05;
+}`;
 const shiny = new Set();
 let reflection = null;
 let rich = true;
@@ -191,6 +229,18 @@ export const finish = {
   matte: (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...extra }),
   // 燈：不套用色調映射，亮起時顏色才夠鮮明
   lamp: (color, extra) => new THREE.MeshLambertMaterial({ color, toneMapped: false, ...extra }),
+  // 金屬漆：底漆裡有細小的亮片，外面一層亮光漆
+  metallic: (color, extra) => { const m = register(new THREE.MeshPhysicalMaterial({ color, roughness: 0.34, metalness: 0.4, specularColor: color, clearcoat: rich ? 0.8 : 0, clearcoatRoughness: 0.03, ...extra }), 0.36); m.userData.coat = 0.8; return local(m, 'flakes', FLAKES); },
+  // 碳纖維：2×2 斜紋編織，外面一層透明漆
+  carbon: (extra) => { const m = register(new THREE.MeshPhysicalMaterial({ color: 0x0e0f11, roughness: 0.42, metalness: 0.2, clearcoat: rich ? 1 : 0, clearcoatRoughness: 0.04, ...extra }), 0.5); m.userData.coat = 1; return local(m, 'carbon', CARBON); },
+  // 橡膠：霧面，胎面有溝紋
+  rubber: (extra, radius = 0.33) => local(new THREE.MeshStandardMaterial({ color: 0x1a1b1c, roughness: 0.94, metalness: 0, ...extra }), `rubber${radius}`, RUBBER.replaceAll('0.33', radius.toFixed(3))),
+  // 透光的深色車窗
+  window: (extra) => register(new THREE.MeshStandardMaterial({ color: 0x0b1113, roughness: 0.04, metalness: 0.2, transparent: true, opacity: 0.66, ...extra }), 1.1),
+  // 塑膠飾條、座椅等，顏色存在頂點
+  trim: (extra) => register(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05, ...extra }), 0.45),
+  // 燈亮起來的強度。高畫質超過 1，才會產生泛光
+  glow: () => (rich ? 3.2 : 1),
   add: register,
   setReflection(texture) { reflection = texture; for (const m of shiny) { m.envMap = texture; m.needsUpdate = true; } },
   setRich(on) { rich = on; for (const m of shiny) if (m.userData.coat) m.clearcoat = on ? m.userData.coat : 0; },

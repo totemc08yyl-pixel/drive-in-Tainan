@@ -1,2 +1,38 @@
-# drive-in-Tainan
-Be a taxi driver in Tainan city
+# 台南計程車
+
+Be a taxi driver in Tainan city.
+
+在瀏覽器裡開計程車或機車，在台南接客、送客、送餐，並遵守交通規則。
+
+- 線上遊玩：<https://totemc08yyl-pixel.github.io/drive-in-Tainan/>
+- 在自己電腦上玩：雙擊 `開始遊戲.cmd`（需要安裝 [Node.js](https://nodejs.org/)）
+
+## 操作
+
+| 按鍵 | 功能 |
+| --- | --- |
+| ↑ W／↓ S | 加速／煞車，停下後再按一次倒車 |
+| ← →／A D | 轉向 |
+| Q／E | 左、右方向燈 |
+| C | 切換車外、車內視角 |
+| R | 回到最近的車道 |
+| Esc | 暫停 |
+
+手機請橫放，用畫面上的按鈕操作。
+
+## 畫質
+
+選單可以選「高」或「低」。手機預設低，電腦預設高。
+
+- 兩種都有：金屬漆、碳纖維和橡膠材質、會轉的輪胎、車燈、車內視角與後照鏡、少量粒子。
+- 只有高畫質：車燈和太陽的泛光、立體雲、車身即時反射周圍街景、較細的陰影。
+
+網址後面加 `?fps` 會顯示每秒張數。
+
+## 素材來源
+
+- 汽車、機車、騎士、街屋、招牌和所有貼圖都由本專案的程式產生，**沒有使用任何外部模型、貼圖或音效**。日後若加入現成模型，只用 CC0 授權，並列在這裡。
+- 道路與建物輪廓：© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，ODbL 授權。
+- 繪圖程式庫：[Three.js](https://threejs.org/)，MIT 授權，放在 `vendor/three/`。
+
+招牌上的店名都是虛構的。淺灰色、沒有窗戶的方塊屋是示意，不是真實建物。本遊戲不能代替正式駕訓。

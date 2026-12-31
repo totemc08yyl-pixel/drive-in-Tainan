@@ -60,7 +60,7 @@ export function addSignals(group, signals, origin, white) {
       if (shown[i] === light) return;
       shown[i] = light;
       dirty = true;
-      ORDER.forEach((name, k) => lamps.setColorAt(i * 3 + k, color.setHex(name === light ? ON[name] : OFF[name])));
+      ORDER.forEach((name, k) => lamps.setColorAt(i * 3 + k, color.setHex(name === light ? ON[name] : OFF[name]).multiplyScalar(name === light ? Math.max(1, finish.glow() * 0.6) : 1)));
     });
     if (dirty) lamps.instanceColor.needsUpdate = true;
   };

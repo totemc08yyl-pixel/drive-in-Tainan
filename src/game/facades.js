@@ -26,10 +26,10 @@ export function cement(size) {
   const n = noise(size, 6, 6, 62);
   return canvasTexture(size, size, (g) => {
     const image = g.createImageData(size, size);
-    n.forEach((v, i) => { const c = 196 + (v - 0.5) * 120; image.data.set([c, c, c * 0.985, 255], i * 4); });
+    n.forEach((v, i) => { const c = 208 + (v - 0.5) * 72; image.data.set([c, c, c * 0.985, 255], i * 4); });
     g.putImageData(image, 0, 0);
     const random = seeded(63);
-    for (let i = 0; i < 40; i++) { const x = random() * size; const h = size * (0.15 + random() * 0.5); const f = g.createLinearGradient(0, 0, 0, h); f.addColorStop(0, `rgba(52,50,46,${(random() * 0.22).toFixed(2)})`); f.addColorStop(1, 'rgba(52,50,46,0)'); g.fillStyle = f; g.fillRect(x, 0, 2 + random() * size * 0.03, h); }
+    for (let i = 0; i < 40; i++) { const x = random() * size; const h = size * (0.15 + random() * 0.5); const f = g.createLinearGradient(0, 0, 0, h); f.addColorStop(0, `rgba(52,50,46,${(random() * 0.15).toFixed(2)})`); f.addColorStop(1, 'rgba(52,50,46,0)'); g.fillStyle = f; g.fillRect(x, 0, 2 + random() * size * 0.03, h); }
   });
 }
 // 浪板：直條起伏。一張 1 公尺寬

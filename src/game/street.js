@@ -343,6 +343,8 @@ export class Props {
   }
 
   set(key, props) { this.lists.set(key, props); this.dirty = true; }
+  // 附近行道樹的位置，給落葉用
+  trees(x, y, reach = 45) { const out = []; for (const list of this.lists.values()) for (const p of list) if (p.kind === 'tree' && Math.hypot(p.p[0] - x, p.p[1] - y) < reach) out.push(p.p); return out; }
   drop(key) { if (this.lists.delete(key)) this.dirty = true; }
   setLevel({ rich }) { Object.assign(this, { reach: rich ? 190 : 95, share: rich ? 1 : 0.55, rich, dirty: true }); }
 

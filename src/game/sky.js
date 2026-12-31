@@ -1,5 +1,6 @@
 // 天空：漸層、太陽光暈和慢慢飄的雲。霧用地平線的顏色，遠處的建築會淡進天空。
 import * as THREE from 'three';
+import { Clouds } from './clouds.js';
 import { noiseField } from './textures.js';
 
 export const HORIZON = 0xc6d5da;
@@ -16,7 +17,8 @@ void main() {
 }`;
 const fragmentShader = /* glsl */`
 uniform vec3 horizon, middle, zenith, sunDir;
-uniform sampler2D clouds;
+uniform sampler2D clouds, volume;
+uniform float deep;
 uniform float time, hdr;
 varying vec3 vDir;
 void main() {
@@ -39,7 +41,12 @@ void main() {
   float toSun = texture2D(clouds, p + drift + normalize(sunDir.xz) * 0.012).r * 0.72 + small * 0.28;
   float lit = clamp(0.62 + (body - toSun) * 5.0 - (body - 0.6) * 0.9, 0.0, 1.0);
   vec3 cloud = mix(vec3(0.56, 0.62, 0.69), vec3(1.0, 0.985, 0.95), lit);
-  c = mix(c, cloud, cover * 0.88);
+  c = mix(c, cloud, cover * 0.88 * (1.0 - deep));
+  // 高畫質改用立體雲
+  vec4 v = texture2D(volume, d.xz / (1.0 + h) * 0.5 + 0.5);
+  c = mix(c, c * (1.0 - v.a) + v.rgb, deep);
+  // 太陽本身比白色更亮，會產生泛光
+  c += deep * (1.0 - hdr) * vec3(1.0, 0.9, 0.7) * smoothstep(0.99972, 0.99994, s) * 9.0 * (1.0 - v.a * 0.92);
 
   // 反射圖要比畫面亮，太陽在車漆上才會有亮點
   c = mix(c, c * c * 1.5 + c * 0.55 + vec3(1.0, 0.9, 0.72) * pow(s, 700.0) * 60.0, hdr);
@@ -49,18 +56,30 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export function createSky(scene) {
+export function createSky(scene, renderer = null) {
   const map = noiseField(256, 4, 5, 11);
   // 不套用色調映射：地平線的顏色才會和霧完全一樣
   const material = new THREE.ShaderMaterial({
     vertexShader, fragmentShader, side: THREE.BackSide, depthWrite: false, toneMapped: false, fog: false,
-    uniforms: { horizon: { value: new THREE.Color(HORIZON) }, middle: { value: new THREE.Color(MID) }, zenith: { value: new THREE.Color(ZENITH) }, sunDir: { value: SUN }, clouds: { value: map }, time: { value: 0 }, hdr: { value: 0 } },
+    uniforms: { horizon: { value: new THREE.Color(HORIZON) }, middle: { value: new THREE.Color(MID) }, zenith: { value: new THREE.Color(ZENITH) }, sunDir: { value: SUN }, clouds: { value: map }, volume: { value: null }, deep: { value: 0 }, time: { value: 0 }, hdr: { value: 0 } },
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), material);
   dome.frustumCulled = false;
   dome.renderOrder = 5; // 其他不透明的東西先畫，被擋住的天空就不用算
   scene.add(dome);
-  return { dome, material, update(t) { material.uniforms.time.value = t; } };
+  let layer = null;
+  return {
+    dome, material,
+    setRich(on) {
+      if (on && renderer) layer ??= new Clouds(renderer, SUN);
+      material.uniforms.deep.value = on && layer ? 1 : 0;
+      if (layer) material.uniforms.volume.value = layer.map;
+    },
+    update(t) {
+      material.uniforms.time.value = t;
+      if (material.uniforms.deep.value && layer.step(t)) material.uniforms.volume.value = layer.map;
+    },
+  };
 }
 
 // 反射圖：天空加上簡化的街道輪廓，開場時算一次。車漆和玻璃映出的是它，不是旁邊真實的建築。

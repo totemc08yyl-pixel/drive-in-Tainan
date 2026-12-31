@@ -1,53 +1,36 @@
-// 用簡單幾何組成的小客車。車頭朝 +x，原點在車身中心的地面上。
+// 玩家的計程車：把造型配上金屬漆、碳纖維、橡膠和玻璃材質，並讓輪胎、車燈和車身動起來。
 import * as THREE from 'three';
+import { AXLES, carShape, driverShape, WHEEL, wheelShape } from './car-shape.js';
 import { canvasTexture } from './geometry.js';
 import { CAR } from './physics.js';
+import { fuse, roundBox } from './shapes.js';
 import { contactShadow, finish } from './textures.js';
 
-// 側面輪廓往寬度方向拉伸
-export function sideShape(points, width, material) {
-  const shape = new THREE.Shape(points.map((p) => new THREE.Vector2(...p)));
-  const g = new THREE.ExtrudeGeometry(shape, { depth: width - 0.12, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 2 });
-  g.translate(0, 0, -(width - 0.12) / 2);
-  const m = new THREE.Mesh(g, material);
-  m.castShadow = true;
-  return m;
-}
-export function box(w, h, d, x, y, z, material) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-  m.position.set(x, y, z);
-  return m;
-}
+export const LIT = { head: 0xfff4dc, tail: 0xff2414, amber: 0xff6a00, reverse: 0xffffff };
 
 export function createCarModel() {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const paint = finish.paint(0xe28a00);
-  const glass = finish.glass();
-  const dark = finish.matte(0x1b1e20);
-  const L = CAR.length / 2;
-
-  body.add(sideShape([[-L + 0.06, 0.34], [L - 0.06, 0.34], [L - 0.08, 0.66], [L - 0.35, 0.8], [0.95, 0.92], [-L + 0.3, 0.95], [-L + 0.06, 0.82]], CAR.width, paint));
-  body.add(sideShape([[-1.85, 0.92], [0.98, 0.92], [0.3, 1.38], [-1.3, 1.4]], CAR.width - 0.22, glass));
-  body.add(sideShape([[-1.3, 1.38], [0.28, 1.36], [0.2, 1.44], [-1.2, 1.46]], CAR.width - 0.2, paint));
-  for (const z of [-0.75, 0.75]) body.add(box(0.1, 0.5, 0.06, -0.45, 1.13, z * 1.06, paint)); // 車門柱
-  body.add(box(0.06, 0.2, 1, L - 0.02, 0.46, 0, dark));
-  body.add(box(0.03, 0.16, 0.38, -L - 0.015, 0.62, 0, finish.matte(0xf4f4f0))); // 空白車牌
-
-  const headlight = finish.lamp(0xfdf8e4, { emissive: 0x6b6650 });
-  const tail = finish.lamp(0x9c1c14, { emissive: 0x2a0000 });
-  const reverse = finish.lamp(0xd8d8d8);
-  const amber = { left: finish.lamp(0xb86a12), right: finish.lamp(0xb86a12) };
-  for (const z of [-0.65, 0.65]) {
-    body.add(box(0.08, 0.13, 0.34, L - 0.05, 0.67, z, headlight));
-    body.add(box(0.06, 0.16, 0.36, -L - 0.01, 0.76, z, tail));
-    body.add(box(0.06, 0.07, 0.18, -L - 0.01, 0.62, z * 0.9, reverse));
-    // 車頭朝 +x，所以左邊是 -z
-    const turn = amber[z < 0 ? 'left' : 'right'];
-    body.add(box(0.1, 0.13, 0.14, L - 0.07, 0.67, z * 1.34, turn), box(0.07, 0.16, 0.16, -L - 0.015, 0.76, z * 1.26, turn), box(0.05, 0.05, 0.1, 0.62, 0.98, z * 1.62, turn));
-    body.add(box(0.16, 0.12, 0.16, 0.72, 0.98, z * 1.5, paint)); // 後照鏡
-  }
+  const shape = carShape();
+  const add = (parts, material, shadow = false, parent = body) => { const m = new THREE.Mesh(fuse(parts), material); m.castShadow = shadow; m.receiveShadow = shadow; parent.add(m); return m; };
+  const trim = finish.trim();
+  add(shape.paint, finish.metallic(0xeb9500), true);
+  const glass = add(shape.glass, finish.window(), true);
+  add([...shape.trim, ...shape.plate], trim, true);
+  const seats = add(shape.cabin, trim);
+  const driver = add(driverShape(), trim);
+  add(shape.chrome, finish.metal(0xffffff, { vertexColors: true, roughness: 0.16, metalness: 1 }));
+  add(shape.carbon, finish.carbon());
+  add(shape.lens, finish.glass(0x22282b));
+  const lamps = {
+    head: finish.lamp(0xe9edf0, { emissive: LIT.head, emissiveIntensity: 0.35 }),
+    tail: finish.lamp(0x8c120d, { emissive: LIT.tail, emissiveIntensity: 0.1 }),
+    reverse: finish.lamp(0xcfd2d3, { emissive: LIT.reverse, emissiveIntensity: 0 }),
+    left: finish.lamp(0xa85f12, { emissive: LIT.amber, emissiveIntensity: 0 }),
+    right: finish.lamp(0xa85f12, { emissive: LIT.amber, emissiveIntensity: 0 }),
+  };
+  for (const name of Object.keys(lamps)) add(shape[name], lamps[name]);
 
   // 車頂燈：空車時亮，載客時熄
   const sign = canvasTexture(256, 96, (g) => {
@@ -55,24 +38,31 @@ export function createCarModel() {
     g.fillStyle = '#1d2a2f'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = '700 66px "Noto Sans TC", sans-serif'; g.fillText('TAXI', 128, 51);
   }, false);
-  const roofLamp = new THREE.MeshLambertMaterial({ map: sign, emissiveMap: sign, emissive: 0x000000 });
-  const plain = finish.matte(0xf2f0e6);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.56), [roofLamp, roofLamp, plain, plain, plain, plain]);
-  roof.position.set(-0.45, 1.56, 0);
-  body.add(roof);
+  const roofLamp = new THREE.MeshLambertMaterial({ map: sign, emissiveMap: sign, emissive: 0x000000, toneMapped: false });
+  add([[roundBox(0.17, 0.17, 0.56, 0.05).translate(-0.4, 1.56, 0), 0xf4f1e4], [roundBox(0.24, 0.03, 0.62, 0.012).translate(-0.4, 1.483, 0), 0x1b1d1f]], trim, true);
+  for (const s of [-1, 1]) {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.13).rotateY((s * Math.PI) / 2), roofLamp);
+    face.position.set(-0.4 + s * 0.0865, 1.56, 0);
+    body.add(face);
+  }
 
-  const tyre = new THREE.CylinderGeometry(0.33, 0.33, 0.22, 20).rotateX(Math.PI / 2);
-  const hub = new THREE.CylinderGeometry(0.2, 0.2, 0.235, 6).rotateX(Math.PI / 2);
+  const { tyre, rim } = wheelShape();
+  const [rubber, alloy] = [finish.rubber(), finish.metal(0xffffff, { vertexColors: true, roughness: 0.28, metalness: 0.9 })];
+  const [tyreShape, rimShape] = [fuse(tyre), fuse(rim)];
+  const caliper = roundBox(0.09, 0.15, 0.07, 0.02);
   const wheels = [];
-  for (const x of [CAR.wheelbase / 2, -CAR.wheelbase / 2]) {
-    for (const z of [-0.8, 0.8]) {
+  for (const x of AXLES) {
+    for (const z of [-WHEEL.z, WHEEL.z]) {
       const steerNode = new THREE.Group();
       const spin = new THREE.Group();
-      const t = new THREE.Mesh(tyre, dark);
+      const t = new THREE.Mesh(tyreShape, rubber);
       t.castShadow = true;
-      spin.add(t, new THREE.Mesh(hub, finish.metal()));
-      steerNode.position.set(x, 0.33, z);
+      spin.add(t, new THREE.Mesh(rimShape, alloy));
+      steerNode.position.set(x, WHEEL.radius, z);
       steerNode.add(spin);
+      const brake = new THREE.Mesh(caliper, finish.paint(0xa3211a));
+      brake.position.set(0.13, 0.02, Math.sign(z) * 0.03);
+      steerNode.add(brake);
       root.add(steerNode);
       wheels.push({ steerNode, spin, front: x > 0 });
     }
@@ -86,10 +76,14 @@ export function createCarModel() {
   let lastSpeed = 0;
   return {
     object: root,
+    body,
+    // 第一人稱：眼睛的位置（車身座標），以及要藏起來的東西
+    eye: new THREE.Vector3(-0.36, 1.19, -0.36),
+    inside(on) { glass.visible = seats.visible = driver.visible = !on; },
     update(car, dt, lit, vacant = true) {
-      roofLamp.emissive.setHex(vacant ? 0x9a8a50 : 0x000000);
+      roofLamp.emissive.setHex(vacant ? 0xb39a4e : 0x000000);
       for (const w of wheels) {
-        w.spin.rotation.z -= (car.speed * dt) / 0.33;
+        w.spin.rotation.z -= (car.speed * dt) / WHEEL.radius;
         if (w.front) w.steerNode.rotation.y = car.steer;
       }
       // 煞車點頭、過彎側傾，幅度很小但能感覺到車重
@@ -102,9 +96,10 @@ export function createCarModel() {
         lastSpeed = car.speed;
       }
       body.rotation.set(roll, 0, pitch);
-      tail.emissive.setHex(car.braking ? 0xff2a18 : 0x2a0000);
-      for (const side of ['left', 'right']) amber[side].emissive.setHex(lit === side ? 0xff9a00 : 0x000000);
-      reverse.emissive.setHex(car.reversing ? 0xffffff : 0x000000);
+      const glow = finish.glow();
+      lamps.tail.emissiveIntensity = car.braking ? glow : 0.1;
+      for (const side of ['left', 'right']) lamps[side].emissiveIntensity = lit === side ? glow : 0;
+      lamps.reverse.emissiveIntensity = car.reversing ? glow : 0;
     },
   };
 }

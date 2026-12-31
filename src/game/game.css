@@ -54,7 +54,7 @@ dt { display: flex; gap: 4px; }
 dd { margin: 0; }
 kbd { min-width: 28px; padding: 1px 7px; font: inherit; font-size: 14px; text-align: center; background: #f1f4f3; border: 1px solid #b9c4c4; border-bottom-width: 3px; border-radius: 5px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.actions label { display: flex; align-items: center; gap: 10px; flex-basis: 100%; font-weight: 600; }
+.actions label { display: flex; align-items: center; gap: 10px; flex: 1 1 40%; font-weight: 600; }
 #fps { position: fixed; left: 50%; bottom: 74px; z-index: 6; transform: translateX(-50%); padding: 2px 10px; font-size: 13px; white-space: nowrap; color: #fff; background: rgb(20 30 34 / .82); border-radius: 5px; font-variant-numeric: tabular-nums; pointer-events: none; }
 button { min-height: 46px; padding: 0 24px; font: inherit; font-weight: 600; color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 7px; cursor: pointer; }
 #go { color: #fff; background: var(--sign); border-color: var(--sign); }
@@ -92,6 +92,7 @@ a { color: var(--ink); }
 #turn-left, #turn-right { bottom: 116px; width: 60px; min-height: 48px; border-radius: 10px; }
 #turn-left { left: calc(28px + env(safe-area-inset-left)); }
 #turn-right { left: calc(124px + env(safe-area-inset-left)); }
+#eye { left: calc(28px + env(safe-area-inset-left)); bottom: 172px; width: 60px; min-height: 40px; border-radius: 10px; }
 #touch #turn-left.lit, #touch #turn-right.lit { color: #0e2a18; background: #3dff8f; }
 #stop { right: calc(116px + env(safe-area-inset-right)); bottom: 16px; width: 88px; height: 80px; border-radius: 14px; }
 #gas { right: calc(16px + env(safe-area-inset-right)); bottom: 16px; width: 88px; height: 116px; border-radius: 14px; }
@@ -131,6 +132,7 @@ a { color: var(--ink); }
   .touch #minimap { width: 96px; height: 96px; }
   #steer span { height: 74px; }
   #turn-left, #turn-right { bottom: 98px; min-height: 40px; }
+  #eye { bottom: 144px; min-height: 36px; }
   #gas { height: 100px; }
   #stop { height: 74px; }
 }
