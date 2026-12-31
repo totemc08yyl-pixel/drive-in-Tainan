@@ -59,7 +59,16 @@ export class World {
     const g = new THREE.PlaneGeometry(0.01, 0.01);
     g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3));
     const samples = new THREE.Group();
-    for (const m of Object.values(streetLooks(this.small))) { const s = m.isLineBasicMaterial ? new THREE.LineSegments(g, m) : new THREE.Mesh(g, m); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; s.position.y = -60; samples.add(s); }
+    for (const m of [...Object.values(this.look), ...Object.values(streetLooks(this.small))]) { const s = m.isLineBasicMaterial ? new THREE.LineSegments(g, m) : new THREE.Mesh(g, m); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; s.position.y = -60; samples.add(s); }
+    // 號誌和牆腳陰影也各放一個樣品
+    const at = { pole: [0, 0], head: [1, 0], stop: [0, 0], lo: 0, hi: 1, half: 1, back: 0, facing: 0 };
+    const below = new THREE.Group();
+    below.position.y = -60;
+    addSignals(below, [at], [0, 0], { ribbon() {} });
+    const skirt = new Skirt([0, 0], 0);
+    skirt.add([[0, 0], [1, 0], [1, 1], [0, 1]]);
+    below.add(skirt.mesh());
+    samples.add(below);
     this.object.add(samples);
     draw();
     samples.removeFromParent();

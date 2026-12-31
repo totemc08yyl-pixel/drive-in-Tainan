@@ -35,6 +35,8 @@ export function createFareScene(scene) {
   scene.add(pin);
   const person = createPerson();
   scene.add(person.root);
+  // 開場時先在地底放一塊，讓遊戲把停車區的材質準備好；第一次顯示停車區時就會換掉
+  for (const m of [fill, line]) { const f = new Flat([0, 0], -60, m); f.ribbon([[0, 0], [1, 0]], 0.5); zone.add(f.mesh()); }
   zone.visible = pin.visible = person.root.visible = false;
 
   const beside = (s, d) => { const p = track.at(s); return [p.x - Math.sin(p.heading) * d, p.y + Math.cos(p.heading) * d]; };

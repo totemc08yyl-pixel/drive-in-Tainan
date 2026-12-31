@@ -480,12 +480,16 @@ async function start() {
     const draw = () => (level.rich ? glow.render(scene, camera) : renderer.render(scene, camera));
     if (level.rich) for (let i = 0; i < 14; i++) reflect(models[ride]);
     // 乘客、停車區標示這些還沒出現的東西也一起準備
-    const hidden = [];
-    scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    const [hidden, culled] = [[], []];
+    scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
     draw();
+    // 車子自己的零件照平常的顯示方式；其他東西留著，連後照鏡裡的版本也準備好
+    const vehicle = (o) => { for (; o; o = o.parent) if (Object.values(models).some((m) => m.object === o)) return true; return false; };
+    for (const o of hidden) if (vehicle(o)) o.visible = false;
+    draw();
+    for (const k of Object.keys(cockpits)) { cockpits[k].show(true); draw(); for (let i = 0; i < 3; i++) cockpits[k].renderMirrors(renderer, scene, true); draw(); cockpits[k].show(false); }
     for (const o of hidden) o.visible = false;
-    draw();
-    for (const k of Object.keys(cockpits)) { cockpits[k].show(true); draw(); for (let i = 0; i < 3; i++) cockpits[k].renderMirrors(renderer, scene, true); cockpits[k].show(false); }
+    for (const o of culled) o.frustumCulled = true;
     particles.clear();
     trafficScene.update([], 0);
   });
