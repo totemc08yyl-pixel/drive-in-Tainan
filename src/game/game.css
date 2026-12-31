@@ -105,21 +105,31 @@ a { color: var(--ink); }
 .touch #trip strong { font-size: 19px; }
 .touch #trip div { gap: 8px; font-size: 14px; }
 .touch #road { top: 8px; padding: 2px 12px; font-size: 16px; }
-.touch #score { top: 10px; right: calc(70px + env(safe-area-inset-right)); padding: 2px 12px; font-size: 14px; }
-.touch #score strong { font-size: 22px; }
-.touch #map-box { top: 62px; right: calc(12px + env(safe-area-inset-right)); bottom: auto; left: auto; }
+/* 右上角：暫停、分數直排在最右邊，小地圖在它們左邊，距離標籤在地圖正下方，都不重疊 */
+.touch #score { top: 60px; right: calc(12px + env(safe-area-inset-right)); width: 48px; padding: 3px 0; font-size: 12px; line-height: 1.3; text-align: center; }
+.touch #score strong { display: block; margin: 0; font-size: 20px; }
+.touch #map-box { top: 8px; right: calc(68px + env(safe-area-inset-right)); bottom: auto; left: auto; }
 .touch #minimap { width: 118px; height: 118px; }
-.touch #remaining { margin-top: -12px; padding: 0 10px; font-size: 13px; }
+.touch #remaining { margin-top: 4px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
 .touch #dash { right: auto; bottom: 14px; left: 50%; transform: translateX(-50%); gap: 8px; }
 .touch #limit { width: 52px; height: 52px; font-size: 21px; border-width: 6px; }
 .touch #speed { padding: 2px 10px 4px; font-size: 13px; }
 .touch #speed strong { font-size: 34px; }
 .touch #gear { margin: 0 2px; font-size: 16px; }
 .touch .lamp { width: 24px; height: 24px; }
-.touch #toast { top: 44px; max-width: 46vw; padding: 5px 14px; font-size: 15px; }
+.touch #toast { top: 78px; max-width: 40vw; padding: 5px 14px; font-size: 15px; }
 .touch #toast strong { font-size: 17px; }
 .touch #keys { display: none; }
 .touch #menu > div { width: min(620px, 100%); padding: 14px 22px; }
 .touch #menu h1 { font-size: 22px; }
 .touch #credit { right: auto; left: 50%; transform: translateX(-50%); padding: 0 6px; font-size: 10px; }
+/* 橫放的手機扣掉網址列後可能不到 320 高 */
+@media (max-height: 330px) {
+  .touch #minimap { width: 96px; height: 96px; }
+  #steer span { height: 74px; }
+  #turn-left, #turn-right { bottom: 98px; min-height: 40px; }
+  #gas { height: 100px; }
+  #stop { height: 74px; }
+}
+@media (max-width: 700px) { .touch #dash .lamp { display: none; } } /* 方向燈按鍵本身會亮 */
 @media (max-width: 520px) { #pick { grid-template-columns: 1fr; } }

@@ -22,6 +22,8 @@ const debug = new URLSearchParams(location.search).has('debug');
 // 主要用手指操作的裝置：顯示觸控按鈕，畫面也畫得省一點
 const phone = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
 document.body.classList.toggle('touch', phone);
+// 手機沒有 R 鍵，回到車道的按鈕在暫停選單裡
+const RESET = phone ? '按暫停選「回到車道」' : '按 R';
 
 async function load(name) {
   const res = await fetch(`data/${name}.json`);
@@ -241,7 +243,7 @@ async function start() {
     const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
     const [charged] = session.referee.collide(what, hit.impactKmh, nav.here, clock);
     if (charged) charges.push(charged); else session.shift?.relocate();
-    toast(`撞到${what}。按 ↓ 倒車，或按 R 回到車道`, { hit: true, seconds: 5, title: charged ? `碰撞　−${charged.points} 分` : '' });
+    toast(`撞到${what}。${phone ? '按住煞車' : '按 ↓ '}倒車，或${RESET}${phone ? '' : ' 回到車道'}`, { hit: true, seconds: 5, title: charged ? `碰撞　−${charged.points} 分` : '' });
   }
   let charges = []; // 這一幀的違規，乘客評價也要用
   function onTaxi({ events, hint }) {
@@ -412,8 +414,8 @@ async function start() {
       if (toastTimer > 0 && (toastTimer -= dt) <= 0) { $('#toast').hidden = true; toastKept = false; }
       if (!toastKept) {
         if (rules.hint) toast(rules.hint, { seconds: 0.4 });
-        if (nav.off) toast('偏離路線了，照箭頭開回去，或按 R 回到最近的車道', { seconds: 0.4 });
-        else if (nav.wrongWay) toast('開反方向了，請找安全的地方迴轉，或按 R', { seconds: 0.4 });
+        if (nav.off) toast(`偏離路線了，照箭頭開回去，或${RESET}`, { seconds: 0.4 });
+        else if (nav.wrongWay) toast(`開反方向了，請找安全的地方迴轉，或${RESET}`, { seconds: 0.4 });
       }
       showNav();
       if (!finished && !taxi && here.s >= session.leg.targetM - FINISH_BEFORE_M && here.d < 14) { finished = true; openMenu('finished'); }
