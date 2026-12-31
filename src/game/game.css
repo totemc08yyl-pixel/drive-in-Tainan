@@ -54,6 +54,8 @@ dt { display: flex; gap: 4px; }
 dd { margin: 0; }
 kbd { min-width: 28px; padding: 1px 7px; font: inherit; font-size: 14px; text-align: center; background: #f1f4f3; border: 1px solid #b9c4c4; border-bottom-width: 3px; border-radius: 5px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.actions label { display: flex; align-items: center; gap: 10px; flex-basis: 100%; font-weight: 600; }
+#fps { position: fixed; left: 50%; bottom: 74px; z-index: 6; transform: translateX(-50%); padding: 2px 10px; font-size: 13px; white-space: nowrap; color: #fff; background: rgb(20 30 34 / .82); border-radius: 5px; font-variant-numeric: tabular-nums; pointer-events: none; }
 button { min-height: 46px; padding: 0 24px; font: inherit; font-weight: 600; color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 7px; cursor: pointer; }
 #go { color: #fff; background: var(--sign); border-color: var(--sign); }
 button:hover { filter: brightness(.93); }
@@ -122,6 +124,7 @@ a { color: var(--ink); }
 .touch #keys { display: none; }
 .touch #menu > div { width: min(620px, 100%); padding: 14px 22px; }
 .touch #menu h1 { font-size: 22px; }
+.touch .actions label { flex-basis: auto; order: 1; }
 .touch #credit { right: auto; left: 50%; transform: translateX(-50%); padding: 0 6px; font-size: 10px; }
 /* 橫放的手機扣掉網址列後可能不到 320 高 */
 @media (max-height: 330px) {

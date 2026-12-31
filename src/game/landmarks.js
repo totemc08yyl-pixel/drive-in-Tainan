@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { canvasTexture, Solid, to3 } from './geometry.js';
 import { gateAt } from './journey.js';
+import { grounded } from './textures.js';
 
 const FONT = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
 function sign(text, width, height, { ink, paper }) {
@@ -22,7 +23,7 @@ export function addLandmarks(group, { gate, station, canopy }) {
 
 function addGate(group, gate) {
   const origin = [gate.x, gate.y];
-  const solid = new Solid(origin, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const solid = new Solid(origin, grounded(new THREE.MeshLambertMaterial({ vertexColors: true })));
   const stone = new THREE.Color(0xd9d2c3);
   for (const p of gate.pillars) solid.prism(p, 0, 5.4, stone);
   for (const p of gate.walls) solid.prism(p, 0, 1.6, stone);
@@ -56,13 +57,13 @@ function addStation(group, station, canopy) {
     g.fillStyle = '#50636c'; g.fillRect(76, 352, 104, 160); // 一樓開口
     g.fillStyle = '#e8e3d8'; g.fillRect(124, 352, 8, 160);
   });
-  const walls = new Solid(origin, new THREE.MeshLambertMaterial({ map: facade, vertexColors: true }));
+  const walls = new Solid(origin, grounded(new THREE.MeshLambertMaterial({ map: facade, vertexColors: true })));
   walls.prism(points, 0, 10.5, cream, { cell: 5, rows: 1 });
   group.add(walls.mesh());
 
   // 屋簷往外凸 0.5 公尺
   const c = points.reduce((s, p) => [s[0] + p[0] / points.length, s[1] + p[1] / points.length], [0, 0]);
-  const plain = new Solid(origin, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const plain = new Solid(origin, grounded(new THREE.MeshLambertMaterial({ vertexColors: true })));
   plain.prism(points.map((p) => { const d = Math.hypot(p[0] - c[0], p[1] - c[1]) || 1; return [p[0] + ((p[0] - c[0]) / d) * 0.5, p[1] + ((p[1] - c[1]) / d) * 0.5]; }), 10.5, 11.1, cream);
 
   // 正面是最靠近廣場（最西側）的那道牆：加車寄與站名

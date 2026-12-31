@@ -1,0 +1,103 @@
+// 天空：漸層、太陽光暈和慢慢飄的雲。霧用地平線的顏色，遠處的建築會淡進天空。
+import * as THREE from 'three';
+import { noiseField } from './textures.js';
+
+export const HORIZON = 0xc6d5da;
+export const SUN = new THREE.Vector3(-55, 95, 40).normalize();
+const MID = 0x86b0d2;
+const ZENITH = 0x3a72ad;
+
+const vertexShader = /* glsl */`
+varying vec3 vDir;
+void main() {
+  vDir = position;
+  vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0);
+  gl_Position = p.xyww; // 永遠在最遠處
+}`;
+const fragmentShader = /* glsl */`
+uniform vec3 horizon, middle, zenith, sunDir;
+uniform sampler2D clouds;
+uniform float time, hdr;
+varying vec3 vDir;
+void main() {
+  vec3 d = normalize(vDir);
+  float h = max(d.y, 0.0);
+  vec3 c = mix(horizon, middle, smoothstep(0.02, 0.3, h));
+  c = mix(c, zenith, smoothstep(0.22, 0.95, h));
+  float s = max(dot(d, sunDir), 0.0);
+  float above = smoothstep(0.02, 0.25, h);
+  c += above * vec3(1.0, 0.86, 0.62) * (pow(s, 9.0) * 0.2 + pow(s, 90.0) * 0.45);
+
+  // 雲層當成高處的一片平面，越靠近地平線越密
+  vec2 p = d.xz / (h + 0.16) * 0.16;
+  vec2 drift = vec2(time * 0.0011, time * 0.0004);
+  float big = texture2D(clouds, p + drift).r;
+  float small = texture2D(clouds, p * 3.1 - drift * 1.7).r;
+  float body = big * 0.72 + small * 0.28;
+  float cover = smoothstep(0.5, 0.68, body) * smoothstep(0.03, 0.2, h);
+  // 往太陽的方向再取一次，比較薄的那側比較亮
+  float toSun = texture2D(clouds, p + drift + normalize(sunDir.xz) * 0.012).r * 0.72 + small * 0.28;
+  float lit = clamp(0.62 + (body - toSun) * 5.0 - (body - 0.6) * 0.9, 0.0, 1.0);
+  vec3 cloud = mix(vec3(0.56, 0.62, 0.69), vec3(1.0, 0.985, 0.95), lit);
+  c = mix(c, cloud, cover * 0.88);
+
+  // 反射圖要比畫面亮，太陽在車漆上才會有亮點
+  c = mix(c, c * c * 1.5 + c * 0.55 + vec3(1.0, 0.9, 0.72) * pow(s, 700.0) * 60.0, hdr);
+  // 加一點雜訊，漸層不會出現一圈一圈的色帶
+  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0 * (1.0 - hdr);
+  gl_FragColor = vec4(c, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+export function createSky(scene) {
+  const map = noiseField(256, 4, 5, 11);
+  // 不套用色調映射：地平線的顏色才會和霧完全一樣
+  const material = new THREE.ShaderMaterial({
+    vertexShader, fragmentShader, side: THREE.BackSide, depthWrite: false, toneMapped: false, fog: false,
+    uniforms: { horizon: { value: new THREE.Color(HORIZON) }, middle: { value: new THREE.Color(MID) }, zenith: { value: new THREE.Color(ZENITH) }, sunDir: { value: SUN }, clouds: { value: map }, time: { value: 0 }, hdr: { value: 0 } },
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), material);
+  dome.frustumCulled = false;
+  dome.renderOrder = 5; // 其他不透明的東西先畫，被擋住的天空就不用算
+  scene.add(dome);
+  return { dome, material, update(t) { material.uniforms.time.value = t; } };
+}
+
+// 反射圖：天空加上簡化的街道輪廓，開場時算一次。車漆和玻璃映出的是它，不是旁邊真實的建築。
+export function createReflection(renderer, sky) {
+  const scene = new THREE.Scene();
+  const { uniforms } = sky.material;
+  uniforms.hdr.value = 1;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16), sky.material);
+  dome.frustumCulled = false;
+  scene.add(dome);
+  const flat = (color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+  const road = new THREE.Mesh(new THREE.CircleGeometry(80, 24).rotateX(-Math.PI / 2), flat(0x3d4142));
+  road.position.y = -1.5;
+  scene.add(road);
+  const walls = [0x8d8375, 0xa59a89, 0x77736c, 0x968a7c].map(flat);
+  const glass = flat(0x46545c);
+  for (let i = 0; i < 26; i++) {
+    // 留出兩個方向的缺口，像站在路中間
+    const a = (i / 26) * Math.PI * 2;
+    if (Math.abs(Math.sin(a)) < 0.3) continue;
+    const high = 7 + ((i * 7) % 5) * 2.6;
+    const house = new THREE.Mesh(new THREE.BoxGeometry(6, high, 11), walls[i % 4]);
+    house.position.set(Math.cos(a) * 34, high / 2 - 1.5, Math.sin(a) * 34);
+    house.lookAt(0, high / 2 - 1.5, 0);
+    scene.add(house);
+    for (let y = 1.5; y < high - 2; y += 3.2) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.2, 9), glass);
+      band.position.copy(house.position).setY(y).multiplyScalar(0.985).setY(y);
+      band.quaternion.copy(house.quaternion);
+      scene.add(band);
+    }
+  }
+  const maker = new THREE.PMREMGenerator(renderer);
+  const { texture } = maker.fromScene(scene, 0.015, 0.1, 200);
+  maker.dispose();
+  uniforms.hdr.value = 0;
+  scene.traverse((m) => { if (m !== dome) { m.geometry?.dispose(); m.material?.dispose(); } });
+  dome.geometry.dispose();
+  return texture;
+}

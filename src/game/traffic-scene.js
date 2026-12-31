@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { box, sideShape } from './car-model.js';
 import { to3 } from './geometry.js';
 import { CAR, MOTO } from './physics.js';
+import { contactShadow, finish } from './textures.js';
 
 const MAX = 15;
 const CAR_PAINTS = [0xf2f2ee, 0xc9cdd0, 0x8d9499, 0x2c3236, 0x8c1f22, 0x274a78, 0xf0b323, 0x6d6a5c];
@@ -26,15 +27,15 @@ const flat = (color) => new THREE.MeshLambertMaterial({ color });
 const wheel = (r, w, x, z) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 14).rotateX(Math.PI / 2), flat(0x1f2427)); m.position.set(x, r, z); return m; };
 
 function carParts() {
-  const [paint, glass, dark, white] = [0xffffff, 0x24333b, 0x22282b, 0xf4f4f0].map(flat);
+  const [paint, glass, dark, white] = [0xffffff, 0xffffff, 0x1b1e20, 0xf4f4f0].map(flat);
   const L = CAR.length / 2;
   return {
     paint: [
       sideShape([[-L + 0.06, 0.34], [L - 0.06, 0.34], [L - 0.08, 0.66], [L - 0.35, 0.8], [0.95, 0.92], [-L + 0.3, 0.95], [-L + 0.06, 0.82]], CAR.width, paint),
       sideShape([[-1.3, 1.38], [0.28, 1.36], [0.2, 1.44], [-1.2, 1.46]], CAR.width - 0.2, paint),
     ],
+    glass: [sideShape([[-1.85, 0.92], [0.98, 0.92], [0.3, 1.38], [-1.3, 1.4]], CAR.width - 0.22, glass)],
     rest: [
-      sideShape([[-1.85, 0.92], [0.98, 0.92], [0.3, 1.38], [-1.3, 1.4]], CAR.width - 0.22, glass),
       box(0.06, 0.2, 1, L - 0.02, 0.46, 0, dark), box(0.03, 0.16, 0.38, -L - 0.015, 0.62, 0, white), box(0.03, 0.16, 0.38, L + 0.02, 0.46, 0, white),
       ...[-0.65, 0.65].map((z) => box(0.08, 0.13, 0.34, L - 0.05, 0.67, z, flat(0xfdf8e4))),
       ...[CAR.wheelbase / 2, -CAR.wheelbase / 2].flatMap((x) => [-0.8, 0.8].map((z) => wheel(0.33, 0.22, x, z))),
@@ -64,7 +65,7 @@ function motoParts() {
 export function createTrafficScene(scene) {
   const kinds = [[carParts(), CAR_PAINTS], [motoParts(), MOTO_PAINTS]].map(([parts, paints]) => {
     const make = (meshes, material, shadow = false) => {
-      const m = new THREE.InstancedMesh(merge(meshes), material, MAX);
+      const m = new THREE.InstancedMesh(meshes.isBufferGeometry ? meshes : merge(meshes), material, MAX);
       m.setColorAt(0, new THREE.Color()); // 先建立顏色欄位，著色器才會用到
       m.castShadow = shadow;
       m.frustumCulled = false;
@@ -73,8 +74,10 @@ export function createTrafficScene(scene) {
       return m;
     };
     const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const glow = new THREE.MeshBasicMaterial();
-    return { paints: paints.map((c) => new THREE.Color(c)), paint: make(parts.paint, solid, true), rest: make(parts.rest, solid, true), tail: make(parts.tail, glow), left: make(parts.turn(-1), glow), right: make(parts.turn(1), glow) };
+    const glow = new THREE.MeshBasicMaterial({ toneMapped: false });
+    const size = parts.glass ? CAR : MOTO;
+    const shade = contactShadow(size.length + 0.8, parts.glass ? size.width + 0.9 : 1.1);
+    return { paints: paints.map((c) => new THREE.Color(c)), shade: make(shade.geometry, shade.material), glass: parts.glass ? make(parts.glass, finish.glass(), true) : null, paint: make(parts.paint, finish.paint(0xffffff, { vertexColors: true }), true), rest: make(parts.rest, solid, true), tail: make(parts.tail, glow), left: make(parts.turn(-1), glow), right: make(parts.turn(1), glow) };
   });
   const [white, tailOff, tailOn, turnOff, turnOn] = [0xffffff, 0x7a1812, 0xff2a18, 0x9a5a14, 0xffa51e].map((c) => new THREE.Color(c));
   const pose = new THREE.Object3D();
@@ -88,8 +91,11 @@ export function createTrafficScene(scene) {
           pose.position.set(...to3(c.x, c.y, c.z));
           pose.rotation.set(0, c.heading, 0);
           pose.updateMatrix();
+          k.shade.setMatrixAt(n, pose.matrix);
+          k.glass?.setMatrixAt(n, pose.matrix);
           for (const [name, color] of [['paint', k.paints[Math.floor(c.color * k.paints.length)]], ['rest', white], ['tail', c.braking ? tailOn : tailOff], ['left', c.side === 'left' && blink ? turnOn : turnOff], ['right', c.side === 'right' && blink ? turnOn : turnOff]]) { k[name].setMatrixAt(n, pose.matrix); k[name].setColorAt(n, color); }
         });
+        for (const m of [k.shade, k.glass]) if (m) { m.count = mine.length; m.instanceMatrix.needsUpdate = true; }
         for (const name of ['paint', 'rest', 'tail', 'left', 'right']) { k[name].count = mine.length; k[name].instanceMatrix.needsUpdate = true; k[name].instanceColor.needsUpdate = true; }
       });
     },

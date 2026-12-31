@@ -2,8 +2,7 @@
 import * as THREE from 'three';
 import { canvasTexture } from './geometry.js';
 import { CAR } from './physics.js';
-
-const lambert = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
+import { contactShadow, finish } from './textures.js';
 
 // 側面輪廓往寬度方向拉伸
 export function sideShape(points, width, material) {
@@ -24,9 +23,9 @@ export function createCarModel() {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const paint = lambert(0xf0b323);
-  const glass = lambert(0x24333b);
-  const dark = lambert(0x22282b);
+  const paint = finish.paint(0xe28a00);
+  const glass = finish.glass();
+  const dark = finish.matte(0x1b1e20);
   const L = CAR.length / 2;
 
   body.add(sideShape([[-L + 0.06, 0.34], [L - 0.06, 0.34], [L - 0.08, 0.66], [L - 0.35, 0.8], [0.95, 0.92], [-L + 0.3, 0.95], [-L + 0.06, 0.82]], CAR.width, paint));
@@ -34,12 +33,12 @@ export function createCarModel() {
   body.add(sideShape([[-1.3, 1.38], [0.28, 1.36], [0.2, 1.44], [-1.2, 1.46]], CAR.width - 0.2, paint));
   for (const z of [-0.75, 0.75]) body.add(box(0.1, 0.5, 0.06, -0.45, 1.13, z * 1.06, paint)); // 車門柱
   body.add(box(0.06, 0.2, 1, L - 0.02, 0.46, 0, dark));
-  body.add(box(0.03, 0.16, 0.38, -L - 0.015, 0.62, 0, lambert(0xf4f4f0))); // 空白車牌
+  body.add(box(0.03, 0.16, 0.38, -L - 0.015, 0.62, 0, finish.matte(0xf4f4f0))); // 空白車牌
 
-  const headlight = lambert(0xfdf8e4, { emissive: 0x6b6650 });
-  const tail = lambert(0x9c1c14, { emissive: 0x2a0000 });
-  const reverse = lambert(0xd8d8d8);
-  const amber = { left: lambert(0xb86a12), right: lambert(0xb86a12) };
+  const headlight = finish.lamp(0xfdf8e4, { emissive: 0x6b6650 });
+  const tail = finish.lamp(0x9c1c14, { emissive: 0x2a0000 });
+  const reverse = finish.lamp(0xd8d8d8);
+  const amber = { left: finish.lamp(0xb86a12), right: finish.lamp(0xb86a12) };
   for (const z of [-0.65, 0.65]) {
     body.add(box(0.08, 0.13, 0.34, L - 0.05, 0.67, z, headlight));
     body.add(box(0.06, 0.16, 0.36, -L - 0.01, 0.76, z, tail));
@@ -57,7 +56,7 @@ export function createCarModel() {
     g.font = '700 66px "Noto Sans TC", sans-serif'; g.fillText('TAXI', 128, 51);
   }, false);
   const roofLamp = new THREE.MeshLambertMaterial({ map: sign, emissiveMap: sign, emissive: 0x000000 });
-  const plain = lambert(0xf2f0e6);
+  const plain = finish.matte(0xf2f0e6);
   const roof = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.56), [roofLamp, roofLamp, plain, plain, plain, plain]);
   roof.position.set(-0.45, 1.56, 0);
   body.add(roof);
@@ -71,13 +70,16 @@ export function createCarModel() {
       const spin = new THREE.Group();
       const t = new THREE.Mesh(tyre, dark);
       t.castShadow = true;
-      spin.add(t, new THREE.Mesh(hub, lambert(0xaab2b5)));
+      spin.add(t, new THREE.Mesh(hub, finish.metal()));
       steerNode.position.set(x, 0.33, z);
       steerNode.add(spin);
       root.add(steerNode);
       wheels.push({ steerNode, spin, front: x > 0 });
     }
   }
+
+  const shade = contactShadow(CAR.length + 0.9, CAR.width + 0.9);
+  root.add(new THREE.Mesh(shade.geometry, shade.material));
 
   let pitch = 0;
   let roll = 0;

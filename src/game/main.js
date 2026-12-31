@@ -10,9 +10,12 @@ import { createMinimap } from './minimap.js';
 import { createMotoModel } from './moto-model.js';
 import { distanceText } from './navigator.js';
 import { CAR, createCar, MOTO } from './physics.js';
+import { Resolution, LEVELS, savedLevel, saveLevel } from './quality.js';
 import { RoadNet } from './roadnet.js';
 import { PASS_SCORE } from './rule-settings.js';
 import { Session } from './session.js';
+import { createReflection, createSky, HORIZON, SUN } from './sky.js';
+import { finish } from './textures.js';
 import { Traffic } from './traffic.js';
 import { createTrafficScene } from './traffic-scene.js';
 import { World } from './world.js';
@@ -43,23 +46,33 @@ async function start() {
 
   // ---------- 場景 ----------
   const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2));
   renderer.shadowMap.enabled = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.92;
   const scene = new THREE.Scene();
-  const sky = new THREE.Color(0xb9d3e2);
-  scene.background = sky;
+  const sky = createSky(scene);
+  finish.setReflection(createReflection(renderer, sky));
   const SIGHT_M = phone ? 420 : 650;
-  scene.fog = new THREE.Fog(sky, SIGHT_M * 0.28, SIGHT_M);
-  scene.add(new THREE.HemisphereLight(0xdfeefa, 0x9a927f, 2));
-  const sun = new THREE.DirectionalLight(0xfff1d8, 2.4);
+  scene.fog = new THREE.Fog(HORIZON, SIGHT_M * 0.22, SIGHT_M);
+  scene.add(new THREE.HemisphereLight(0xd3e0ea, 0x9a8f7c, 1.75));
+  const sun = new THREE.DirectionalLight(0xffead0, 3.5);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(phone ? 1024 : 2048);
-  Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 260 });
-  sun.shadow.normalBias = 0.05;
+  sun.shadow.bias = -0.0002;
   scene.add(sun, sun.target);
+  // 陰影範圍跟著車走。先對齊陰影圖的格子，移動時邊緣才不會抖動
+  const sunRight = new THREE.Vector3(0, 1, 0).cross(SUN).normalize();
+  const sunUp = SUN.clone().cross(sunRight);
+  const spot = new THREE.Vector3();
+  function aimSun(x, z) {
+    const step = (level.shadowReach * 2) / level.shadowMap;
+    spot.set(x, 0, z);
+    for (const axis of [sunRight, sunUp]) { const d = spot.dot(axis); spot.addScaledVector(axis, Math.round(d / step) * step - d); }
+    sun.target.position.copy(spot);
+    sun.position.copy(spot).addScaledVector(SUN, 170);
+  }
 
   const lamp = new Indicator();
-  const world = new World(info, SIGHT_M);
+  const world = new World(info, SIGHT_M, { small: phone });
   scene.add(world.object);
   const drawMinimap = createMinimap($('#minimap'), world.tiles);
   const fareScene = createFareScene(scene);
@@ -70,6 +83,28 @@ async function start() {
   const models = { car: createCarModel(), moto: createMotoModel() };
   scene.add(models.car.object, models.moto.object);
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 900);
+
+  // ---------- 畫質 ----------
+  let level = savedLevel(phone);
+  const resolution = new Resolution();
+  function setLevel(next) {
+    level = next;
+    resolution.reset(level);
+    renderer.setPixelRatio(resolution.ratio);
+    const { shadow } = sun;
+    shadow.mapSize.setScalar(level.shadowMap);
+    shadow.map?.dispose();
+    shadow.map = null;
+    const r = level.shadowReach;
+    Object.assign(shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 340 });
+    shadow.camera.updateProjectionMatrix();
+    shadow.normalBias = level.shadowBias;
+    finish.setRich(level.rich);
+    world.setLevel(level);
+    $('#quality').value = level.id;
+  }
+  $('#quality').onchange = () => { setLevel(LEVELS[$('#quality').value]); saveLevel(level); resize(); };
+  setLevel(level);
 
   // ---------- 車輛狀態 ----------
   const startAt = () => starts[Number($('#from').value)];
@@ -331,8 +366,7 @@ async function start() {
     camera.lookAt(look.set(...to3(...view.to)));
     // 選單在左邊，把畫面主體推到右側
     if (innerWidth > 900) camera.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.17, 0, innerWidth, innerHeight);
-    sun.target.position.set(...to3(view.to[0], view.to[1]));
-    sun.position.copy(sun.target.position).add(look.set(-55, 95, 40));
+    aimSun(view.to[0], -view.to[1]);
   }
 
   function render(pose, dt) {
@@ -358,14 +392,14 @@ async function start() {
     const fov = 58 + Math.min(12, Math.abs(car.speed) * 0.45);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
-    // 陰影範圍跟著車走；對齊格子，陰影邊緣才不會抖動
-    const snap = (v) => Math.round(v / 4) * 4;
-    sun.target.position.set(snap(model.object.position.x + dir[0] * 25), 0, snap(model.object.position.z - dir[1] * 25));
-    sun.position.copy(sun.target.position).add(look.set(-55, 95, 40));
+    const ahead = level.shadowReach * 0.55;
+    aimSun(model.object.position.x + dir[0] * ahead, model.object.position.z - dir[1] * ahead);
     showcase();
+    sky.update(skyTime += dt || 1 / 240);
     renderer.render(scene, camera);
   }
 
+  let skyTime = 0;
   let last = performance.now();
   let owed = 0;
   let waiting = false;
@@ -435,7 +469,10 @@ async function start() {
       heading: previous.heading + wrap(car.heading - previous.heading) * t,
     }, mode === 'driving' ? dt : 0);
   }
+  const showFps = createFps(renderer, () => level);
   function frame(now) {
+    if (mode === 'driving' && resolution.frame(now - last)) { renderer.setPixelRatio(resolution.ratio); resize(); }
+    showFps(now - last);
     advance(Math.min(0.1, (now - last) / 1000));
     last = now;
     if (debug) { frames.push(now); if (frames.length > 120) frames.shift(); }
@@ -455,6 +492,23 @@ async function start() {
   $('#go').disabled = false;
   $('#go').textContent = '出發';
   $('#go').focus();
+}
+
+// 網址加 ?fps 時，在畫面上顯示每秒張數、最慢的一幀和目前解析度
+function createFps(renderer, level) {
+  if (!new URLSearchParams(location.search).has('fps')) return () => {};
+  const box = document.createElement('div');
+  box.id = 'fps';
+  document.body.append(box);
+  let times = [];
+  return (ms) => {
+    times.push(ms);
+    if (times.length < 60) return;
+    const mean = times.reduce((s, t) => s + t, 0) / times.length;
+    box.textContent = `${Math.round(1000 / mean)} FPS　最慢 ${Math.max(...times).toFixed(0)} 毫秒　解析度 ${renderer.getPixelRatio().toFixed(2)}　繪製 ${renderer.info.render.calls} 次`;
+    box.title = level().id;
+    times = [];
+  };
 }
 
 start().catch((err) => {

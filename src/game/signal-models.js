@@ -3,13 +3,14 @@ import * as THREE from 'three';
 import { Solid, to3 } from './geometry.js';
 import { box } from './journey.js';
 import { lightAt } from './signals.js';
+import { finish } from './textures.js';
 
 const OFF = { red: 0x3a1210, yellow: 0x3a2c0c, green: 0x0d3320 };
 const ON = { red: 0xff2b1c, yellow: 0xffc21a, green: 0x1dff8a };
 const ORDER = ['red', 'yellow', 'green']; // 台灣橫式號誌，駕駛看過去由左到右
 const LAMP_H = 5.35;
 
-const metal = new THREE.MeshLambertMaterial({ vertexColors: true });
+const metal = finish.add(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.45 }), 0.7);
 const grey = new THREE.Color(0x8b9396);
 const black = new THREE.Color(0x1c2123);
 const bulb = new THREE.CircleGeometry(0.25, 20);
@@ -33,7 +34,7 @@ export function addSignals(group, signals, origin, white) {
   }
   group.add(solid.mesh());
 
-  const lamps = new THREE.InstancedMesh(bulb, new THREE.MeshBasicMaterial(), signals.length * 3);
+  const lamps = new THREE.InstancedMesh(bulb, new THREE.MeshBasicMaterial({ toneMapped: false }), signals.length * 3);
   lamps.frustumCulled = false;
   lamps.position.set(...to3(...origin));
   const pose = new THREE.Object3D();

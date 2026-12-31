@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Flat, flatMaterial, to3 } from './geometry.js';
 import { HOLD_S, ZONE_M } from './taxi-settings.js';
+import { contactShadow } from './textures.js';
 
 const SHIRTS = [0xc94f3d, 0x3f6fa8, 0x4b8a5b, 0x8a5a9c, 0xd08a2e, 0xe8e6df];
 const WALK_S = 2;
@@ -18,6 +19,8 @@ function createPerson() {
   add(new THREE.SphereGeometry(0.162, 14, 8, 0, 7, 0, 1.5), new THREE.MeshLambertMaterial({ color: 0x1d1a19 }), -0.015, 1.64, 0);
   const arm = (z) => { const g = new THREE.Group(); g.position.set(0, 1.36, z); root.add(g); add(new THREE.CylinderGeometry(0.055, 0.05, 0.56, 8), cloth, 0, -0.28, 0, g); return g; };
   const [left, right] = [arm(-0.26), arm(0.26)];
+  const shade = contactShadow(0.9, 0.9);
+  root.add(new THREE.Mesh(shade.geometry, shade.material));
   return { root, cloth, legs, left, right };
 }
 
@@ -28,7 +31,7 @@ export function createFareScene(scene) {
   const fill = flatMaterial(0xffd23f, 7);
   Object.assign(fill, { transparent: true, opacity: 0.45, depthWrite: false });
   const line = flatMaterial(0xffc400, 8);
-  const pin = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xffc400 }));
+  const pin = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xffc400, toneMapped: false }));
   scene.add(pin);
   const person = createPerson();
   scene.add(person.root);

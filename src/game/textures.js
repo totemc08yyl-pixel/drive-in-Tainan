@@ -1,0 +1,216 @@
+// 用程式畫的紋理和共用材質，不必下載圖片。亂數固定，每次開都長一樣。
+import * as THREE from 'three';
+
+// 固定種子的亂數；不用 Math.random，才不會影響派客
+export function seeded(seed) {
+  let s = seed;
+  return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// 可以無縫接續的雜訊，0 到 1。cells 是最粗一層的格數
+export function noise(size, cells, octaves, seed) {
+  const out = new Float32Array(size * size);
+  const random = seeded(seed);
+  let weight = 0;
+  for (let o = 0, n = cells, amp = 1; o < octaves && n <= size; o++, n *= 2, amp *= 0.5) {
+    const grid = Float32Array.from({ length: n * n }, random);
+    weight += amp;
+    for (let y = 0; y < size; y++) {
+      const fy = (y / size) * n; const y0 = Math.floor(fy); const y1 = (y0 + 1) % n; let ty = fy - y0; ty = ty * ty * (3 - 2 * ty);
+      for (let x = 0; x < size; x++) {
+        const fx = (x / size) * n; const x0 = Math.floor(fx); const x1 = (x0 + 1) % n; let tx = fx - x0; tx = tx * tx * (3 - 2 * tx);
+        const a = grid[y0 * n + x0] + (grid[y0 * n + x1] - grid[y0 * n + x0]) * tx;
+        const b = grid[y1 * n + x0] + (grid[y1 * n + x1] - grid[y1 * n + x0]) * tx;
+        out[y * size + x] += (a + (b - a) * ty) * amp;
+      }
+    }
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= weight;
+  return out;
+}
+
+function dataTexture(size, data) {
+  const t = new THREE.DataTexture(data, size, size);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}
+export function noiseField(size, cells, octaves, seed) {
+  const n = noise(size, cells, octaves, seed);
+  const data = new Uint8Array(size * size * 4);
+  n.forEach((v, i) => data.fill(v * 255, i * 4, i * 4 + 4));
+  return dataTexture(size, data);
+}
+
+// 高度圖轉成一張貼圖：R 是明暗（128 為不變），G、B 是表面傾斜
+function reliefTexture(size, height, shade, slope) {
+  const data = new Uint8Array(size * size * 4);
+  const mean = shade.reduce((s, v) => s + v, 0) / shade.length;
+  const at = (x, y) => height[((y + size) % size) * size + ((x + size) % size)];
+  const byte = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = y * size + x;
+    data[i * 4] = byte(128 + (shade[i] - mean) * 127);
+    data[i * 4 + 1] = byte(128 + (at(x - 1, y) - at(x + 1, y)) * slope);
+    data[i * 4 + 2] = byte(128 + (at(x, y - 1) - at(x, y + 1)) * slope);
+    data[i * 4 + 3] = 255;
+  }
+  return dataTexture(size, data);
+}
+
+// 柏油近看：粗細不一的石子，一張 5 公尺見方
+function asphaltDetail(size) {
+  const random = seeded(21);
+  const soft = noise(size, 16, 4, 22);
+  const height = new Float32Array(size * size);
+  const shade = new Float32Array(size * size);
+  for (let i = 0; i < height.length; i++) { const g = random(); height[i] = g * 0.7 + soft[i] * 0.6; shade[i] = (g - 0.5) * 0.75 + (soft[i] - 0.5) * 0.8 + (g > 0.965 ? 0.75 : 0); }
+  return reliefTexture(size, height, shade, 90);
+}
+// 人行道地磚：錯縫的長方磚，一張 2.5 公尺見方
+function paverDetail(size) {
+  const [cols, rows] = [10, 20];
+  const tone = Array.from({ length: cols * rows }, seeded(31));
+  const grit = noise(size, 64, 3, 32);
+  const height = new Float32Array(size * size);
+  const shade = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const row = Math.floor((y / size) * rows);
+    const across = ((x / size) * cols + (row % 2) * 0.5) % cols;
+    const [fx, fy] = [across % 1, ((y / size) * rows) % 1];
+    // 磚長是磚寬的兩倍，縫寬要一致
+    const edge = Math.min(Math.min(fx, 1 - fx) * 2, Math.min(fy, 1 - fy));
+    const face = Math.min(1, edge / 0.1);
+    const i = y * size + x;
+    height[i] = face + grit[i] * 0.15;
+    shade[i] = (tone[row * cols + Math.floor(across)] - 0.5) * 0.42 + (grit[i] - 0.5) * 0.5 - (1 - face) * 0.6;
+  }
+  return reliefTexture(size, height, shade, 60);
+}
+// 大範圍的變化：深淺、修補方塊、管線回填、裂縫、人孔蓋和油漬。一張 50 公尺見方
+const MACRO_M = 50;
+function wearTexture(size) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  const m = size / MACRO_M;
+  const random = seeded(41);
+  const between = (a, b) => a + (b - a) * random();
+  g.fillStyle = 'rgb(128,128,128)'; g.fillRect(0, 0, size, size);
+  // 每個圖案畫九次，跨過邊界的部分才接得起來
+  const wrapped = (x, y, turn, draw) => { for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) { g.save(); g.translate(x + dx, y + dy); g.rotate(turn); draw(); g.restore(); } };
+  const spot = () => [between(0, size), between(0, size)];
+  const patch = (long, wide, turn) => {
+    const [x, y] = spot();
+    const v = Math.round(random() < 0.7 ? between(78, 104) : between(146, 162));
+    wrapped(x, y, turn, () => { g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, 0, long * m, wide * m); g.strokeStyle = 'rgba(48,48,48,.85)'; g.lineWidth = Math.max(1, 0.05 * m); g.strokeRect(0, 0, long * m, wide * m); });
+  };
+  for (let i = 0; i < 12; i++) patch(between(1.4, 5), between(1, 2.4), (i % 2) * (Math.PI / 2) + between(-0.05, 0.05));
+  for (let i = 0; i < 3; i++) patch(between(12, 24), 0.7, (i % 2) * (Math.PI / 2) + between(-0.02, 0.02));
+  g.lineCap = 'round';
+  for (let i = 0; i < 16; i++) {
+    const [x, y] = spot();
+    const path = [[0, 0]];
+    let a = between(0, 7);
+    for (let k = 0; k < 14; k++) { a += between(-0.7, 0.7); const [px, py] = path.at(-1); const step = between(0.2, 0.6) * m; path.push([px + Math.cos(a) * step, py + Math.sin(a) * step]); }
+    wrapped(x, y, 0, () => { g.strokeStyle = `rgba(40,40,40,${between(0.5, 0.8).toFixed(2)})`; g.lineWidth = Math.max(1, 0.035 * m); g.beginPath(); path.forEach(([px, py], k) => (k ? g.lineTo(px, py) : g.moveTo(px, py))); g.stroke(); });
+  }
+  for (let i = 0; i < 9; i++) {
+    const [x, y] = spot();
+    const r = between(0.4, 1.1) * m;
+    wrapped(x, y, 0, () => { const f = g.createRadialGradient(0, 0, 0, 0, 0, r); f.addColorStop(0, 'rgba(60,60,60,.5)'); f.addColorStop(1, 'rgba(60,60,60,0)'); g.fillStyle = f; g.fillRect(-r, -r, r * 2, r * 2); });
+  }
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = spot();
+    wrapped(x, y, 0, () => { g.fillStyle = 'rgb(84,84,84)'; g.beginPath(); g.arc(0, 0, 0.36 * m, 0, 7); g.fill(); g.strokeStyle = 'rgb(166,166,166)'; g.lineWidth = Math.max(1, 0.06 * m); g.stroke(); });
+  }
+  const image = g.getImageData(0, 0, size, size);
+  const broad = noise(size, 5, 6, 42);
+  for (let i = 0; i < broad.length; i++) { const v = image.data[i * 4] + (broad[i] - 0.5) * 100; image.data[i * 4] = image.data[i * 4 + 1] = image.data[i * 4 + 2] = Math.max(0, Math.min(255, v)); }
+  g.putImageData(image, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+let shared = null;
+export function groundTextures(small) {
+  shared ??= { asphalt: asphaltDetail(512), paver: paverDetail(512), wear: wearTexture(small ? 1024 : 2048) };
+  return shared;
+}
+
+// 貼地的材質。紋理直接用平面座標對位，相鄰的分塊和重疊的路面都接得起來。
+// layer 越大越優先顯示，避免遠處的平面互相閃爍
+export function groundMaterial({ color, layer, detail, wear, period = 5, grain = 0.5, stain = 0.5, bump = 1, roughness = 0.95, ...rest }) {
+  const material = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, polygonOffset: true, polygonOffsetFactor: -layer, polygonOffsetUnits: -layer * 4, ...rest });
+  material.defines.GROUND_BUMP = '';
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { groundDetail: { value: detail }, groundWear: { value: wear }, groundLook: { value: new THREE.Vector4(1 / period, grain, stain, bump) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGround;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;\nuniform sampler2D groundDetail, groundWear;\nuniform vec4 groundLook;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 grainAt = texture2D(groundDetail, vGround * groundLook.x).rgb - 0.502;
+        float wearAt = texture2D(groundWear, vGround / ${MACRO_M.toFixed(1)}).r - 0.502;
+        diffuseColor.rgb *= max(0.0, 1.0 + grainAt.r * 2.0 * groundLook.y) * max(0.0, 1.0 + wearAt * 2.0 * groundLook.z);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + wearAt * 0.5 * groundLook.z, 0.05, 1.0);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        #ifdef GROUND_BUMP
+          normal = normalize(normal + mat3(viewMatrix) * vec3(grainAt.g, 0.0, grainAt.b) * groundLook.w);
+        #endif`);
+  };
+  material.customProgramCacheKey = () => 'ground';
+  return material;
+}
+
+// 牆腳漸暗，建築才像站在地上。用在整棟建物的材質
+export function grounded(material) {
+  material.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAbove;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAbove = position.y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAbove;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.55, 1.0, smoothstep(-0.3, 2.4, vAbove));');
+  };
+  material.customProgramCacheKey = () => 'grounded';
+  return material;
+}
+
+// ---------- 車輛與金屬：會映出反射圖的材質 ----------
+const shiny = new Set();
+let reflection = null;
+let rich = true;
+const register = (material, strength) => { material.envMap = reflection; material.envMapIntensity = strength; shiny.add(material); return material; };
+export const finish = {
+  // 車漆：高畫質多一層亮光漆
+  paint: (color, extra) => { const m = register(new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, metalness: 0.12, clearcoat: rich ? 0.7 : 0, clearcoatRoughness: 0.05, ...extra }), 0.42); m.userData.coat = 0.7; return m; },
+  glass: (color = 0x0d1417, extra) => register(new THREE.MeshStandardMaterial({ color, roughness: 0.06, metalness: 0.35, ...extra }), 1.25),
+  metal: (color = 0xaab2b5, extra) => register(new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.75, ...extra }), 0.9),
+  matte: (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...extra }),
+  // 燈：不套用色調映射，亮起時顏色才夠鮮明
+  lamp: (color, extra) => new THREE.MeshLambertMaterial({ color, toneMapped: false, ...extra }),
+  add: register,
+  setReflection(texture) { reflection = texture; for (const m of shiny) { m.envMap = texture; m.needsUpdate = true; } },
+  setRich(on) { rich = on; for (const m of shiny) if (m.userData.coat) m.clearcoat = on ? m.userData.coat : 0; },
+};
+
+// 車底的接觸陰影：中間深、邊緣柔和
+let blob = null;
+export function contactShadow(length, width) {
+  if (!blob) {
+    const size = 64;
+    const data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const [u, v] = [Math.abs((x + 0.5) / size - 0.5) * 2, Math.abs((y + 0.5) / size - 0.5) * 2];
+      const soft = (t) => { const k = Math.min(1, Math.max(0, (1 - t) / 0.42)); return k * k * (3 - 2 * k); };
+      data[(y * size + x) * 4 + 3] = 205 * soft(u) * soft(v);
+    }
+    const map = dataTexture(size, data);
+    map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+    blob = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -9, polygonOffsetUnits: -36 });
+  }
+  const geometry = new THREE.PlaneGeometry(length, width).rotateX(-Math.PI / 2).translate(0, 0.07, 0);
+  return { geometry, material: blob };
+}

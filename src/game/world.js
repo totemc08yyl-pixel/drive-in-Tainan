@@ -1,19 +1,20 @@
 // 3D 世界：依車子位置載入和卸下分塊。每一幀只做一小段工作，開車時才不會卡頓。
 import * as THREE from 'three';
-import { canvasTexture, cut, Decals, Flat, flatMaterial, lengths, shift, Solid, to3 } from './geometry.js';
+import { canvasTexture, cut, Decals, Flat, lengths, shift, Skirt, Solid, to3 } from './geometry.js';
 import { STATION_ID } from './journey.js';
 import { addLandmarks } from './landmarks.js';
 import { addSignals } from './signal-models.js';
+import { finish, grounded, groundMaterial, groundTextures, seeded } from './textures.js';
 import { City, pairs, tileKey, tileObstacles, tilesAround } from './tiles.js';
 
 const LANE = 3;
 const FLOOR = 3.3;
-const Y = { ground: -0.12, area: -0.08, pavement: 0, asphalt: 0.03, paint: 0.05 };
+const Y = { ground: -0.06, area: -0.04, pavement: 0, asphalt: 0.03, paint: 0.05 };
 const BUDGET_MS = 4;
 
 export class World {
   // sight 是霧的盡頭，看不到的地方不用載入
-  constructor(info, sight) {
+  constructor(info, sight, { small = false } = {}) {
     this.sight = sight;
     this.object = new THREE.Group();
     this.info = info;
@@ -21,17 +22,40 @@ export class World {
     this.city = new City();
     this.tiles = new Map(); // key → { data, group, updateSignals, state }
     this.work = [];
-    this.look = {
-      green: flatMaterial(0x8fa873, 1), water: flatMaterial(0x6f9bb0, 2), pavement: flatMaterial(0xc3beb2, 3), asphalt: flatMaterial(0x4d5254, 4), white: flatMaterial(0xf2f2ec, 5), yellow: flatMaterial(0xe8b52c, 5),
-      real: new THREE.MeshLambertMaterial({ map: windowTexture(), vertexColors: true }), plain: new THREE.MeshLambertMaterial({ map: floorTexture(), vertexColors: true }),
-      text: Object.assign(flatMaterial(0xffffff, 6), { map: roadText(), transparent: true, depthWrite: false }),
-      concrete: new THREE.MeshLambertMaterial({ color: 0xaeb0ab, side: THREE.DoubleSide }),
+    const { asphalt, paver, wear } = groundTextures(small);
+    const ground = (color, layer, options) => groundMaterial({ color, layer, detail: asphalt, wear, ...options });
+    const size = small ? 512 : 1024;
+    // 同一種牆有兩個版本：rich 的窗戶會反光，simple 給低畫質
+    this.walls = {
+      rich: grounded(finish.add(new THREE.MeshStandardMaterial({ map: windowTexture(size, true), ...shine(size), vertexColors: true, color: 0xe2ded8, roughness: 1, metalness: 1 }), 0.6)),
+      simple: grounded(new THREE.MeshLambertMaterial({ map: windowTexture(size, false), vertexColors: true })),
     };
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshLambertMaterial({ color: 0xb1ae9f }));
-    this.ground.rotation.x = -Math.PI / 2;
+    this.look = {
+      green: ground(0x71874f, 1, { grain: 0.95, stain: 0.7, bump: 2 }),
+      water: finish.add(ground(0x2f5563, 2, { grain: 0.1, stain: 0.2, period: 10, bump: 0.12, roughness: 0.12 }), 1),
+      pavement: ground(0xb3aba0, 3, { detail: paver, period: 2.5, grain: 0.62, stain: 0.35, bump: 0.9, roughness: 0.88 }),
+      asphalt: ground(0x565858, 4, { grain: 0.6, stain: 0.62, bump: 1.1, roughness: 0.9 }),
+      white: ground(0xe9e9e2, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }), yellow: ground(0xe0a51d, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }),
+      real: this.walls.simple, plain: grounded(new THREE.MeshLambertMaterial({ map: floorTexture(), vertexColors: true })),
+      text: ground(0xffffff, 6, { map: roadText(), transparent: true, depthWrite: false, grain: 0.2, stain: 0.3, bump: 0.3, roughness: 0.7 }),
+      concrete: new THREE.MeshStandardMaterial({ color: 0xa9aaa4, roughness: 0.9, side: THREE.DoubleSide }),
+    };
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), ground(0xa39d8b, 0, { grain: 0.7, stain: 0.7, bump: 1.4 }));
     this.ground.receiveShadow = true;
     this.object.add(this.ground);
     addLandmarks(this.object, info);
+  }
+
+  // 切換畫質：路面凹凸和窗戶反光。已經建好的分塊也一起換
+  setLevel({ rich }) {
+    for (const m of [...Object.values(this.look), this.ground.material]) {
+      if (m.customProgramCacheKey() !== 'ground') continue;
+      if (rich) m.defines.GROUND_BUMP = ''; else delete m.defines.GROUND_BUMP;
+      m.needsUpdate = true;
+    }
+    this.look.real = rich ? this.walls.rich : this.walls.simple;
+    const other = rich ? this.walls.simple : this.walls.rich;
+    for (const { group } of this.tiles.values()) group?.traverse((m) => { if (m.material === other) m.material = this.look.real; });
   }
 
   // 依位置安排要載入和卸下的分塊
@@ -109,18 +133,24 @@ export class World {
     for (const l of Object.values(layers)) { const m = l.mesh(); if (m) group.add(m); yield; }
 
     const real = new Solid(origin, look.real);
+    const skirt = new Skirt(origin, Y.paint + 0.004);
     for (const [n, b] of data.buildings.entries()) {
       if (b.k === 'roof' || b.id === STATION_ID) continue;
       const { floors, height, color } = guessLook(b);
-      real.prism(pairs(b.p), 0, height, color, { cell: 3.2, rows: floors });
+      real.prism(pairs(b.p), -0.3, height, color, { cell: 3.2, rows: floors });
+      skirt.add(pairs(b.p));
       if (n % 20 === 19) yield;
     }
     let m = real.mesh();
-    if (m) group.add(m);
+    // 建到一半時可能剛好切換畫質，以現在的設定為準
+    if (m) { m.material = look.real; group.add(m); }
     yield;
     const plain = new Solid(origin, look.plain);
-    for (const [n, b] of data.filler.entries()) { plain.prism(pairs(b.p), 0, b.v * FLOOR, PALE[n % 3], { cell: 4, rows: b.v, roof: 0.9 }); if (n % 40 === 39) yield; }
+    for (const [n, b] of data.filler.entries()) { plain.prism(pairs(b.p), -0.3, b.v * FLOOR, PALE[n % 3], { cell: 4, rows: b.v, roof: 0.9 }); skirt.add(pairs(b.p)); if (n % 40 === 39) yield; }
     m = plain.mesh();
+    if (m) group.add(m);
+    yield;
+    m = skirt.mesh();
     if (m) group.add(m);
     yield;
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));
@@ -217,14 +247,48 @@ const roadText = () => canvasTexture(256, 512, (g) => {
   g.fillRect(-32, -8, 30, 7);
   g.restore();
 }, false);
-const windowTexture = () => canvasTexture(128, 128, (g) => {
-  g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128);
-  g.fillStyle = '#e4e4e4'; g.fillRect(0, 118, 128, 6); // 樓層線
-  g.fillStyle = '#c8cccc'; g.fillRect(24, 28, 80, 62); // 窗框
-  g.fillStyle = '#4f6470'; g.fillRect(29, 33, 33, 52); g.fillRect(66, 33, 33, 52);
-  g.fillStyle = '#71899a'; g.fillRect(29, 33, 33, 16); g.fillRect(66, 33, 33, 16);
-});
+// 一張貼圖有 4×4 扇窗，深淺和窗簾各不同，牆面才不會每格都一樣
+const CELLS = 4;
+function eachWindow(g, draw) {
+  const random = seeded(51);
+  const k = g.canvas.width / CELLS / 128;
+  for (let i = 0; i < CELLS * CELLS; i++) { g.save(); g.scale(k, k); g.translate((i % CELLS) * 128, Math.floor(i / CELLS) * 128); draw(random); g.restore(); }
+}
+const PANES = [[29, 33, 33, 52], [66, 33, 33, 52]];
+// reflective 的玻璃顏色是反射的顏色，所以比較亮
+const windowTexture = (size, reflective) => {
+  const t = canvasTexture(size, size, (g) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+    eachWindow(g, (random) => {
+      // 牆面的水痕和髒污
+      for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(90,80,66,${(random() * 0.07).toFixed(3)})`; g.fillRect(random() * 118, random() * 90, 2 + random() * 9, 14 + random() * 38); }
+      g.fillStyle = 'rgba(70,62,52,.22)'; g.fillRect(24, 93, 80, 16);
+      g.fillStyle = '#dcdcd8'; g.fillRect(0, 116, 128, 8); g.fillStyle = 'rgba(60,56,50,.35)'; g.fillRect(0, 124, 128, 3); // 樓層線
+      g.fillStyle = 'rgba(50,48,44,.55)'; g.fillRect(22, 25, 84, 4);
+      g.fillStyle = '#c9cdcd'; g.fillRect(24, 28, 80, 62); // 窗框
+      for (const [x, y, w, h] of PANES) {
+        const v = random();
+        g.fillStyle = reflective ? `rgb(${[112, 128, 134].map((c) => Math.round(c * (0.75 + v * 0.45)))})` : `rgb(${[62, 80, 90].map((c) => Math.round(c * (0.8 + v * 0.5)))})`;
+        g.fillRect(x, y, w, h);
+        if (random() < 0.3) { g.fillStyle = ['#cfc6b2', '#b9c0be', '#a98f72'][Math.floor(random() * 3)]; g.fillRect(x, y, w, h * (0.35 + random() * 0.6)); }
+        else if (!reflective) { g.fillStyle = '#71899a'; g.fillRect(x, y, w, 16); }
+      }
+    });
+  });
+  t.repeat.setScalar(1 / CELLS);
+  return t;
+};
+// 哪裡是玻璃：綠色是粗糙度，藍色是金屬感
+const shine = (size) => {
+  const t = canvasTexture(size / 2, size / 2, (g) => {
+    g.fillStyle = 'rgb(0,235,0)'; g.fillRect(0, 0, size, size);
+    eachWindow(g, () => { g.fillStyle = 'rgb(0,90,120)'; g.fillRect(24, 28, 80, 62); g.fillStyle = 'rgb(0,22,215)'; for (const p of PANES) g.fillRect(...p); });
+  });
+  t.colorSpace = THREE.NoColorSpace;
+  t.repeat.setScalar(1 / CELLS);
+  return { roughnessMap: t, metalnessMap: t };
+};
 const floorTexture = () => canvasTexture(64, 64, (g) => {
   g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#d9dcdc'; g.fillRect(0, 58, 64, 4);
+  g.fillStyle = '#d0d3d3'; g.fillRect(0, 58, 64, 4);
 });

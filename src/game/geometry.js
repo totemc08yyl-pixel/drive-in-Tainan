@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 
 export const to3 = (x, y, h = 0) => [x, h, -y];
-// 貼地的面。layer 越大越優先顯示，避免遠處的平面互相閃爍
-export const flatMaterial = (color, layer) => new THREE.MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: -layer, polygonOffsetUnits: -layer * 4 });
+// 貼地的標示（停車區、路面字），不套用色調映射才夠醒目。layer 越大越優先顯示，避免遠處的平面互相閃爍
+export const flatMaterial = (color, layer) => new THREE.MeshLambertMaterial({ color, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -layer, polygonOffsetUnits: -layer * 4 });
 
 export class Flat {
   constructor(origin, y, material) { Object.assign(this, { origin, y, material, pos: [], index: [] }); }
@@ -74,6 +74,39 @@ export class Decals {
     const m = new THREE.Mesh(g, this.material);
     m.position.set(...to3(...this.origin));
     m.receiveShadow = true;
+    return m;
+  }
+}
+
+// 建築四周地面的漸暗帶：貼著牆最深，往外 width 公尺變成透明
+const skirtMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6.5, polygonOffsetUnits: -26 });
+export class Skirt {
+  constructor(origin, y, width = 1.6, dark = 0.5) { Object.assign(this, { origin, y, width, dark, pos: [], alpha: [], index: [] }); }
+
+  add(raw) {
+    const points = signedArea(raw) > 0 ? raw : [...raw].reverse();
+    const n = points.length;
+    const start = this.pos.length / 3;
+    points.forEach((p, i) => {
+      const n1 = normal(points[(i + n - 1) % n], p);
+      const n2 = normal(p, points[(i + 1) % n]);
+      const m = [n1[0] + n2[0], n1[1] + n2[1]];
+      const k = -this.width * Math.min(1.6, 2 / Math.max(0.2, m[0] ** 2 + m[1] ** 2));
+      this.pos.push(...to3(p[0] - this.origin[0], p[1] - this.origin[1], this.y), ...to3(p[0] + m[0] * k - this.origin[0], p[1] + m[1] * k - this.origin[1], this.y));
+      this.alpha.push(this.dark, 0);
+      const [a, b] = [start + i * 2, start + ((i + 1) % n) * 2];
+      this.index.push(a, a + 1, b + 1, a, b + 1, b);
+    });
+  }
+
+  mesh() {
+    if (!this.index.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(this.alpha.flatMap((a) => [0, 0, 0, a * 255])), 4, true));
+    g.setIndex(this.index);
+    const m = new THREE.Mesh(g, skirtMaterial);
+    m.position.set(...to3(...this.origin));
     return m;
   }
 }
