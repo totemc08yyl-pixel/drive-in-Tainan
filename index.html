@@ -81,9 +81,12 @@
   </div>
   <script>
     // 遊戲程式本身下載失敗時，main.js 沒機會顯示錯誤，由這裡說明
+    // 自己電腦上是伺服器沒開；發布到網路上則是網路問題或漏傳檔案
+    window.local = ['localhost', '127.0.0.1'].includes(location.hostname);
+    window.OFFLINE = window.local ? '連不到遊戲伺服器。請在遊戲資料夾裡雙擊「開始遊戲.cmd」，再重新整理這一頁。' : '遊戲檔案下載失敗。請檢查網路，再重新整理這一頁。';
     function loadFailed() {
       document.querySelector('#menu-title').textContent = '無法載入遊戲';
-      document.querySelector('#menu-text').textContent = '連不到遊戲伺服器。請在遊戲資料夾裡雙擊「開始遊戲.cmd」，再重新整理這一頁。';
+      document.querySelector('#menu-text').textContent = OFFLINE;
       document.querySelector('#go').hidden = true;
     }
   </script>

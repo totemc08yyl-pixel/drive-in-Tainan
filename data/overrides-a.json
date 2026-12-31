@@ -1,0 +1,957 @@
+{
+  "說明": [
+    "這個檔案由你手動填寫。null 代表還沒確認；重跑 npm run build 不會蓋掉已填的值。",
+    "segments：maxspeed 填公里數；lanes 填行車方向的車道數；motorcycleBan 填禁行機車的車道，最內側是 1，例如 [1]，沒有就填 []。",
+    "junctions：signal 填 \"signal\"（紅綠燈）、\"blink\"（閃光號誌）或 \"none\"（沒有號誌）；twoStageLeft 填 true 或 false。",
+    "timing 填行車方向的綠燈、黃燈、紅燈秒數，例如 [40, 3, 32]；null 代表用遊戲預設值。",
+    "「位置」和「名稱」只供辨認，每次建置會自動更新。"
+  ],
+  "segments": {
+    "41389174": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "大同路二段",
+      "位置": "5.93 km–6.37 km"
+    },
+    "158895303": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "北門路一段",
+      "位置": "8.48 km–8.73 km"
+    },
+    "160253727": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "北門路一段",
+      "位置": "7.90 km–7.91 km"
+    },
+    "160253730": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "東門圓環",
+      "位置": "7.80 km–7.90 km"
+    },
+    "201113765": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "二仁路二段",
+      "位置": "1.07 km–1.46 km"
+    },
+    "201113766": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "二仁路二段",
+      "位置": "1.94 km–1.95 km"
+    },
+    "227913938": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "大同路一段",
+      "位置": "6.95 km–7.36 km"
+    },
+    "297896460": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "大同路二段",
+      "位置": "6.92 km–6.95 km"
+    },
+    "297906541": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "（校門聯絡道）",
+      "位置": "0.00 km–0.03 km"
+    },
+    "297906555": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "二仁路一段",
+      "位置": "0.03 km–0.30 km"
+    },
+    "297906560": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "二仁路二段",
+      "位置": "1.95 km–2.71 km"
+    },
+    "297906572": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "大同路三段",
+      "位置": "3.67 km–4.58 km"
+    },
+    "298271086": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "大同路二段",
+      "位置": "5.37 km–5.92 km"
+    },
+    "304346062": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "二仁路二段",
+      "位置": "1.64 km–1.94 km"
+    },
+    "304476025": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "大同路一段",
+      "位置": "7.36 km–7.80 km"
+    },
+    "304973679": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "大同路二段",
+      "位置": "6.37 km–6.92 km"
+    },
+    "307096544": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "北門路一段",
+      "位置": "7.91 km–8.48 km"
+    },
+    "375059715": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "二仁路一段",
+      "位置": "0.88 km–1.07 km"
+    },
+    "420813172": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "大同路二段",
+      "位置": "4.58 km–5.03 km"
+    },
+    "425557375": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "二仁路一段",
+      "位置": "0.85 km–0.88 km"
+    },
+    "425557376": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "二仁路一段",
+      "位置": "0.30 km–0.83 km"
+    },
+    "667223548": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "二仁路二段",
+      "位置": "1.46 km–1.64 km"
+    },
+    "667373654": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "大同路三段",
+      "位置": "2.71 km–3.67 km"
+    },
+    "842768106": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "大同路二段",
+      "位置": "5.05 km–5.37 km"
+    },
+    "963990523": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "大同路二段",
+      "位置": "5.92 km–5.93 km"
+    },
+    "1134541032": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "北門路一段",
+      "位置": "8.73 km–8.74 km"
+    },
+    "1335901401": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "二仁路一段",
+      "位置": "0.83 km–0.85 km"
+    },
+    "1507992351": {
+      "maxspeed": null,
+      "lanes": null,
+      "motorcycleBan": null,
+      "note": "",
+      "名稱": "大同路二段",
+      "位置": "5.03 km–5.05 km"
+    }
+  },
+  "junctions": {
+    "265251577": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 國民路",
+      "位置": "5.37 km"
+    },
+    "265766478": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段／東門圓環 × 東門路",
+      "位置": "7.79 km"
+    },
+    "265766479": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 五妃街",
+      "位置": "7.12 km"
+    },
+    "265766571": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段112巷、大同路二段45巷",
+      "位置": "6.80 km"
+    },
+    "296967552": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 中華東路三段、中華南路一段、中華東路三段618巷",
+      "位置": "5.93 km"
+    },
+    "296968002": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大林路",
+      "位置": "6.37 km"
+    },
+    "296972728": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "北門路一段 × 青年路",
+      "位置": "8.15 km"
+    },
+    "459517099": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 府連路、開山路、法華街",
+      "位置": "7.36 km"
+    },
+    "506230611": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "東門圓環／北門路一段 × 東門路",
+      "位置": "7.90 km"
+    },
+    "848412899": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "北門路一段 × 衛民街、興華街",
+      "位置": "8.29 km"
+    },
+    "864831517": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "北門路一段 × 無名出入口",
+      "位置": "8.74 km"
+    },
+    "1240617938": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段／大同路一段 × 林森路一段、健康路一段、迴轉道",
+      "位置": "6.94 km"
+    },
+    "1268711625": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "北門路一段 × 北門路一段161巷",
+      "位置": "8.63 km"
+    },
+    "1649165602": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "北門路一段 × 民族路二段、民族路一段",
+      "位置": "8.48 km"
+    },
+    "1714162049": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段482巷",
+      "位置": "6.00 km"
+    },
+    "1714162098": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 榮譽街",
+      "位置": "6.07 km"
+    },
+    "1714162137": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段430巷",
+      "位置": "6.12 km"
+    },
+    "1714162196": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段406巷、立德二路",
+      "位置": "6.20 km"
+    },
+    "1714162269": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段186巷",
+      "位置": "6.47 km"
+    },
+    "1714162276": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 立德十一路、大同路二段164巷",
+      "位置": "6.57 km"
+    },
+    "1714162281": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段136巷",
+      "位置": "6.70 km"
+    },
+    "1714162329": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 大同路一段156巷、大同路一段197巷",
+      "位置": "7.27 km"
+    },
+    "1714205957": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 大同路一段155巷",
+      "位置": "7.42 km"
+    },
+    "1714205963": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 大同路一段141巷",
+      "位置": "7.46 km"
+    },
+    "1714205993": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 樹林街一段",
+      "位置": "7.55 km"
+    },
+    "1714206032": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 大同路一段73巷、大同路一段70巷",
+      "位置": "7.62 km"
+    },
+    "1723635502": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "北門路一段 × 北門路一段123巷",
+      "位置": "8.53 km"
+    },
+    "1723635522": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "北門路一段 × 無名出入口",
+      "位置": "8.59 km"
+    },
+    "1727367524": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 健康路一段、大同路二段100巷",
+      "位置": "6.90 km"
+    },
+    "1727568946": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 立德八路",
+      "位置": "6.40 km"
+    },
+    "1727568960": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 立德十路",
+      "位置": "6.53 km"
+    },
+    "1728838474": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 大同路一段329巷",
+      "位置": "6.98 km"
+    },
+    "1728838482": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 大同路一段250巷",
+      "位置": "7.01 km"
+    },
+    "1728838502": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 大同路一段238巷",
+      "位置": "7.05 km"
+    },
+    "1728838513": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 大同路一段275巷",
+      "位置": "7.10 km"
+    },
+    "1728838553": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 大同路一段241巷",
+      "位置": "7.18 km"
+    },
+    "1728838613": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 大同路一段115巷",
+      "位置": "7.52 km"
+    },
+    "1728838631": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 府東街、大同路一段56巷",
+      "位置": "7.65 km"
+    },
+    "1728838644": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 大同路一段46巷",
+      "位置": "7.67 km"
+    },
+    "1728838664": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 大同路一段53巷",
+      "位置": "7.70 km"
+    },
+    "1728838678": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 大同路一段22巷、大同路一段45巷",
+      "位置": "7.73 km"
+    },
+    "1733000062": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "二仁路二段 × 文華路二段、機場路",
+      "位置": "1.95 km"
+    },
+    "1733000097": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "二仁路二段／大同路三段 × 文賢路一段",
+      "位置": "2.71 km"
+    },
+    "1733000103": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路三段 × 分隔島開口或迴轉處",
+      "位置": "2.93 km"
+    },
+    "1733000144": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路三段 × 無名出入口",
+      "位置": "3.14 km"
+    },
+    "1733000163": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路三段 × 分隔島開口或迴轉處",
+      "位置": "3.26 km"
+    },
+    "1733000186": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路三段 × 大同路三段490巷",
+      "位置": "3.67 km"
+    },
+    "1733000201": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路三段／大同路二段 × 保仁路",
+      "位置": "4.58 km"
+    },
+    "1733179096": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路三段 × 亞航街、大同路三段456巷",
+      "位置": "3.73 km"
+    },
+    "1859387439": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "二仁路一段 × 保安路一段",
+      "位置": "0.30 km"
+    },
+    "1859387445": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "二仁路一段 × 機車專用道",
+      "位置": "0.81 km"
+    },
+    "1859387453": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "二仁路一段（路段中號誌）",
+      "位置": "0.93 km"
+    },
+    "1859387640": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "二仁路二段 × 無名巷道",
+      "位置": "1.46 km"
+    },
+    "1859484476": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "（校門聯絡道）／二仁路一段 × 分隔島開口或迴轉處",
+      "位置": "0.03 km"
+    },
+    "1859770931": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "二仁路一段 × 無名出入口",
+      "位置": "0.24 km"
+    },
+    "2194019686": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段750巷",
+      "位置": "5.18 km"
+    },
+    "2194019748": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段656巷",
+      "位置": "5.48 km"
+    },
+    "2194019841": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段403巷",
+      "位置": "5.86 km"
+    },
+    "2194019906": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段354巷",
+      "位置": "6.31 km"
+    },
+    "2199137143": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "北門路一段 × 北門路一段51巷",
+      "位置": "8.00 km"
+    },
+    "2455237841": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "二仁路二段 × 無名出入口",
+      "位置": "1.64 km"
+    },
+    "2628051603": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段61巷",
+      "位置": "6.75 km"
+    },
+    "2628051608": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段18巷",
+      "位置": "6.86 km"
+    },
+    "3018090724": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路三段 × 亞航街",
+      "位置": "4.33 km"
+    },
+    "3670530705": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "二仁路二段 × 無名巷道",
+      "位置": "2.12 km"
+    },
+    "3670530714": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "二仁路二段 × 德糖路",
+      "位置": "2.45 km"
+    },
+    "4052189089": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "二仁路二段（路段中號誌）",
+      "位置": "1.32 km"
+    },
+    "4083169271": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 無名巷道",
+      "位置": "5.61 km"
+    },
+    "4083169273": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段640巷",
+      "位置": "5.52 km"
+    },
+    "4083169275": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段620巷",
+      "位置": "5.57 km"
+    },
+    "4083169277": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 無名巷道",
+      "位置": "5.26 km"
+    },
+    "4083169279": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 無名巷道",
+      "位置": "5.33 km"
+    },
+    "4083169281": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 無名巷道",
+      "位置": "5.29 km"
+    },
+    "4083169283": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 無名巷道",
+      "位置": "5.22 km"
+    },
+    "4083169285": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 無名巷道",
+      "位置": "5.14 km"
+    },
+    "4083169287": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 無名巷道",
+      "位置": "5.07 km"
+    },
+    "4083169289": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 無名巷道",
+      "位置": "5.11 km"
+    },
+    "9001680114": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "二仁路一段 × 二仁路一段315巷",
+      "位置": "0.42 km"
+    },
+    "8919650488": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路三段 × 分隔島開口或迴轉處",
+      "位置": "3.10 km"
+    },
+    "8919297741": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路三段 × 大同路三段358巷",
+      "位置": "3.92 km"
+    },
+    "10814870515": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 分隔島開口或迴轉處",
+      "位置": "4.96 km"
+    },
+    "10814870518": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 分隔島開口或迴轉處",
+      "位置": "5.00 km"
+    },
+    "7862030842": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 生產路",
+      "位置": "5.04 km"
+    },
+    "11036919278": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段449巷、公英一街、大同路二段403巷",
+      "位置": "5.76 km"
+    },
+    "7293565674": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路二段 × 大同路二段97巷",
+      "位置": "6.63 km"
+    },
+    "12761591449": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "大同路一段 × 無名出入口",
+      "位置": "7.25 km"
+    },
+    "5400609493": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "北門路一段 × 青年路",
+      "位置": "8.20 km"
+    },
+    "13108127754": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "北門路一段 × 無名出入口",
+      "位置": "8.34 km"
+    },
+    "13108127753": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "北門路一段 × 無名出入口",
+      "位置": "8.42 km"
+    },
+    "5493973972": {
+      "signal": null,
+      "timing": null,
+      "twoStageLeft": null,
+      "note": "",
+      "名稱": "北門路一段 × 北門路一段161巷",
+      "位置": "8.66 km"
+    }
+  }
+}

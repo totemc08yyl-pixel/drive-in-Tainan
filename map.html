@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>路線 A 資料檢視｜台南開車遊戲</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="src/viewer.css">
+</head>
+<body>
+  <main id="map-wrap">
+    <canvas id="map" tabindex="0" aria-label="路線 A 俯視圖。拖曳移動，滾輪或加減鍵縮放。"></canvas>
+    <div id="controls">
+      <button id="zoom-in" type="button" aria-label="放大">＋</button>
+      <button id="zoom-out" type="button" aria-label="縮小">－</button>
+      <button id="fit" type="button">全程</button>
+    </div>
+    <div id="tip" role="status" hidden></div>
+    <div id="scale"><span></span></div>
+    <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+  </main>
+  <aside>
+    <header>
+      <h1>路線 A 資料檢視</h1>
+      <p id="route-info">讀取中…</p>
+      <p><a href="./">回到試駕</a></p>
+    </header>
+    <div id="tabs" role="tablist" aria-label="資料種類"></div>
+    <section id="panel" role="tabpanel" aria-labelledby="tab-signals">
+      <p id="summary"></p>
+      <div id="legend"></div>
+      <label id="filter" hidden><input type="checkbox"> <span></span></label>
+      <ol id="list"></ol>
+    </section>
+  </aside>
+  <script type="module" src="src/viewer.js"></script>
+</body>
+</html>

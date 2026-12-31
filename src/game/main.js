@@ -1,0 +1,463 @@
+import * as THREE from 'three';
+import { createCarModel } from './car-model.js';
+import { driveStep, STEP } from './drive.js';
+import { createFareScene } from './fare-scene.js';
+import { to3 } from './geometry.js';
+import { Indicator } from './indicator.js';
+import { createInput } from './input.js';
+import { FINISH_BEFORE_M } from './journey.js';
+import { createMinimap } from './minimap.js';
+import { createMotoModel } from './moto-model.js';
+import { distanceText } from './navigator.js';
+import { CAR, createCar, MOTO } from './physics.js';
+import { RoadNet } from './roadnet.js';
+import { PASS_SCORE } from './rule-settings.js';
+import { Session } from './session.js';
+import { Traffic } from './traffic.js';
+import { createTrafficScene } from './traffic-scene.js';
+import { World } from './world.js';
+
+const $ = (sel) => document.querySelector(sel);
+const debug = new URLSearchParams(location.search).has('debug');
+// 主要用手指操作的裝置：顯示觸控按鈕，畫面也畫得省一點
+const phone = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
+document.body.classList.toggle('touch', phone);
+
+async function load(name) {
+  const res = await fetch(`data/${name}.json`);
+  if (!res.ok) throw new Error(`讀不到 data/${name}.json`);
+  return res.json();
+}
+
+async function start() {
+  const [info, graph, { stops }] = await Promise.all(['net/index', 'net/graph', 'net/stops'].map(load));
+  const net = new RoadNet(graph);
+  const { practice } = info;
+  const starts = [...info.starts, ...(info.more ?? [])];
+  // 練習用 starts 的順序；載客從市區開始比較快接到人
+  const STARTS = { practice: info.starts.map((s, i) => [s.label, i]), taxi: [['火車站前', 3], ['東門圓環', 2], ['大同路二段', 1], ['嘉藥校門', 0], ...(info.more ?? []).map((s, i) => [s.label, info.starts.length + i])] };
+  const goalAt = net.locate(practice.end.x, practice.end.y, practice.end.heading);
+  const goal = { edge: goalAt.id, along: goalAt.along, name: '台南火車站', x: practice.end.x, y: practice.end.y };
+
+  // ---------- 場景 ----------
+  const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2));
+  renderer.shadowMap.enabled = true;
+  const scene = new THREE.Scene();
+  const sky = new THREE.Color(0xb9d3e2);
+  scene.background = sky;
+  const SIGHT_M = phone ? 420 : 650;
+  scene.fog = new THREE.Fog(sky, SIGHT_M * 0.28, SIGHT_M);
+  scene.add(new THREE.HemisphereLight(0xdfeefa, 0x9a927f, 2));
+  const sun = new THREE.DirectionalLight(0xfff1d8, 2.4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(phone ? 1024 : 2048);
+  Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 260 });
+  sun.shadow.normalBias = 0.05;
+  scene.add(sun, sun.target);
+
+  const lamp = new Indicator();
+  const world = new World(info, SIGHT_M);
+  scene.add(world.object);
+  const drawMinimap = createMinimap($('#minimap'), world.tiles);
+  const fareScene = createFareScene(scene);
+  const traffic = new Traffic(net, { count: phone ? 7 : 15 });
+  const trafficScene = createTrafficScene(scene);
+  // 建物和車流都要檢查碰撞
+  const solid = { hitBox: (...pose) => world.city.hitBox(...pose) ?? traffic.hitBox(...pose) };
+  const models = { car: createCarModel(), moto: createMotoModel() };
+  scene.add(models.car.object, models.moto.object);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 900);
+
+  // ---------- 車輛狀態 ----------
+  const startAt = () => starts[Number($('#from').value)];
+  let ride = 'car'; // car 或 moto
+  const spawn = (p) => ({ ...createCar(p.x, p.y, p.heading, ride === 'moto' ? MOTO : CAR), z: p.z ?? 0 });
+  const newSession = () => new Session({ net, stops, moto: ride === 'moto', trips: Number($('#quota').value), ...($('#play').value === 'taxi' ? {} : { goal, prefer: new Set(practice.via) }) });
+  function fillStarts() {
+    const list = STARTS[$('#play').value];
+    $('#from').replaceChildren(...list.map(([label, i]) => new Option(label, String(i))));
+  }
+  fillStarts();
+  let car = spawn(startAt());
+  let previous = { ...car };
+  let camYaw = car.heading;
+  let camReach = 1;
+  let mode = 'start'; // start、driving、paused、finished
+  let finished = false;
+  let clock = 0;
+  let session = newSession();
+  session.begin(car);
+  let nav = session.guide.update(car, 0);
+  let taxi = true; // 目前這一趟是不是載客模式
+  let closing = 0; // 最後一位乘客下車後，幾秒後結算
+
+  // s 是新位置在路線上的公尺數。路線可能折返同一條街，不能只看哪段最近
+  const place = (next, s = session.leg.startM ?? null) => {
+    car = next;
+    previous = { ...car };
+    camYaw = car.heading;
+    camReach = 1;
+    session.relocate(s);
+    world.follow(car.x, car.y);
+    traffic.clearNear(car.x, car.y);
+    lamp.off();
+  };
+
+  // ---------- 介面 ----------
+  let toastTimer = 0;
+  let toastKept = false;
+  // keep：顯示期間不會被導航提示蓋掉
+  function toast(message, { hit = false, keep = hit, seconds = 3, title = '' } = {}) {
+    toastKept = keep;
+    $('#toast strong').textContent = title;
+    $('#toast span').textContent = message;
+    $('#toast').classList.toggle('hit', hit);
+    $('#toast').hidden = false;
+    toastTimer = seconds;
+  }
+  const MENU = {
+    paused: ['暫停', phone ? '按「繼續」回到駕駛。' : '按 Esc 或「繼續」回到駕駛。', '繼續'],
+    finished: ['抵達台南火車站', '', '再開一次'],
+  };
+  const TITLE = { taxi: ['台南計程車', '在台南接客、送客。開得穩又守規則，評價才會高。'], delivery: ['台南機車外送', '在台南取餐、送餐。兩車道以上的路要走外側車道，左轉要兩段式。'], practice: ['嘉藥到台南火車站', `路線 A，走臺一線與大同路，全程 8.7 公里，約 15 分鐘。遵守交通規則，${PASS_SCORE} 分以上抵達就過關。`] };
+  const WORDS = {
+    taxi: { help: '開進黃色停車區停妥，乘客就會上車。到目的地再停妥一次，乘客付錢並給評價。', count: '載客', lost: '位', board: '乘客上車', to: (n) => `到${n}，麻煩了。`, next: (n) => `下一位在${n}。`, none: '附近沒有乘客了。', missed: '開過頭，乘客離開了', upset: '乘客不舒服。', riding: (n) => `載客中，到${n}`, empty: '空車，前往接客', idle: '沒有下一位乘客', goal: '乘客' },
+    delivery: { help: '騎進黃色停車區停妥，就會拿到餐點。送到目的地再停妥一次，客人付錢並給評價。', count: '外送', lost: '單', board: '取餐完成', to: (n) => `送到${n}，麻煩了。`, next: (n) => `下一單在${n}取餐。`, none: '附近沒有訂單了。', missed: '騎過頭，訂單取消了', upset: '餐點晃到了。', riding: (n) => `送餐中，到${n}`, empty: '前往取餐', idle: '沒有下一張訂單', goal: '取餐點' },
+  };
+  function showIntro() {
+    const moto = $('#ride').value === 'moto';
+    $('#play').options[0].textContent = moto ? '機車外送' : '計程車載客';
+    [$('#menu-title').textContent, $('#menu-text').textContent] = TITLE[$('#play').value === 'taxi' && moto ? 'delivery' : $('#play').value];
+    $('#taxi-help').textContent = WORDS[moto ? 'delivery' : 'taxi'].help;
+    $('#taxi-help').hidden = $('#quota-row').hidden = $('#play').value !== 'taxi';
+  }
+  const minutes = (t) => `${Math.floor(t / 60)} 分 ${String(Math.floor(t % 60)).padStart(2, '0')} 秒`;
+  // 分數與全部違規紀錄
+  function showResult(next) {
+    const { referee, shift } = session;
+    const { score, log, passed } = referee;
+    $('#result').hidden = next === 'start';
+    $('#result').classList.toggle('failed', !passed);
+    $('#result-label').textContent = taxi ? '安全分數' : '分數';
+    $('#result-score').textContent = `${score} 分`;
+    $('#income').hidden = $('#trips').hidden = !taxi;
+    if (taxi) {
+      $('#income-total').textContent = `${shift.income} 元`;
+      $('#income-note').textContent = `${WORDS[shift.job.id].count} ${shift.trips.length} 趟${shift.average === null ? '' : `，平均 ★${shift.average.toFixed(1)}`}${shift.missed ? `，錯過 ${shift.missed} ${WORDS[shift.job.id].lost}` : ''}`;
+      $('#trips').replaceChildren(...shift.trips.map((t) => {
+        const li = document.createElement('li');
+        const line = (tag, text) => { const el = document.createElement(tag); el.textContent = text; li.append(el); };
+        line('b', `★${t.stars.toFixed(1)}`);
+        line('strong', `${t.from} → ${t.to}`);
+        line('small', `${t.fare} 元`);
+        line('p', t.notes.length ? `「${t.quote}」${t.notes.join('、')}` : `「${t.quote}」`);
+        return li;
+      }));
+      $('#trips').hidden = !shift.trips.length;
+    }
+    $('#result-note').textContent = next === 'finished' ? (passed ? (taxi ? '合格' : '過關') : `${taxi ? '不合格' : '未過關'}，${PASS_SCORE} 分以上才算${taxi ? '合格' : '過關'}`) : (log.length ? `目前 ${log.length} 次違規` : '目前沒有違規');
+    $('#violations').replaceChildren(...log.map((v) => {
+      const li = document.createElement('li');
+      const line = (tag, text) => { const el = document.createElement(tag); el.textContent = text; li.append(el); };
+      line('b', `−${v.points}`);
+      line('strong', v.title);
+      line('small', `${minutes(v.clock)}，${v.road}`);
+      line('p', `${v.reason}。${v.fix}。`);
+      return li;
+    }));
+    $('#violations').hidden = !log.length;
+    $('#records').hidden = !log.length && !(taxi && shift.trips.length);
+  }
+  function openMenu(next) {
+    mode = next;
+    $('#toast').hidden = true;
+    input.clear();
+    const [title, text, go] = MENU[next];
+    $('#menu-title').textContent = next === 'finished' && taxi ? '收班' : title;
+    $('#menu-text').textContent = next === 'finished' ? `行車時間 ${minutes(clock)}，${session.referee.log.length ? `違規 ${session.referee.log.length} 次` : '全程沒有違規'}。` : text;
+    showResult(next);
+    $('#keys').hidden = next === 'finished' || !$('#records').hidden;
+    $('#taxi-help').hidden = true;
+    $('#pick').hidden = next === 'paused';
+    $('#go').textContent = go;
+    $('#restart').hidden = next !== 'paused';
+    $('#close').hidden = next !== 'paused' || !taxi;
+    $('#back').hidden = next !== 'paused' || !phone;
+    $('#touch').hidden = true;
+    $('#menu').hidden = false;
+    $('#menu').classList.toggle('side', next === 'finished');
+    $('#hud').classList.toggle('dim', next === 'finished');
+    // 小螢幕上先看到結算，不要捲到按鈕
+    $('#go').focus({ preventScroll: true });
+    $('#menu').scrollTop = 0;
+  }
+  function drive({ fresh }) {
+    if (fresh) {
+      taxi = $('#play').value === 'taxi';
+      ride = $('#ride').value;
+      session = newSession();
+      car = spawn(startAt());
+      session.begin(car);
+      place(car);
+      Object.keys(shown).forEach((k) => delete shown[k]);
+      traffic.clear(); finished = false; clock = 0; closing = 0; owed = 0;
+      nav = session.guide.update(car, 0, session.stop);
+      fareScene.clear();
+      $('#trip').hidden = !taxi;
+    }
+    mode = 'driving';
+    $('#menu').hidden = true;
+    $('#toast').hidden = true;
+    $('#hud').hidden = false;
+    $('#touch').hidden = !phone;
+    $('#hud').classList.remove('dim');
+    document.activeElement?.blur();
+  }
+  const input = createInput({
+    isActive: () => mode === 'driving',
+    onPause: () => { if (mode === 'driving') openMenu('paused'); else if (mode === 'paused') drive({ fresh: false }); },
+    onSignal: (side) => signal(side),
+    onReset: () => backToLane(),
+  });
+  function backToLane() {
+    const { track, targetM } = session.leg;
+    const s = Math.min(targetM - (taxi ? 0 : FINISH_BEFORE_M + 5), track.nearest(car.x, car.y, session.guide.s).s);
+    place(spawn(track.lane(Math.max(1, s))), Math.max(1, s));
+    toast('已回到車道', { seconds: 1.5 });
+  }
+  $('#back').onclick = () => { drive({ fresh: false }); backToLane(); };
+  const signal = (side) => lamp.toggle(side, car.heading);
+  $('#play').onchange = () => { fillStarts(); showIntro(); $('#from').onchange(); };
+  $('#ride').onchange = () => { ride = $('#ride').value; showIntro(); $('#from').onchange(); };
+  showIntro();
+  $('#from').onchange = () => { car = spawn(startAt()); session = newSession(); session.begin(car); place(car); nav = session.guide.update(car, 0); };
+  $('#close').onclick = () => { session.shift.close(); finished = true; openMenu('finished'); };
+  $('#go').onclick = () => drive({ fresh: mode !== 'paused' });
+  $('#restart').onclick = () => drive({ fresh: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'driving') openMenu('paused'); });
+
+  function onHit(hit) {
+    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
+    const [charged] = session.referee.collide(what, hit.impactKmh, nav.here, clock);
+    if (charged) charges.push(charged); else session.shift?.relocate();
+    toast(`撞到${what}。按 ↓ 倒車，或按 R 回到車道`, { hit: true, seconds: 5, title: charged ? `碰撞　−${charged.points} 分` : '' });
+  }
+  let charges = []; // 這一幀的違規，乘客評價也要用
+  function onTaxi({ events, hint }) {
+    const { shift } = session;
+    const words = WORDS[shift.job.id];
+    for (const e of events) {
+      if (e.type === 'board') toast(words.to(e.name), { keep: true, seconds: 4, title: words.board });
+      if (e.type === 'missed') toast(shift.target ? words.next(shift.target.name) : words.none, { keep: true, seconds: 5, title: words.missed });
+      if (e.type === 'passed') toast(`開過${e.name}了，已重新規劃路線，請繞回去。`, { hit: true, seconds: 5, title: '坐過頭' });
+      if (e.type === 'fault' && e.kind === 'brake') toast(`${words.upset}提早放開油門，分幾次輕點煞車。`, { hit: true, seconds: 4, title: '急煞' });
+      if (e.type === 'fault' && e.kind === 'swerve') toast(`${words.upset}進彎前先減速。`, { hit: true, seconds: 4, title: '急轉' });
+      if (e.type === 'pay') {
+        if (shift.job.id === 'taxi') fareScene.alight(car);
+        toast(`「${e.trip.quote}」`, { keep: true, seconds: 5, title: `收 ${e.trip.fare} 元　★${e.trip.stars.toFixed(1)}` });
+        if (e.last) closing = 4;
+      }
+    }
+    if (hint && !toastKept) toast(hint, { seconds: 0.4 });
+    const riding = shift.state === 'ride';
+    $('#trip').classList.toggle('riding', riding);
+    setText('#trip-state', riding ? words.riding(shift.to.name) : shift.target ? words.empty : words.idle);
+    setText('#trip-fare', riding ? `${shift.fare} 元` : `${shift.income} 元`);
+    setText('#trip-note', riding ? `★${shift.stars.toFixed(1)}` : `已跑 ${shift.trips.length}／${shift.quota} 趟`);
+  }
+  function onViolations(list) {
+    if (!list.length) return;
+    const last = list.at(-1);
+    toast(`${last.reason}。${last.fix}。`, { hit: true, seconds: 6, title: list.map((v) => `${v.title}　−${v.points} 分`).join('、') });
+  }
+  function showRules({ limit, over }) {
+    setText('#score strong', String(session.referee.score));
+    $('#score').classList.toggle('failed', !session.referee.passed);
+    $('#limit').classList.toggle('none', limit === null);
+    if (limit !== null) setText('#limit', String(limit));
+    $('#speed').classList.toggle('over', over);
+    for (const side of ['left', 'right']) { $(`#lamp-${side}`).classList.toggle('lit', lamp.lit === side); $(`#turn-${side}`).classList.toggle('lit', lamp.lit === side); }
+  }
+
+  // ---------- 導航面板 ----------
+  // 箭頭朝上是直行；偏離時改指向路線的方向
+  const TURN = { stop: 45, back: 180, straight: 0, right: 90, left: -90, roundabout: 45, arrive: 0 };
+  const shown = {};
+  const setText = (sel, value) => { if (shown[sel] !== value) { shown[sel] = value; $(sel).textContent = value; } };
+  function showNav() {
+    const angle = nav.off ? Math.round((-nav.backBearing * 180) / Math.PI) : TURN[nav.next.type];
+    if (shown.angle !== angle) { shown.angle = angle; $('#nav-arrow').style.transform = `rotate(${angle}deg)`; }
+    $('#nav').classList.toggle('off', nav.off);
+    $('#nav').classList.toggle('stop', !nav.off && (nav.next.type === 'stop' || nav.next.type === 'back'));
+    setText('#nav-distance', distanceText(nav.off ? nav.here.d : nav.toNext));
+    setText('#nav-text', nav.off ? '回到路線' : nav.next.text);
+    const { shift } = session;
+    const target = shift?.target;
+    setText('#remaining', target ? `${shift.state === 'ride' ? '目的地' : WORDS[shift.job.id].goal} ${distanceText(Math.abs(target.atM - nav.here.s))}` : `剩餘 ${distanceText(nav.remaining)}`);
+  }
+
+  // ---------- 每一幀 ----------
+  function resize() {
+    renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / innerHeight;
+    // 手機直拿時請玩家轉橫，並先暫停
+    const upright = phone && innerHeight > innerWidth;
+    $('#rotate').hidden = !upright;
+    if (upright && mode === 'driving') openMenu('paused');
+    camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const look = new THREE.Vector3();
+
+  // 選單開著時的展示鏡頭：出發前看校門，抵達後看火車站。資料座標加高度。
+  const { gate } = info;
+  const g = [Math.cos(gate.heading), Math.sin(gate.heading)];
+  const station = info.station.reduce((s, p) => [s[0] + p[0] / info.station.length, s[1] + p[1] / info.station.length], [0, 0]);
+  const VIEWS = {
+    start: { from: [gate.x + g[0] * 17 + g[1] * 5, gate.y + g[1] * 17 - g[0] * 5, 3.2], to: [gate.x, gate.y, 4] },
+    finished: { from: [station[0] - 50, station[1] - 10, 7], to: [station[0] - 14, station[1] + 2, 5] },
+  };
+  function showcase() {
+    const view = mode === 'start' && startAt() === starts[0] ? VIEWS.start : (mode === 'start' && startAt() === starts[3]) || (mode === 'finished' && Math.hypot(car.x - station[0], car.y - station[1]) < 400) ? VIEWS.finished : null;
+    if (!view) return;
+    camera.position.set(...to3(...view.from));
+    camera.lookAt(look.set(...to3(...view.to)));
+    // 選單在左邊，把畫面主體推到右側
+    if (innerWidth > 900) camera.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.17, 0, innerWidth, innerHeight);
+    sun.target.position.set(...to3(view.to[0], view.to[1]));
+    sun.position.copy(sun.target.position).add(look.set(-55, 95, 40));
+  }
+
+  function render(pose, dt) {
+    if (camera.view?.enabled) camera.clearViewOffset();
+    const model = models[ride];
+    models.car.object.visible = ride === 'car';
+    models.moto.object.visible = ride === 'moto';
+    model.object.position.set(...to3(pose.x, pose.y, pose.z));
+    model.object.rotation.set(0, pose.heading, pose.pitch, 'YXZ');
+    model.update(car, dt, lamp.lit, session.shift?.state !== 'ride');
+
+    // 跟車鏡頭：方向稍微落後車身，後方有建物時拉近
+    camYaw += wrap(pose.heading - camYaw) * (1 - Math.exp(-dt * 4.5));
+    const back = (ride === 'moto' ? 5.6 : 7.6) + Math.min(2, Math.abs(car.speed) * 0.07);
+    const dir = [Math.cos(camYaw), Math.sin(camYaw)];
+    const clear = world.city.castRay([pose.x, pose.y], [pose.x - dir[0] * (back + 0.6), pose.y - dir[1] * (back + 0.6)], pose.z);
+    const reach = Math.max(0.3, clear < 1 ? clear - 0.08 : 1);
+    camReach = reach < camReach ? reach : lerp(camReach, reach, 1 - Math.exp(-dt * 3));
+    const d = back * camReach;
+    camera.position.set(...to3(pose.x - dir[0] * d, pose.y - dir[1] * d, pose.z + (ride === 'moto' ? 2.8 : 3.1) + (1 - camReach) * 1.2));
+    look.set(...to3(pose.x + dir[0] * 7, pose.y + dir[1] * 7, pose.z + 1));
+    camera.lookAt(look);
+    const fov = 58 + Math.min(12, Math.abs(car.speed) * 0.45);
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+
+    // 陰影範圍跟著車走；對齊格子，陰影邊緣才不會抖動
+    const snap = (v) => Math.round(v / 4) * 4;
+    sun.target.position.set(snap(model.object.position.x + dir[0] * 25), 0, snap(model.object.position.z - dir[1] * 25));
+    sun.position.copy(sun.target.position).add(look.set(-55, 95, 40));
+    showcase();
+    renderer.render(scene, camera);
+  }
+
+  let last = performance.now();
+  let owed = 0;
+  let waiting = false;
+  // 車身高度與前後傾斜，跟著坡道平順變化
+  let shownZ = car.z;
+  let tilt = 0;
+  function height(dt) {
+    const [ux, uy] = [Math.cos(car.heading) * 1.3, Math.sin(car.heading) * 1.3];
+    const slope = Math.atan2(net.surface(car.x + ux, car.y + uy, car.z) - net.surface(car.x - ux, car.y - uy, car.z), 2.6);
+    const k = Math.abs(car.z - shownZ) > 1 ? 1 : 1 - Math.exp(-dt * 12);
+    shownZ += (car.z - shownZ) * k;
+    tilt += (slope - tilt) * k;
+    return shownZ;
+  }
+  let shownRoad = '';
+  const frames = [];
+  function advance(dt) {
+    world.follow(car.x, car.y);
+    world.build(mode !== 'driving');
+    // 開得比載入還快時先停下來等，不會開進還沒有建物的地方
+    waiting = mode === 'driving' && !world.ready(car.x, car.y);
+    if (waiting) toast(world.offline ? (window.local ? '連不到遊戲伺服器。請重新執行「開始遊戲.cmd」，連上後會自動繼續' : '網路斷了，連上後會自動繼續') : '地圖載入中…', { seconds: 0.4 });
+    if (mode === 'driving' && !waiting) {
+      owed += dt;
+      const command = input.read();
+      while (owed >= STEP) {
+        owed -= STEP;
+        previous = { x: car.x, y: car.y, z: car.z, heading: car.heading };
+        const hit = driveStep(car, command, solid);
+        car.z = net.surface(car.x, car.y, car.z);
+        if (hit) onHit(hit);
+      }
+      clock += dt;
+      traffic.update(car, clock, dt, { path: session.leg.track.lanePath(), side: lamp.side });
+      lamp.update(car, dt);
+      const { nav: guide, rules, taxi: job, rerouted } = session.update(car, lamp.side, clock, dt, charges);
+      charges = [];
+      nav = guide;
+      const { here } = nav;
+      if (rules.changed) lamp.laneChanged(rules.changed);
+      if (rerouted) toast('已重新規劃路線', { seconds: 2 });
+      onViolations(rules.fresh);
+      showRules(rules);
+      if (job) onTaxi(job);
+      if (closing > 0 && (closing -= dt) <= 0) { finished = true; openMenu('finished'); }
+      if (toastTimer > 0 && (toastTimer -= dt) <= 0) { $('#toast').hidden = true; toastKept = false; }
+      if (!toastKept) {
+        if (rules.hint) toast(rules.hint, { seconds: 0.4 });
+        if (nav.off) toast('偏離路線了，照箭頭開回去，或按 R 回到最近的車道', { seconds: 0.4 });
+        else if (nav.wrongWay) toast('開反方向了，請找安全的地方迴轉，或按 R', { seconds: 0.4 });
+      }
+      showNav();
+      if (!finished && !taxi && here.s >= session.leg.targetM - FINISH_BEFORE_M && here.d < 14) { finished = true; openMenu('finished'); }
+      const road = here.d < 12 ? session.leg.track.segmentAt(here.s).name.replace('無名道路', '') : '';
+      if (road !== shownRoad) { shownRoad = road; $('#road').textContent = road; }
+      $('#road').hidden = !road;
+      $('#speed strong').textContent = Math.round(Math.abs(car.speed) * 3.6);
+      $('#gear').textContent = car.reversing ? 'R' : 'D';
+    }
+    world.updateSignals(clock);
+    trafficScene.update(traffic.cars, clock);
+    fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0);
+    const t = owed / STEP;
+    if (!$('#hud').hidden) drawMinimap(car, session.leg, dt, session.shift?.target?.atM);
+    render({
+      x: lerp(previous.x, car.x, t), y: lerp(previous.y, car.y, t), z: height(dt), pitch: tilt,
+      heading: previous.heading + wrap(car.heading - previous.heading) * t,
+    }, mode === 'driving' ? dt : 0);
+  }
+  function frame(now) {
+    advance(Math.min(0.1, (now - last) / 1000));
+    last = now;
+    if (debug) { frames.push(now); if (frames.length > 120) frames.shift(); }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // 自動試駕檢查用，只有網址加 ?debug 時才有
+  if (debug) {
+    window.game = {
+      net, world, traffic, renderer, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
+      get clock() { return clock; }, set clock(t) { clock = t; }, get nav() { return nav; }, get car() { return car; }, get mode() { return mode; }, place: (p) => place(spawn(p), null), get frames() { return frames; },
+      get fps() { return ((frames.length - 1) * 1000) / (frames.at(-1) - frames[0]); },
+    };
+  }
+  if (debug) window.game.auto = (await import('./debug.js')).createAuto(window.game);
+  $('#go').disabled = false;
+  $('#go').textContent = '出發';
+  $('#go').focus();
+}
+
+start().catch((err) => {
+  console.error(err);
+  $('#menu-title').textContent = '無法載入遊戲';
+  $('#menu-text').textContent = /WebGL/.test(err.message) ? '這個瀏覽器無法使用 WebGL，請更新瀏覽器或開啟硬體加速。' : err instanceof TypeError && /fetch|network/i.test(err.message) ? window.OFFLINE : `${err.message}。請確認地圖資料已用 npm run build:net 建立。`;
+  $('#go').hidden = true;
+});
