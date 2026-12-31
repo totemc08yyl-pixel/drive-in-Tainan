@@ -399,6 +399,8 @@ async function start() {
     renderer.render(scene, camera);
   }
 
+  world.warm(() => renderer.render(scene, camera));
+
   let skyTime = 0;
   let last = performance.now();
   let owed = 0;

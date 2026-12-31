@@ -4,6 +4,7 @@ import { canvasTexture, cut, Decals, Flat, lengths, shift, Skirt, Solid, to3 } f
 import { STATION_ID } from './journey.js';
 import { addLandmarks } from './landmarks.js';
 import { addSignals } from './signal-models.js';
+import { buildStreet, Props, SAMPLE_M, streetLooks } from './street.js';
 import { finish, grounded, groundMaterial, groundTextures, seeded } from './textures.js';
 import { City, pairs, tileKey, tileObstacles, tilesAround } from './tiles.js';
 
@@ -44,10 +45,30 @@ export class World {
     this.ground.receiveShadow = true;
     this.object.add(this.ground);
     addLandmarks(this.object, info);
+    this.small = small;
+    this.props = new Props(this.object);
   }
 
+  // 目前只有嘉藥校門附近有完整街景
+  #dressed([x, y]) { return Math.hypot(x - this.info.gate.x, y - this.info.gate.y) < SAMPLE_M; }
+
   // 切換畫質：路面凹凸和窗戶反光。已經建好的分塊也一起換
-  setLevel({ rich }) {
+  // 開場時先畫一次街景用到的材質，開車途中才不會因為編譯和上傳貼圖而停頓
+  warm(draw) {
+    this.props.prepare();
+    const g = new THREE.PlaneGeometry(0.01, 0.01);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3));
+    const samples = new THREE.Group();
+    for (const m of Object.values(streetLooks(this.small))) { const s = m.isLineBasicMaterial ? new THREE.LineSegments(g, m) : new THREE.Mesh(g, m); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; s.position.y = -60; samples.add(s); }
+    this.object.add(samples);
+    draw();
+    samples.removeFromParent();
+    g.dispose();
+  }
+
+  setLevel(level) {
+    const { rich } = level;
+    this.props.setLevel(level);
     for (const m of [...Object.values(this.look), this.ground.material]) {
       if (m.customProgramCacheKey() !== 'ground') continue;
       if (rich) m.defines.GROUND_BUMP = ''; else delete m.defines.GROUND_BUMP;
@@ -64,6 +85,7 @@ export class World {
     for (const key of tilesAround(x, y, this.sight, this.info.tile, this.known)) if (!this.tiles.has(key)) this.#load(key);
     const keep = new Set(tilesAround(x, y, this.sight + 300, this.info.tile, this.known));
     for (const key of this.tiles.keys()) if (!keep.has(key)) this.#drop(key);
+    this.props.update(x, y);
   }
 
   async #load(key) {
@@ -90,6 +112,7 @@ export class World {
     const { group } = this.tiles.get(key);
     this.tiles.delete(key);
     this.city.remove(key);
+    this.props.drop(key);
     this.work = this.work.filter((w) => w.key !== key);
     if (!group) return;
     this.object.remove(group);
@@ -146,13 +169,21 @@ export class World {
     if (m) { m.material = look.real; group.add(m); }
     yield;
     const plain = new Solid(origin, look.plain);
-    for (const [n, b] of data.filler.entries()) { plain.prism(pairs(b.p), -0.3, b.v * FLOOR, PALE[n % 3], { cell: 4, rows: b.v, roof: 0.9 }); skirt.add(pairs(b.p)); if (n % 40 === 39) yield; }
+    const dressed = data.filler.filter((b) => this.#dressed(b.p));
+    for (const [n, b] of data.filler.entries()) {
+      if (dressed.includes(b)) { skirt.add(pairs(b.p)); continue; }
+      plain.prism(pairs(b.p), -0.3, b.v * FLOOR, PALE[n % 3], { cell: 4, rows: b.v, roof: 0.9 }); skirt.add(pairs(b.p)); if (n % 40 === 39) yield; }
     m = plain.mesh();
     if (m) group.add(m);
     yield;
     m = skirt.mesh();
     if (m) group.add(m);
     yield;
+    if (Math.hypot(origin[0] - this.info.gate.x, origin[1] - this.info.gate.y) < SAMPLE_M + this.info.tile * 0.75) {
+      const street = yield* buildStreet({ filler: dressed, data, origin, inside: (p) => this.#dressed(p), small: this.small });
+      for (const s of street.meshes) group.add(s);
+      if (this.tiles.get(key) === entry) this.props.set(key, street.props);
+    }
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));
     this.object.add(group);
     entry.state = 'done';

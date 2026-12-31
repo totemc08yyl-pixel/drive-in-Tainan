@@ -1,0 +1,158 @@
+// 街屋用到的貼圖：磁磚牆、鐵捲門與門窗、招牌、浪板、樹葉和鐵窗。全部用程式畫，店名都是虛構的。
+import * as THREE from 'three';
+import { canvasTexture } from './geometry.js';
+import { noise, seeded } from './textures.js';
+
+const FONT = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
+
+// 二丁掛磁磚牆：灰階明暗，顏色由每棟屋子自己決定。一張 1.2 公尺見方
+export function tileWall(size) {
+  return canvasTexture(size, size, (g) => {
+    const random = seeded(61);
+    const [cols, rows] = [5, 16];
+    g.fillStyle = '#b4b2ae'; g.fillRect(0, 0, size, size);
+    const [w, h] = [size / cols, size / rows];
+    for (let y = 0; y < rows; y++) for (let x = -1; x < cols; x++) {
+      const v = Math.round(226 + random() * 29);
+      const px = (x + (y % 2) * 0.5) * w;
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      for (const shift of x < 0 ? [0, size] : [0]) g.fillRect(px + shift + 1, y * h + 1, w - 2, h - 2);
+      g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(px + 1, y * h + 1, w - 2, 1);
+    }
+  });
+}
+// 水泥粉光牆：斑駁、雨水痕。一張 6 公尺見方
+export function cement(size) {
+  const n = noise(size, 6, 6, 62);
+  return canvasTexture(size, size, (g) => {
+    const image = g.createImageData(size, size);
+    n.forEach((v, i) => { const c = 196 + (v - 0.5) * 120; image.data.set([c, c, c * 0.985, 255], i * 4); });
+    g.putImageData(image, 0, 0);
+    const random = seeded(63);
+    for (let i = 0; i < 40; i++) { const x = random() * size; const h = size * (0.15 + random() * 0.5); const f = g.createLinearGradient(0, 0, 0, h); f.addColorStop(0, `rgba(52,50,46,${(random() * 0.22).toFixed(2)})`); f.addColorStop(1, 'rgba(52,50,46,0)'); g.fillStyle = f; g.fillRect(x, 0, 2 + random() * size * 0.03, h); }
+  });
+}
+// 浪板：直條起伏。一張 1 公尺寬
+export function corrugated() {
+  return canvasTexture(128, 128, (g) => {
+    for (let x = 0; x < 128; x++) { const v = Math.round(178 + Math.sin((x / 128) * Math.PI * 12) * 58); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 1, 128); }
+    const random = seeded(64);
+    for (let i = 0; i < 18; i++) { g.fillStyle = `rgba(122,66,34,${(random() * 0.2).toFixed(2)})`; g.fillRect(random() * 128, random() * 128, 2 + random() * 7, 10 + random() * 50); }
+  });
+}
+
+// ---------- 門窗：8 欄 2 列。第 0 列是一樓，第 1 列是樓上 ----------
+export const PANELS = { cols: 8, rows: 2, ground: { shutter: [0, 1, 2, 3], half: [4], shop: [5, 6], door: [7] }, upper: [0, 1, 2, 3, 4, 5], balcony: [6], small: [7] };
+const S = 256; // 每格用 256 的座標畫，再縮放
+function eachPanel(g, draw) {
+  const k = g.canvas.width / PANELS.cols / S;
+  for (let r = 0; r < 2; r++) for (let c = 0; c < PANELS.cols; c++) { g.save(); g.scale(k, k); g.translate(c * S, r * S); g.beginPath(); g.rect(0, 0, S, S); g.clip(); draw(r, c); g.restore(); }
+}
+// 樓上窗戶的玻璃位置，給顏色和反光兩張圖共用
+const GLASS = [[[14, 34, 110, 196], [132, 34, 110, 196]], [[14, 34, 110, 196], [132, 34, 110, 196]], [[14, 24, 72, 206], [92, 24, 72, 206], [170, 24, 72, 206]], [[14, 70, 110, 160], [132, 70, 110, 160], [14, 24, 228, 38]], [[14, 34, 110, 196], [132, 34, 110, 196]], [[14, 24, 228, 90], [14, 122, 110, 108], [132, 122, 110, 108]], [[24, 14, 98, 236], [134, 14, 98, 236]], [[20, 20, 216, 216]]];
+export function panels(width) {
+  const height = width / 4;
+  const random = seeded(65);
+  const map = canvasTexture(width, height, (g) => eachPanel(g, (row, c) => {
+    if (row === 1) {
+      g.fillStyle = ['#a9adad', '#8f8778', '#5e6260', '#b9bbb6', '#6d5a48', '#a4a8a8', '#8c9090', '#a9adad'][c]; g.fillRect(0, 0, S, S);
+      GLASS[c].forEach(([x, y, w, h], i) => {
+        const f = g.createLinearGradient(0, y, 0, y + h);
+        const tint = [['#7f9aa0', '#3e5257'], ['#7b8f86', '#3c4b45'], ['#869aa6', '#414f58'], ['#93a19a', '#4d5954']][(c + i) % 4];
+        f.addColorStop(0, tint[0]); f.addColorStop(1, tint[1]);
+        g.fillStyle = f; g.fillRect(x, y, w, h);
+        if ((c + i) % 3 === 1) { g.fillStyle = ['#cbbfa4', '#b7c2c4', '#b98f7d'][c % 3]; g.fillRect(x, y, w, h * 0.7); g.fillStyle = 'rgba(0,0,0,.12)'; for (let k = 0; k < w; k += 14) g.fillRect(x + k, y, 5, h * 0.7); }
+        g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, y, w, 5); g.fillRect(x, y, 4, h);
+      });
+      return;
+    }
+    if (c <= 4) { // 鐵捲門
+      const [cr, cg, cb] = [[168, 172, 173], [178, 168, 146], [104, 134, 152], [128, 150, 132], [160, 164, 166]][c];
+      const bottom = c === 4 ? 120 : S;
+      g.fillStyle = '#16181a'; g.fillRect(0, 0, S, S);
+      for (let y = 0; y < bottom; y += 9) { const v = 0.82 + random() * 0.1; g.fillStyle = `rgb(${cr * v},${cg * v},${cb * v})`; g.fillRect(0, y, S, 9); g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(0, y + 1, S, 2); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y + 7, S, 2); }
+      for (let i = 0; i < 16; i++) { g.fillStyle = `rgba(96,58,34,${(random() * 0.3).toFixed(2)})`; g.fillRect(random() * S, bottom - 60 + random() * 40, 3 + random() * 16, 60); }
+      g.fillStyle = 'rgba(40,42,44,.9)'; g.fillRect(0, bottom - 9, S, 9); g.fillRect(0, 0, 7, S); g.fillRect(S - 7, 0, 7, S); g.fillRect(0, 0, S, 16);
+      if (c === 1) { g.fillStyle = '#e9e2c8'; g.fillRect(150, 110, 54, 72); g.fillStyle = '#a3342a'; g.font = `700 26px ${FONT}`; g.fillText('招租', 151, 154); }
+      if (c === 4) { g.fillStyle = '#4a3f31'; g.fillRect(20, 190, 90, 66); g.fillStyle = '#6a4a35'; g.fillRect(140, 168, 76, 88); g.fillStyle = '#c9b37a'; g.fillRect(150, 136, 40, 8); }
+      return;
+    }
+    if (c === 7) { // 不鏽鋼門加信箱
+      g.fillStyle = '#7d7f7c'; g.fillRect(0, 0, S, S); g.fillStyle = '#8f9698'; g.fillRect(16, 18, 224, 238);
+      g.fillStyle = '#676e71'; for (const x of [24, 134]) { g.fillRect(x, 28, 98, 96); g.fillRect(x, 134, 98, 112); }
+      g.fillStyle = '#aab1b3'; for (let k = 0; k < 6; k++) for (const x of [32, 142]) { g.fillRect(x + k * 15, 32, 4, 88); g.fillRect(x + k * 15, 138, 4, 104); }
+      return;
+    }
+    // 玻璃店面
+    g.fillStyle = c === 5 ? '#3c4144' : '#6b5846'; g.fillRect(0, 0, S, S);
+    const f = g.createLinearGradient(0, 20, 0, S); f.addColorStop(0, '#cfc7ac'); f.addColorStop(0.35, '#8d8672'); f.addColorStop(1, '#3b3933');
+    for (const x of [10, 90, 170]) { g.fillStyle = f; g.fillRect(x, 18, 74, 228); }
+    for (let i = 0; i < 26; i++) { g.fillStyle = ['#a5482f', '#d8c178', '#4f6d5a', '#e4dfd0', '#6d5136', '#35566d'][Math.floor(random() * 6)]; const x = 12 + random() * 218; g.fillRect(x, 104 + Math.floor(random() * 4) * 32, 8 + random() * 14, 20); }
+    g.fillStyle = 'rgba(255,252,232,.85)'; for (const x of [24, 104, 184]) g.fillRect(x, 30, 46, 6);
+    if (c === 6) { g.fillStyle = '#b5392b'; g.fillRect(12, 196, 232, 26); g.fillStyle = '#fff6dd'; g.font = `700 19px ${FONT}`; g.fillText('歡迎光臨　內有冷氣', 34, 216); }
+  }), false);
+  const shine = canvasTexture(width / 2, height / 2, (g) => eachPanel(g, (row, c) => {
+    g.fillStyle = 'rgb(0,150,40)'; g.fillRect(0, 0, S, S);
+    if (row === 1) { g.fillStyle = 'rgb(0,24,190)'; for (const p of GLASS[c]) g.fillRect(...p); }
+    else if (c === 5 || c === 6) { g.fillStyle = 'rgb(0,20,60)'; for (const x of [10, 90, 170]) g.fillRect(x, 18, 74, 228); }
+    else g.fillStyle = 'rgb(0,120,110)';
+  }), false);
+  shine.colorSpace = THREE.NoColorSpace;
+  return { map, shine };
+}
+
+// ---------- 招牌 ----------
+// 直式 16 格在上半，橫式 16 格在下半。店名都是虛構的，和真實店家無關
+const TALL = ['禾日早餐', '鹿耳冰室', '青瓦麵館', '雲朵洗衣', '老榕滷味', '木棉理髮', '海風眼鏡', '星砂文具', '半月茶行', '紅磚鎖印', '小南風藥局', '豆芽補習班', '橘子通訊行', '石虎機車行', '風箏旅社', '藍雀水電'];
+const WIDE = ['古井邊碗粿', '晒鹽小吃部', '貓頭鷹五金百貨', '糖罐子甜品', '魚麟鮮魚湯', '竹蜻蜓玩具', '鳳凰影印輸出', '巷口桃花米糕', '芒果樹果菜行', '大鼓牛肉湯', '三輪車自行車行', '白鷺鷥便當', '紙飛機文具行', '銅鑼燒餅店', '月桃葉肉粽', '風鈴花花坊'];
+const PAINT = [['#c22a20', '#fff3d2'], ['#f4c21e', '#8f1712'], ['#1f5b8f', '#ffffff'], ['#f5f1e6', '#b3231b'], ['#1d7a4e', '#fff7dc'], ['#e8742a', '#ffffff'], ['#f7f7f2', '#1f4f86'], ['#5d2a78', '#ffe88a']];
+export const SIGNS = { tall: TALL.length, wide: WIDE.length };
+// 圖集座標：[左, 下, 右, 上]
+export const tallCell = (i) => [i / 16, 0.5, (i + 1) / 16, 1];
+export const wideCell = (i) => { const [c, r] = [i % 4, Math.floor(i / 4)]; return [c / 4, 0.5 - (r + 1) / 8, (c + 1) / 4, 0.5 - r / 8]; };
+export function signs(width) {
+  const k = width / 2048;
+  return canvasTexture(width, width, (g) => {
+    g.scale(k, k);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    TALL.forEach((name, i) => {
+      const [paper, ink] = PAINT[(i * 3 + 1) % 8];
+      const x = i * 128;
+      g.fillStyle = paper; g.fillRect(x, 0, 128, 1024);
+      g.strokeStyle = ink; g.lineWidth = 5; g.strokeRect(x + 9, 9, 110, 1006);
+      const step = Math.min(210, 940 / name.length);
+      g.fillStyle = ink; g.font = `900 ${Math.min(98, step * 0.86)}px ${FONT}`;
+      [...name].forEach((ch, n) => g.fillText(ch, x + 64, 512 + (n - (name.length - 1) / 2) * step));
+    });
+    WIDE.forEach((name, i) => {
+      const [paper, ink] = PAINT[(i * 5 + 2) % 8];
+      const [x, y] = [(i % 4) * 512, 1024 + Math.floor(i / 4) * 256];
+      g.fillStyle = paper; g.fillRect(x, y, 512, 256);
+      g.fillStyle = ink; g.fillRect(x, y + 222, 512, 14);
+      g.font = `900 ${Math.min(128, 470 / name.length)}px ${FONT}`; g.fillText(name, x + 256, y + 108);
+      g.font = `500 26px ${FONT}`; g.fillText('虛構店家　歡迎參觀', x + 256, y + 196);
+    });
+  }, false);
+}
+
+// 一簇樹葉，透明底
+export function leaves() {
+  return canvasTexture(256, 256, (g) => {
+    const random = seeded(66);
+    for (let i = 0; i < 330; i++) {
+      const [a, r] = [random() * 7, Math.sqrt(random()) * 108];
+      const v = 0.55 + random() * 0.6;
+      g.save(); g.translate(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); g.rotate(random() * 7);
+      g.fillStyle = `rgb(${Math.round(98 * v)},${Math.round(116 * v)},${Math.round(68 * v)})`;
+      g.beginPath(); g.ellipse(0, 0, 13, 5.5, 0, 0, 7); g.fill(); g.restore();
+    }
+  }, false);
+}
+// 鐵窗的欄杆，透明底
+export function bars() {
+  return canvasTexture(128, 128, (g) => {
+    g.fillStyle = '#d6dadb';
+    for (let x = 0; x <= 128; x += 16) g.fillRect(x - 2.5, 0, 5, 128);
+    for (const y of [0, 42, 84, 124]) g.fillRect(0, y, 128, 5);
+  });
+}
