@@ -1,0 +1,19 @@
+{
+  "name": "drive-in-tainan",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch": "node scripts/fetch-osm.mjs",
+    "build": "node scripts/build-route.mjs",
+    "check": "node scripts/check-route.mjs",
+    "test": "node --test tests/",
+    "vendor": "node scripts/vendor.mjs",
+    "start": "node scripts/serve.mjs",
+    "fetch:net": "node scripts/fetch-net.mjs",
+    "build:net": "node scripts/build-net.mjs"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  }
+}
