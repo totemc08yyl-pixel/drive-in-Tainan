@@ -1,15 +1,15 @@
 // 3D 世界：依車子位置載入和卸下分塊。每一幀只做一小段工作，開車時才不會卡頓。
 import * as THREE from 'three';
-import { canvasTexture, cut, Decals, Flat, lengths, shift, Skirt, Solid, to3 } from './geometry.js';
+import { canvasTexture, cut, Decals, Flat, lengths, shift, Skirt, to3 } from './geometry.js';
 import { STATION_ID } from './journey.js';
 import { addLandmarks } from './landmarks.js';
 import { addSignals } from './signal-models.js';
-import { buildStreet, Props, SAMPLE_M, streetLooks } from './street.js';
+import { FLOOR } from './houses.js';
+import { buildStreet, Props, streetLooks } from './street.js';
 import { finish, grounded, groundMaterial, groundTextures, seeded } from './textures.js';
 import { City, pairs, tileKey, tileObstacles, tilesAround } from './tiles.js';
 
 const LANE = 3;
-const FLOOR = 3.3;
 const Y = { ground: -0.06, area: -0.04, pavement: 0, asphalt: 0.03, paint: 0.05 };
 const BUDGET_MS = 4;
 
@@ -37,7 +37,7 @@ export class World {
       pavement: ground(0xb3aba0, 3, { detail: paver, period: 2.5, grain: 0.62, stain: 0.35, bump: 0.9, roughness: 0.88 }),
       asphalt: ground(0x565858, 4, { grain: 0.6, stain: 0.62, bump: 1.1, roughness: 0.9 }),
       white: ground(0xe9e9e2, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }), yellow: ground(0xe0a51d, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }),
-      real: this.walls.simple, plain: grounded(new THREE.MeshLambertMaterial({ map: floorTexture(), vertexColors: true })),
+      real: this.walls.simple,
       text: ground(0xffffff, 6, { map: roadText(), transparent: true, depthWrite: false, grain: 0.2, stain: 0.3, bump: 0.3, roughness: 0.7 }),
       concrete: new THREE.MeshStandardMaterial({ color: 0xa9aaa4, roughness: 0.9, side: THREE.DoubleSide }),
     };
@@ -49,15 +49,12 @@ export class World {
     this.props = new Props(this.object);
   }
 
-  // 目前只有嘉藥校門附近有完整街景
-  #dressed([x, y]) { return Math.hypot(x - this.info.gate.x, y - this.info.gate.y) < SAMPLE_M; }
-
   // 切換畫質：路面凹凸和窗戶反光。已經建好的分塊也一起換
   // 開場時先畫一次街景用到的材質，開車途中才不會因為編譯和上傳貼圖而停頓
   warm(draw) {
     this.props.prepare();
     const g = new THREE.PlaneGeometry(0.01, 0.01);
-    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(16).fill(1), 4));
     const samples = new THREE.Group();
     for (const m of [...Object.values(this.look), ...Object.values(streetLooks(this.small))]) { const s = m.isLineBasicMaterial ? new THREE.LineSegments(g, m) : new THREE.Mesh(g, m); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; s.position.y = -60; samples.add(s); }
     // 號誌和牆腳陰影也各放一個樣品
@@ -143,6 +140,7 @@ export class World {
     const { data } = entry;
     const { look } = this;
     const group = entry.group = new THREE.Group();
+    this.object.add(group); // 做好一件就顯示一件（這時還在霧裡），不會一次上傳整塊而停頓
     const [i, j] = key.split('_').map(Number);
     const origin = [(i + 0.5) * this.info.tile, (j + 0.5) * this.info.tile];
     const flat = (y, material) => new Flat(origin, y, material);
@@ -164,37 +162,27 @@ export class World {
     yield;
     for (const l of Object.values(layers)) { const m = l.mesh(); if (m) group.add(m); yield; }
 
-    const real = new Solid(origin, look.real);
     const skirt = new Skirt(origin, Y.paint + 0.004);
+    const houses = []; // 做成街屋的建物
+    const others = []; // 車站另外有模型，這裡只要避開
     for (const [n, b] of data.buildings.entries()) {
-      if (b.k === 'roof' || b.id === STATION_ID) continue;
+      if (b.k === 'roof') continue;
+      const p = pairs(b.p);
+      if (b.id === STATION_ID) { others.push(p); continue; }
       const { floors, height, color } = guessLook(b);
-      real.prism(pairs(b.p), -0.3, height, color, { cell: 3.2, rows: floors });
-      skirt.add(pairs(b.p));
+      houses.push({ p, floors, height, color, style: styleOf(b, p) });
+      skirt.add(p);
       if (n % 20 === 19) yield;
     }
-    let m = real.mesh();
-    // 建到一半時可能剛好切換畫質，以現在的設定為準
-    if (m) { m.material = look.real; group.add(m); }
+    // 沒有建物資料的市區路段，補上示意的街屋
+    for (const b of data.filler) { const p = pairs(b.p); houses.push({ p, floors: b.v, style: 'row', front: 0 }); skirt.add(p); }
     yield;
-    const plain = new Solid(origin, look.plain);
-    const dressed = data.filler.filter((b) => this.#dressed(b.p));
-    for (const [n, b] of data.filler.entries()) {
-      if (dressed.includes(b)) { skirt.add(pairs(b.p)); continue; }
-      plain.prism(pairs(b.p), -0.3, b.v * FLOOR, PALE[n % 3], { cell: 4, rows: b.v, roof: 0.9 }); skirt.add(pairs(b.p)); if (n % 40 === 39) yield; }
-    m = plain.mesh();
+    const m = skirt.mesh();
     if (m) group.add(m);
     yield;
-    m = skirt.mesh();
-    if (m) group.add(m);
-    yield;
-    if (Math.hypot(origin[0] - this.info.gate.x, origin[1] - this.info.gate.y) < SAMPLE_M + this.info.tile * 0.75) {
-      const street = yield* buildStreet({ filler: dressed, data, origin, inside: (p) => this.#dressed(p), small: this.small });
-      for (const s of street.meshes) group.add(s);
-      if (this.tiles.get(key) === entry) this.props.set(key, street.props);
-    }
+    const props = yield* buildStreet({ houses, others, data, origin, small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
+    if (this.tiles.get(key) === entry) this.props.set(key, props);
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));
-    this.object.add(group);
     entry.state = 'done';
   }
 
@@ -263,7 +251,15 @@ function bridgeSides({ sides, piers }, origin, concrete) {
 }
 
 // ---------- 外觀 ----------
-const PALE = [0xd5d9d9, 0xcdd2d3, 0xdcdedc].map((c) => new THREE.Color(c));
+// 哪些建物做成街屋：row 是透天街屋，tower 是大樓，plant 是廠房。其他（學校、廟、醫院…）是 civic，維持一般外牆
+const STYLES = { row: ['yes', 'residential', 'house', 'terrace', 'detached', 'semidetached_house', 'retail'], tower: ['apartments', 'dormitory', 'commercial', 'office', 'hotel', 'supermarket'], plant: ['industrial', 'warehouse', 'hangar', 'shed', 'hut', 'farm_auxiliary', 'farm', 'livestock', 'sty', 'chicken_coop', 'barn', 'garage', 'garages', 'outbuilding', 'service'] };
+const STYLE = Object.fromEntries(Object.entries(STYLES).flatMap(([style, kinds]) => kinds.map((k) => [k, style])));
+function styleOf(b, p) {
+  const area = Math.abs(p.reduce((s, q, i) => { const r = p[(i + 1) % p.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0)) / 2;
+  const style = STYLE[b.k];
+  if (!style || area < 14) return 'civic';
+  return style === 'row' && area > 1200 ? 'tower' : style;
+}
 const PALETTE = [0xd9cfc0, 0xcfc8bd, 0xe3ded3, 0xc9b8a6, 0xbfc4c2, 0xd8c3b4, 0xb9aea0, 0xe6dcc6, 0xc7cdd0];
 const FLOORS = { apartments: [6, 4], hotel: [9, 3], office: [5, 3], commercial: [4, 3], retail: [3, 3], hospital: [6, 2], school: [3, 2], temple: [2, 1], residential: [3, 2], terrace: [3, 2] };
 const hash = (s) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
@@ -328,7 +324,3 @@ const shine = (size) => {
   t.repeat.setScalar(1 / CELLS);
   return { roughnessMap: t, metalnessMap: t };
 };
-const floorTexture = () => canvasTexture(64, 64, (g) => {
-  g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#d0d3d3'; g.fillRect(0, 58, 64, 4);
-});

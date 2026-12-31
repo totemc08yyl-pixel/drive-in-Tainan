@@ -35,4 +35,4 @@ Be a taxi driver in Tainan city.
 - 道路與建物輪廓：© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，ODbL 授權。
 - 繪圖程式庫：[Three.js](https://threejs.org/)，MIT 授權，放在 `vendor/three/`。
 
-招牌上的店名都是虛構的。淺灰色、沒有窗戶的方塊屋是示意，不是真實建物。本遊戲不能代替正式駕訓。
+房屋外框多半來自 OpenStreetMap，沒有資料的市區路段補了示意的街屋。騎樓、門面、招牌和店名都是虛構的，不是實景。本遊戲不能代替正式駕訓。

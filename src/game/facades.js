@@ -102,35 +102,37 @@ export function panels(width) {
 }
 
 // ---------- 招牌 ----------
-// 直式 16 格在上半，橫式 16 格在下半。店名都是虛構的，和真實店家無關
-const TALL = ['禾日早餐', '鹿耳冰室', '青瓦麵館', '雲朵洗衣', '老榕滷味', '木棉理髮', '海風眼鏡', '星砂文具', '半月茶行', '紅磚鎖印', '小南風藥局', '豆芽補習班', '橘子通訊行', '石虎機車行', '風箏旅社', '藍雀水電'];
-const WIDE = ['古井邊碗粿', '晒鹽小吃部', '貓頭鷹五金百貨', '糖罐子甜品', '魚麟鮮魚湯', '竹蜻蜓玩具', '鳳凰影印輸出', '巷口桃花米糕', '芒果樹果菜行', '大鼓牛肉湯', '三輪車自行車行', '白鷺鷥便當', '紙飛機文具行', '銅鑼燒餅店', '月桃葉肉粽', '風鈴花花坊'];
+// 直式 32 格在上半，橫式 32 格在下半。店名都是虛構的，和真實店家無關
+const TALL = ['禾日早餐', '鹿耳冰室', '青瓦麵館', '雲朵洗衣', '老榕滷味', '木棉理髮', '海風眼鏡', '星砂文具', '半月茶行', '紅磚鎖印', '小南風藥局', '豆芽補習班', '橘子通訊行', '石虎機車行', '風箏旅社', '藍雀水電',
+  '松果牙醫', '晴耕書店', '麥穗烘焙', '水鹿影印', '竹影茶坊', '螢火照相', '浮雲按摩', '布穀鳥幼教', '金桔當舖', '月見民宿', '蘆葦針車行', '鳳蝶美髮', '南瓜車修車', '潮汐游泳', '白鶴中藥', '稻浪米行'];
+const WIDE = ['古井邊碗粿', '晒鹽小吃部', '貓頭鷹五金百貨', '糖罐子甜品', '魚麟鮮魚湯', '竹蜻蜓玩具', '鳳凰影印輸出', '巷口桃花米糕', '芒果樹果菜行', '大鼓牛肉湯', '三輪車自行車行', '白鷺鷥便當', '紙飛機文具行', '銅鑼燒餅店', '月桃葉肉粽', '風鈴花花坊',
+  '龍眼乾南北貨', '石獅子水果行', '蚵仔殼海產粥', '小板凳鍋燒意麵', '玻璃珠彈珠汽水', '燈塔電器行', '黑糖磚剉冰', '榕樹下古早味', '木屐街鞋行', '青蛙雨傘行', '花布窗簾家飾', '陀螺機車材料', '鐵馬站輪胎行', '蓮霧園青果', '算盤會計事務所', '搖椅寢具行'];
 const PAINT = [['#c22a20', '#fff3d2'], ['#f4c21e', '#8f1712'], ['#1f5b8f', '#ffffff'], ['#f5f1e6', '#b3231b'], ['#1d7a4e', '#fff7dc'], ['#e8742a', '#ffffff'], ['#f7f7f2', '#1f4f86'], ['#5d2a78', '#ffe88a']];
 export const SIGNS = { tall: TALL.length, wide: WIDE.length };
 // 圖集座標：[左, 下, 右, 上]
-export const tallCell = (i) => [i / 16, 0.5, (i + 1) / 16, 1];
-export const wideCell = (i) => { const [c, r] = [i % 4, Math.floor(i / 4)]; return [c / 4, 0.5 - (r + 1) / 8, (c + 1) / 4, 0.5 - r / 8]; };
+export const tallCell = (i) => { const [c, r] = [i % 16, Math.floor(i / 16)]; return [c / 16, 1 - (r + 1) / 4, (c + 1) / 16, 1 - r / 4]; };
+export const wideCell = (i) => { const [c, r] = [i % 4, Math.floor(i / 4)]; return [c / 4, 0.5 - (r + 1) / 16, (c + 1) / 4, 0.5 - r / 16]; };
 export function signs(width) {
   const k = width / 2048;
   return canvasTexture(width, width, (g) => {
     g.scale(k, k);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     TALL.forEach((name, i) => {
-      const [paper, ink] = PAINT[(i * 3 + 1) % 8];
-      const x = i * 128;
-      g.fillStyle = paper; g.fillRect(x, 0, 128, 1024);
-      g.strokeStyle = ink; g.lineWidth = 5; g.strokeRect(x + 9, 9, 110, 1006);
-      const step = Math.min(210, 940 / name.length);
-      g.fillStyle = ink; g.font = `900 ${Math.min(98, step * 0.86)}px ${FONT}`;
-      [...name].forEach((ch, n) => g.fillText(ch, x + 64, 512 + (n - (name.length - 1) / 2) * step));
+      const [paper, ink] = PAINT[(i * 3 + 1 + (i >> 4)) % 8];
+      const [x, y] = [(i % 16) * 128, Math.floor(i / 16) * 512];
+      g.fillStyle = paper; g.fillRect(x, y, 128, 512);
+      g.strokeStyle = ink; g.lineWidth = 4; g.strokeRect(x + 7, y + 7, 114, 498);
+      const step = 476 / name.length;
+      g.fillStyle = ink; g.font = `900 ${Math.min(100, step * 0.94)}px ${FONT}`;
+      [...name].forEach((ch, n) => g.fillText(ch, x + 64, y + 258 + (n - (name.length - 1) / 2) * step));
     });
     WIDE.forEach((name, i) => {
-      const [paper, ink] = PAINT[(i * 5 + 2) % 8];
-      const [x, y] = [(i % 4) * 512, 1024 + Math.floor(i / 4) * 256];
-      g.fillStyle = paper; g.fillRect(x, y, 512, 256);
-      g.fillStyle = ink; g.fillRect(x, y + 222, 512, 14);
-      g.font = `900 ${Math.min(128, 470 / name.length)}px ${FONT}`; g.fillText(name, x + 256, y + 108);
-      g.font = `500 26px ${FONT}`; g.fillText('虛構店家　歡迎參觀', x + 256, y + 196);
+      const [paper, ink] = PAINT[(i * 5 + 2 + (i >> 3)) % 8];
+      const [x, y] = [(i % 4) * 512, 1024 + Math.floor(i / 4) * 128];
+      g.fillStyle = paper; g.fillRect(x, y, 512, 128);
+      g.fillStyle = ink; g.fillRect(x, y + 116, 512, 6);
+      g.font = `900 ${Math.min(80, 476 / name.length)}px ${FONT}`; g.fillText(name, x + 256, y + 50);
+      g.font = `500 18px ${FONT}`; g.fillText('虛構店家　歡迎參觀', x + 256, y + 101);
     });
   }, false);
 }

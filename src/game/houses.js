@@ -1,0 +1,327 @@
+// 街屋的外觀：依建物外框，在臨路的每一面做出騎樓、鐵捲門、磁磚牆、招牌和鐵窗，其他面是普通牆面。
+// 位置和樣式是示意，不是實景。只改外觀；碰撞仍照原本的房屋外框。
+import * as THREE from 'three';
+import { PANELS, SIGNS, tallCell, wideCell } from './facades.js';
+import { to3 } from './geometry.js';
+import { seeded } from './textures.js';
+
+export const FLOOR = 3.3;
+const ARCADE_M = 2.8; // 騎樓深度
+const TILE = 1.2;
+const colors = (list) => list.map((c) => new THREE.Color(c));
+const TILE_COLORS = colors([0xe6dfd0, 0xcdb7a3, 0xb9c4c0, 0xd9c7c0, 0x9d5f4c, 0xcfd3d4, 0xb8a98c, 0x8d9b97, 0xe9e4da]);
+const CEMENT = colors([0xc9c5bb, 0xb5b2aa, 0xd4cec0]);
+const SHEETS = colors([0x3f6f93, 0x4c7f63, 0x9aa1a3, 0xa8a492, 0x8c4a38]);
+const PLANT = colors([0xb9c0c2, 0x9fb0b6, 0xc9c6b8, 0x8fa39a, 0xa9b4bd]);
+const WHITE = new THREE.Color(0xffffff);
+
+// 一張張四邊形，累積後變成一個網格。用緊湊的格式存，全城都有街屋時記憶體才不會太大
+export class Quads {
+  constructor(origin, room = 256) { Object.assign(this, { origin, n: 0, i: 0 }); this.#size(room); }
+
+  #size(room) {
+    const grow = (Type, old, size) => { const next = new Type(size); if (old) next.set(old); return next; };
+    this.room = room;
+    this.pos = grow(Float32Array, this.pos, room * 3);
+    this.uv = grow(Float32Array, this.uv, room * 2);
+    this.nor = grow(Int8Array, this.nor, room * 4);
+    this.col = grow(Uint8Array, this.col, room * 4);
+    this.index = grow(Uint32Array, this.index, room * 1.5);
+  }
+
+  #vertex(p, n, uv, c) {
+    const k = this.n++;
+    this.pos.set(p, k * 3);
+    this.uv.set(uv, k * 2);
+    this.nor.set([n[0] * 127, n[1] * 127, n[2] * 127, 0], k * 4);
+    this.col.set([c.r * 255, c.g * 255, c.b * 255, 255], k * 4);
+  }
+
+  // 三或四個角 [x, y, h]，照順序繞一圈；n 是朝外的方向
+  add(corners, n, uvs, color) {
+    if (this.n + 4 > this.room) this.#size(this.room * 2);
+    const p = corners.map((c) => to3(c[0] - this.origin[0], c[1] - this.origin[1], c[2]));
+    const size = Math.hypot(...n) || 1;
+    const normal = to3(n[0] / size, n[1] / size, n[2] / size);
+    const e1 = p[1].map((v, i) => v - p[0][i]);
+    const e2 = p[2].map((v, i) => v - p[0][i]);
+    const facing = (e1[1] * e2[2] - e1[2] * e2[1]) * normal[0] + (e1[2] * e2[0] - e1[0] * e2[2]) * normal[1] + (e1[0] * e2[1] - e1[1] * e2[0]) * normal[2];
+    const at = this.n;
+    p.forEach((q, i) => this.#vertex(q, normal, uvs[i], color));
+    for (const k of p.length === 3 ? (facing > 0 ? [0, 1, 2] : [0, 2, 1]) : (facing > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2])) this.index[this.i++] = at + k;
+  }
+
+  // 貼上圖集裡的一格，[左, 下, 右, 上]。從外面看文字一定是正的
+  picture(corners, n, [x0, y0, x1, y1], color = WHITE) {
+    const mirrored = (corners[1][0] - corners[0][0]) * -n[1] + (corners[1][1] - corners[0][1]) * n[0] < 0;
+    const [l, r] = mirrored ? [x1, x0] : [x0, x1];
+    this.add(corners, n, [[l, y0], [r, y0], [r, y1], [l, y1]], color);
+  }
+
+  mesh(material, { cast = true } = {}) {
+    if (!this.n) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, this.n * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.slice(0, this.n * 4), 4, true));
+    g.setAttribute('uv', new THREE.BufferAttribute(this.uv.slice(0, this.n * 2), 2));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col.slice(0, this.n * 4), 4, true));
+    const index = this.index.subarray(0, this.i);
+    g.setIndex(new THREE.BufferAttribute(this.n < 65536 ? Uint16Array.from(index) : index.slice(), 1));
+    const m = new THREE.Mesh(g, material);
+    m.position.set(...to3(...this.origin));
+    m.castShadow = cast;
+    m.receiveShadow = true;
+    return m;
+  }
+}
+
+// ---------- 找出哪一面臨路 ----------
+export const gap2 = (p, a, b) => { const [dx, dy] = [b[0] - a[0], b[1] - a[1]]; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return (p[0] - a[0] - dx * t) ** 2 + (p[1] - a[1] - dy * t) ** 2; };
+const within = (p, pts) => { let odd = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [a, b] = [pts[i], pts[j]]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd; } return odd; };
+
+// 方格索引：只看附近的東西，不必每次掃過整個分塊
+export class Grid {
+  constructor(cell = 24) { this.cell = cell; this.cells = new Map(); }
+
+  add(points, item, pad = 0) {
+    const c = (v) => Math.floor(v / this.cell);
+    const [xs, ys] = [points.map((p) => p[0]), points.map((p) => p[1])];
+    for (let i = c(Math.min(...xs) - pad); i <= c(Math.max(...xs) + pad); i++) for (let j = c(Math.min(...ys) - pad); j <= c(Math.max(...ys) + pad); j++) {
+      const k = i * 65536 + j;
+      const list = this.cells.get(k);
+      if (list) list.push(item); else this.cells.set(k, [item]);
+    }
+  }
+
+  // 只有加入時的 pad 不小於查詢距離，結果才完整
+  at(p) { return this.cells.get(Math.floor(p[0] / this.cell) * 65536 + Math.floor(p[1] / this.cell)) ?? NONE; }
+}
+const NONE = [];
+
+// 路越大，房子可以離得越遠還算臨路
+export const FRONT_M = [8, 14, 18];
+function streetAt(mid, n, roads) {
+  let best = null;
+  for (const s of roads.at(mid)) {
+    const [dx, dy] = [s.b[0] - s.a[0], s.b[1] - s.a[1]];
+    const t = Math.max(0, Math.min(1, ((mid[0] - s.a[0]) * dx + (mid[1] - s.a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    const v = [s.a[0] + dx * t - mid[0], s.a[1] + dy * t - mid[1]];
+    const d = Math.hypot(...v);
+    const gap = d - s.half;
+    if (gap > FRONT_M[s.c] || (v[0] * n[0] + v[1] * n[1]) < d * 0.75) continue;
+    if (!best || gap < best.gap) best = { gap, c: s.c };
+  }
+  return best;
+}
+
+// ---------- 一棟建物 ----------
+// b：p 外框、floors、height、style（row 透天街屋、tower 大樓、plant 廠房、civic 學校醫院等）、front 一定臨路的那一面、color 大樓牆色
+export function dress(b, { roads, homes, out, add, small }) {
+  const area = b.p.reduce((s, p, i) => { const q = b.p[(i + 1) % b.p.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+  const pts = area > 0 ? b.p : [...b.p].reverse();
+  const count = pts.length;
+  const first = b.front === undefined ? -1 : area > 0 ? b.front : count - 2 - b.front;
+  const random = seeded(Math.round(Math.abs(b.p[0][0] * 73 + b.p[0][1] * 179)) + 7);
+  const pick = (list) => list[Math.floor(random() * list.length)];
+  const filler = first >= 0;
+  const [plant, civic] = [b.style === 'plant', b.style === 'civic'];
+  const top = filler ? b.floors * FLOOR + 0.9 : b.height;
+  const bare = pick(CEMENT);
+  const own = plant ? pick(PLANT) : pick(TILE_COLORS);
+
+  const edges = pts.map((a, i) => {
+    const q = pts[(i + 1) % count];
+    const len = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1e-6;
+    const u = [(q[0] - a[0]) / len, (q[1] - a[1]) / len];
+    const n = [u[1], -u[0], 0];
+    const e = { len, u, n, left: [-u[0], -u[1], 0], right: [u[0], u[1], 0], P: (s, d, h) => [a[0] + u[0] * s - n[0] * d, a[1] + u[1] * s - n[1] * d, h], street: null, party: false, back: 0 };
+    if (len < 2) return e;
+    const mid = [a[0] + u[0] * len / 2, a[1] + u[1] * len / 2];
+    // 外面緊貼著另一棟就是共同壁
+    const probe = (d) => { const p = [mid[0] + n[0] * d, mid[1] + n[1] * d]; return homes.at(p).some((h) => h !== b.p && within(p, h)); };
+    e.party = probe(0.7);
+    if (len >= 3 && !e.party) e.street = streetAt(mid, n, roads);
+    // 和路之間隔著別棟房子就不算臨路
+    if (e.street && [2, 4, 7, 10, 14].some((d) => d < e.street.gap && probe(d))) e.street = null;
+    if (i === first) e.street = { gap: e.street?.gap ?? 2, c: Math.max(1, e.street?.c ?? 1) };
+    return e;
+  });
+  const turn = (i) => edges[(i + count - 1) % count].u[0] * edges[i].u[0] + edges[(i + count - 1) % count].u[1] * edges[i].u[1];
+  const square = count === 4 && edges.every((_, i) => Math.abs(turn(i)) < 0.17);
+  // 兩端都接近直角、旁邊的牆夠深，才挖得出騎樓
+  edges.forEach((e, i) => {
+    const [before, after] = [edges[(i + count - 1) % count], edges[(i + 1) % count]];
+    const corner = (x, y) => x.u[0] * y.u[1] - x.u[1] * y.u[0] > 0.96;
+    if (!plant && !civic && e.street && e.len >= 3.4 && e.street.c && corner(before, e) && corner(e, after) && Math.min(before.len, after.len) > ARCADE_M + 3.2 && !before.back && !after.back && random() < 0.85) e.back = ARCADE_M;
+  });
+
+  const wall = (list, e, s0, s1, d, h0, h1, c, unit) => {
+    if (s1 - s0 < 0.02 || h1 - h0 < 0.02) return;
+    list.add([e.P(s0, d, h0), e.P(s1, d, h0), e.P(s1, d, h1), e.P(s0, d, h1)], e.n, [[s0 / unit, h0 / unit], [s1 / unit, h0 / unit], [s1 / unit, h1 / unit], [s0 / unit, h1 / unit]], c);
+  };
+  // 重複窗戶的牆：從第 k 層開始
+  const windows = (e, s0, s1, h0, h1, rows) => {
+    if (s1 - s0 < 0.02) return;
+    const cells = s1 - s0 < 1.7 ? 0 : Math.max(1, Math.round((s1 - s0) / 3.2));
+    out.window.add([e.P(s0, 0, h0), e.P(s1, 0, h0), e.P(s1, 0, h1), e.P(s0, 0, h1)], e.n, [[0, 0], [cells, 0], [cells, rows], [0, rows]], b.color);
+  };
+  edges.forEach((e, i) => {
+    if (e.len < 0.02) return;
+    // 隔壁那一面有騎樓時，這一面的一樓要從騎樓後面開始
+    const [s0, s1] = [edges[(i + count - 1) % count].back, e.len - edges[(i + 1) % count].back];
+    if (plant) { shed(e); return; }
+    if (e.street && civic) entrance(e);
+    else if (e.street) { front(e, s0, s1); return; }
+    if (filler || e.party) { wall(out.cement, e, 0, e.len, 0, FLOOR, top, bare, 6); wall(out.cement, e, s0, s1, 0, -0.3, FLOOR, bare, 6); return; }
+    if (s0 || s1 < e.len) { windows(e, s0, s1, -0.3, FLOOR, 1); windows(e, 0, e.len, FLOOR, top, Math.max(1, b.floors - 1)); } else windows(e, 0, e.len, -0.3, top, b.floors);
+  });
+  // 屋頂
+  const cap = plant ? [out.sheet, own, 1] : [out.cement, bare, 6];
+  const flatCap = (poly) => cap[0].add(poly.map((p) => [...p, top]), [0, 0, 1], poly.map((p) => [(p[0] - pts[0][0]) / cap[2], (p[1] - pts[0][1]) / cap[2]]), cap[1]);
+  if (square) flatCap(pts); else for (const t of THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(...p)), [])) flatCap(t.map((k) => pts[k]));
+
+  // 學校、醫院、廟這些：維持一般外牆，門口鋪面加上大門和雨遮
+  function entrance(e) {
+    apron(e, 0, e.len);
+    if (e.len < 12) return;
+    const mid = e.len / 2;
+    panel(e, 0, PANELS.ground.shop[0], mid - 2, mid + 2, -0.05, 0, 2.9);
+    out.cement.add([e.P(mid - 2.8, -1.8, 3.05), e.P(mid + 2.8, -1.8, 3.05), e.P(mid + 2.8, 0, 3.05), e.P(mid - 2.8, 0, 3.05)], [0, 0, -1], [[0, 0], [1, 0], [1, 0.3], [0, 0.3]], CEMENT[2]);
+    out.cement.add([e.P(mid - 2.8, -1.8, 3.3), e.P(mid + 2.8, -1.8, 3.3), e.P(mid + 2.8, 0, 3.3), e.P(mid - 2.8, 0, 3.3)], [0, 0, 1], [[0, 0], [1, 0], [1, 0.3], [0, 0.3]], CEMENT[2]);
+    wall(out.cement, e, mid - 2.8, mid + 2.8, -1.8, 3.05, 3.3, CEMENT[2], 6);
+  }
+  // 房子到人行道之間鋪水泥，不露出泥地
+  function apron(e, s0, s1) {
+    if (e.street.gap > 0.6) out.cement.add([e.P(s0, -e.street.gap, -0.02), e.P(s1, -e.street.gap, -0.02), e.P(s1, 0, -0.02), e.P(s0, 0, -0.02)], [0, 0, 1], [[s0 / 3, -e.street.gap / 3], [s1 / 3, -e.street.gap / 3], [s1 / 3, 0], [s0 / 3, 0]], CEMENT[1]);
+  }
+
+  // 廠房：浪板牆、大鐵捲門
+  function shed(e) {
+    wall(out.sheet, e, 0, e.len, 0, -0.3, top, own, 1);
+    if (e.street) apron(e, 0, e.len);
+    if (!e.street || e.len < 5) return;
+    const doors = Math.max(1, Math.floor(e.len / 11));
+    const h = Math.min(4.2, top - 0.5);
+    for (let k = 0; k < doors; k++) { const mid = ((k + 0.5) * e.len) / doors; panel(e, 0, pick(PANELS.ground.shutter), mid - 1.9, mid + 1.9, -0.05, 0.02, h); if (top > 6 && e.len / doors > 8) panel(e, 1, 3, mid + 2.6, mid + 4.4, -0.05, 1.4, 2.6); }
+    if (top > 4.9 && e.street.c && random() < 0.5) board(e, e.len / 2 - 2.6, e.len / 2 + 2.6, -0.14, 0, h + 0.1, Math.min(top - 0.1, h + 1.3), false, wideCell(Math.floor(random() * SIGNS.wide)));
+  }
+  function panel(e, row, col, s0, s1, d, h0, h1) {
+    const [x, y, m] = [col / PANELS.cols, 1 - (row + 1) / 2, 0.003];
+    out.panel.picture([e.P(s0, d, h0), e.P(s1, d, h0), e.P(s1, d, h1), e.P(s0, d, h1)], e.n, [x + m, y + m, x + 1 / PANELS.cols - m, y + 0.5 - m]);
+  }
+  // 招牌：side 是伸出牆面的直式，兩面都有字；否則貼在牆面上
+  function board(e, s0, s1, d0, d1, h0, h1, side, cell) {
+    const { P } = e;
+    const m = 0.004;
+    const face = [cell[0] + m, cell[1] + m, cell[2] - m, cell[3] - m];
+    const [x, y] = [cell[0] + 0.004, cell[1] + 0.002];
+    const edge = [[x, y], [x + 0.002, y], [x + 0.002, y + 0.002], [x, y + 0.002]];
+    const ends = [[P(s0, d1, h0), P(s0, d0, h0), P(s0, d0, h1), P(s0, d1, h1)], [P(s1, d0, h0), P(s1, d1, h0), P(s1, d1, h1), P(s1, d0, h1)]];
+    const middle = [P(s0, d0, h0), P(s1, d0, h0), P(s1, d0, h1), P(s0, d0, h1)];
+    if (side) { out.sign.picture(ends[0], e.left, face); out.sign.picture(ends[1], e.right, face); out.sign.add(middle, e.n, edge, WHITE); } else { out.sign.picture(middle, e.n, face); out.sign.add(ends[0], e.left, edge, WHITE); out.sign.add(ends[1], e.right, edge, WHITE); }
+    out.sign.add([P(s0, d0, h0), P(s1, d0, h0), P(s1, d1, h0), P(s0, d1, h0)], [0, 0, -1], edge, WHITE);
+  }
+
+  // 臨路的一面：長排建物切成一間一間，每間有自己的門面
+  function front(e, lo, hi) {
+    const split = !filler && e.len > 8.4;
+    const n = split ? Math.round(e.len / 5.2) : 1;
+    const w = e.len / n;
+    for (let k = 0; k < n; k++) unit(e, k * w, w, Math.max(k * w, lo), Math.min((k + 1) * w, hi), b.style === 'row' && split);
+  }
+  function unit(e, s0, width, lo, hi, row) {
+    const { street, back } = e;
+    const busy = street.c ? 1 : 0.35;
+    const color = row ? pick(TILE_COLORS) : own;
+    const s1 = s0 + width;
+    const heading = Math.atan2(e.n[1], e.n[0]);
+    const prop = (kind, s, d, h, options) => add(kind, e.P(s, d, h), heading, { rank: random(), ...options });
+    const tall = b.floors > 6;
+    if (tall) windows(e, s0, s1, FLOOR, top, b.floors - 1); else wall(out.tile, e, s0, s1, 0, FLOOR, top, color, TILE);
+    const strip = (d0, d1, h, up, c, unit) => out.cement.add([e.P(s0, d0, h), e.P(s1, d0, h), e.P(s1, d1, h), e.P(s0, d1, h)], [0, 0, up], [[s0 / unit, d0 / unit], [s1 / unit, d0 / unit], [s1 / unit, d1 / unit], [s0 / unit, d1 / unit]], c);
+    // 騎樓：柱子、天花板、墊高的地坪
+    if (back) {
+      strip(0, back, FLOOR, -1, CEMENT[2], 6);
+      strip(0, back, 0.12, 1, CEMENT[1], 3);
+      wall(out.cement, e, s0, s1, 0, -0.3, 0.12, CEMENT[1], 6);
+      const [near, far, size] = [0.02, 0.5, 0.44];
+      for (const s of width > 9 ? [s0, s0 + width / 2 - 0.22, s1 - size] : [s0, s1 - size]) {
+        const side = (d0, d1, a, z, n) => out.tile.add([e.P(a, d0, 0.1), e.P(z, d1, 0.1), e.P(z, d1, FLOOR), e.P(a, d0, FLOOR)], n, [[0, 0], [size / TILE, 0], [size / TILE, 2.7], [0, 2.7]], color);
+        side(near, near, s, s + size, e.n); side(near, far, s, s, e.left); side(near, far, s + size, s + size, e.right); side(far, far, s, s + size, [-e.n[0], -e.n[1], 0]);
+      }
+    }
+    // 一樓門面
+    wall(out.cement, e, lo, hi, back, -0.3, FLOOR, bare, 6);
+    const clear = hi - lo;
+    const bays = clear < 2 ? 0 : Math.max(width > 4 ? 2 : 1, Math.round(clear / 3.1));
+    const bay = clear / (bays || 1);
+    const open = random() < 0.55 * busy;
+    for (let i = 0; i < bays; i++) {
+      const kind = i === bays - 1 && bays > (street.c ? 2 : 1) && random() < 0.6 ? 'door' : open ? (random() < 0.75 ? 'shop' : 'half') : 'shutter';
+      const w = kind === 'door' ? Math.min(1.5, bay - 0.4) : bay - 0.36;
+      const mid = lo + (i + 0.5) * bay;
+      panel(e, 0, pick(PANELS.ground[kind]), mid - w / 2, mid + w / 2, back - 0.05, 0.12, kind === 'door' ? 2.4 : 2.85);
+    }
+    apron(e, s0, s1);
+    const banner = width > 3.4 && b.floors > 1 && random() < 0.6 * busy ? Math.min(width - 0.6, 4.6) : 0;
+    const middle = (s0 + s1) / 2;
+    // 樓上的窗戶、鐵窗、雨遮和冷氣
+    if (!tall) {
+      const cage = random();
+      const awning = random() < 0.45 ? pick(SHEETS) : null;
+      const style = Math.floor(random() * PANELS.upper.length);
+      const columns = Math.max(width > 4 ? 2 : 1, Math.round(width / 3.1));
+      const step = width / columns;
+      for (let f = 1; f < b.floors; f++) for (let i = 0; i < columns; i++) {
+        const mid = s0 + (i + 0.5) * step;
+        const w = Math.min(2.2, step - 0.7) / 2;
+        const [h0, h1] = [f * FLOOR + 1.05, f * FLOOR + 2.6];
+        if (h1 > top - 0.15) continue;
+        panel(e, 1, random() < 0.8 ? PANELS.upper[style] : pick(PANELS.upper), mid - w, mid + w, -0.03, h0, h1);
+        const caged = random() < cage;
+        if (caged) prop('cage', mid, 0, (h0 + h1) / 2 - 0.05, { scale: [1, 1.75, w * 2 + 0.24] });
+        if (awning && !caged) out.sheet.add([e.P(mid - w - 0.15, -0.75, h1 + 0.02), e.P(mid + w + 0.15, -0.75, h1 + 0.02), e.P(mid + w + 0.15, 0, h1 + 0.36), e.P(mid - w - 0.15, 0, h1 + 0.36)], [e.n[0] * 0.4, e.n[1] * 0.4, 0.9], [[0, 0], [w * 2, 0], [w * 2, 1], [0, 1]], awning);
+        if (random() < 0.42 && !(f === 1 && Math.abs(mid - middle) < banner / 2 + 1.3)) prop('cooler', mid + (random() < 0.5 ? -1 : 1) * Math.max(0.2, w - 0.45), caged ? -0.02 : 0, h0 - (caged ? 0.75 : 0.42), {});
+      }
+      if (!small) { // 落水管
+        const pipe = (a, z, d0, d1, n) => out.cement.add([e.P(a, d0, 0.1), e.P(z, d1, 0.1), e.P(z, d1, top), e.P(a, d0, top)], n, [[0, 0], [0.02, 0], [0.02, top / 6], [0, top / 6]], CEMENT[0]);
+        pipe(s1 - 0.16, s1 - 0.05, -0.1, -0.1, e.n); pipe(s1 - 0.16, s1 - 0.16, 0, -0.1, e.left); pipe(s1 - 0.05, s1 - 0.05, -0.1, 0, e.right);
+      }
+    }
+    roof(e, s0, width);
+    if (b.floors > 1 && random() < 0.68 * busy) {
+      const high = Math.min(top - FLOOR - 0.7, 2.6 + random() * 1.8);
+      const s = random() < 0.5 ? s0 + 0.12 : s1 - 0.32;
+      if (high > 1.4) board(e, s, s + 0.2, -1.05, -0.12, FLOOR + 0.55, FLOOR + 0.55 + high, true, tallCell(Math.floor(random() * SIGNS.tall)));
+    }
+    if (banner) board(e, middle - banner / 2, middle + banner / 2, -0.16, 0, FLOOR - 0.35, FLOOR + 0.72, false, wideCell(Math.floor(random() * SIGNS.wide)));
+    // 停放的機車：人行道夠寬就停在門口，否則停進騎樓
+    const roomy = street.gap > 3.2;
+    if (random() < 0.75 && (roomy || back)) {
+      const n = 2 + Math.floor(random() * Math.max(1, width / 1.5));
+      const start = 0.8 + random() * 1.2;
+      for (let i = 0; i < n && start + i * 0.82 < width - 0.7; i++) {
+        if (random() < 0.18) continue;
+        prop('scooter', s0 + start + i * 0.82, roomy ? -1.35 : 1.5, roomy ? 0.02 : 0.12, { turn: (random() < 0.85 ? Math.PI : 0) + (random() - 0.5) * 0.2, lean: 0.12, color: Math.floor(random() * 8) });
+      }
+    }
+  }
+  // 屋頂的鐵皮加蓋和水塔。只有方正的房子才加蓋
+  function roof(e, s0, width) {
+    if (!square || b.floors > 6 || edges.find((x) => x.street) !== e) return;
+    const depth = edges[(edges.indexOf(e) + 1) % 4].len;
+    const { P } = e;
+    if (random() < 0.55 && depth > 7 && width > 3.2 && width < 15) {
+      const c = pick(SHEETS);
+      const [d0, d1, h0, h1] = [1.2 + random() * 1.6, depth - 0.4, top + 2.7, top + 2.1];
+      const [a, z] = [s0 + 0.15, s0 + width - 0.15];
+      const side = (s, n) => out.sheet.add([P(s, d0, top), P(s, d1, top), P(s, d1, h1), P(s, d0, h0)], n, [[0, 0], [d1 - d0, 0], [d1 - d0, 2], [0, 2.6]], c);
+      side(a, e.left); side(z, e.right);
+      out.sheet.add([P(a, d0, top), P(z, d0, top), P(z, d0, h0), P(a, d0, h0)], e.n, [[0, 0], [z - a, 0], [z - a, 2.6], [0, 2.6]], c);
+      out.sheet.add([P(a - 0.1, d0 - 0.6, h0 + 0.05), P(z + 0.1, d0 - 0.6, h0 + 0.05), P(z + 0.1, d1 + 0.2, h1 + 0.02), P(a - 0.1, d1 + 0.2, h1 + 0.02)], [0, 0, 1], [[0, 0], [z - a, 0], [z - a, 8], [0, 8]], c);
+      const bays = Math.max(1, Math.round(width / 3.1));
+      for (let i = 0; i < bays; i++) if (random() < 0.7) { const mid = s0 + ((i + 0.5) * width) / bays; panel(e, 1, 7, mid - 0.6, mid + 0.6, d0 - 0.03, top + 0.9, top + 1.9); }
+      if (random() < 0.6 && depth > 9) add('tank', P(s0 + width * (0.3 + random() * 0.4), d0 + 2.2, h0 - 0.12), 0, { rank: random() });
+    } else if (depth > 4 && width > 2.6) for (let i = 0; i < (width > 5 && random() < 0.4 ? 2 : 1); i++) add('tank', P(s0 + Math.min(width - 1, 1.2 + i * 1.7 + random() * Math.max(0, width - 3)), 1.4 + random() * 1.4, top), 0, { rank: random() });
+  }
+}

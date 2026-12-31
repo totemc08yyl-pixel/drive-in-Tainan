@@ -119,7 +119,7 @@ export class Solid {
     this.pos.push(...to3(p[0] - this.origin[0], p[1] - this.origin[1], h));
     this.nor.push(...n);
     this.uv.push(u, v);
-    this.col.push(c.r, c.g, c.b);
+    this.col.push(c.r, c.g, c.b, 1);
   }
 
   // 把外框拉高成一棟；cell 是貼圖一格的寬度，沒有貼圖需求時省略
@@ -141,7 +141,7 @@ export class Solid {
   mesh() {
     if (!this.pos.length) return null;
     const g = new THREE.BufferGeometry();
-    for (const [name, data, size] of [['position', this.pos, 3], ['normal', this.nor, 3], ['uv', this.uv, 2], ['color', this.col, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
+    for (const [name, data, size] of [['position', this.pos, 3], ['normal', this.nor, 3], ['uv', this.uv, 2], ['color', this.col, 4]]) g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
     const m = new THREE.Mesh(g, this.material);
     m.position.set(...to3(...this.origin));
     m.castShadow = m.receiveShadow = true;
