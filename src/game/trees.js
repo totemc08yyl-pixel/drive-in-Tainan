@@ -31,6 +31,7 @@ const petals = () => canvasTexture(256, 256, (g) => {
     g.fillStyle = `rgb(${v},${v},${Math.round(v * 0.94)})`;
     g.beginPath(); g.ellipse(0, 0, 12, 6, 0, 0, 7); g.fill(); g.restore();
   }
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 16, 16); // 樹幹用的實心白
 }, false);
 
 // 一團葉子：n 片、每片多寬、中心、三個方向的半徑；flat 越大葉片越平；colors 依高低挑選
@@ -60,7 +61,7 @@ const crowns = {
   // 阿勃勒：黃色花串垂下來
   golden: (random) => [...clump(random, { n: 17, wide: 1.6, center: [0, 4.6, 0], r: [1.65, 1.25, 1.65], color: among(0x6f9a3e, 0x82a94a) }), ...clump(random, { n: 24, wide: 0.75, tall: 1.5, center: [0, 4.15, 0], r: [1.95, 1.2, 1.95], hang: true, color: among(0xf4cb1f, 0xf7d744, 0xe9b916) })],
   // 榕樹：樹冠又密又暗，枝條垂下氣根
-  banyan: (random) => [...clump(random, { n: 40, wide: 1.9, center: [0, 4.3, 0], r: [2.3, 1.25, 2.3], color: among(0x3f6a2c, 0x4a7834, 0x365d27) })],
+  banyan: (random) => [...clump(random, { n: 40, wide: 1.9, center: [0, 4.3, 0], r: [2.3, 1.25, 2.3], color: among(0x4a7835, 0x56883e, 0x40692f) })],
 };
 const BARK = 0x7a6a58;
 const fork = (c, r, top, arms) => [[rod([0, -0.1, 0], [0.05, top, 0.03], r, 7), c], ...arms.map(([x, y, z]) => [rod([0.05, top - 0.15, 0.03], [x, y, z], r * 0.52, 5), c])];
@@ -103,10 +104,28 @@ function royal() {
   return out;
 }
 
+// 公園和校園裡的樹：樹幹和葉子合成一個模型，一種樹只畫一次。附近的樹多半是同一種
+export const PARK_SORTS = ['banyan', 'flame', 'golden', 'royal'];
+export function parkSort(x, y) {
+  const spot = seeded(Math.abs(Math.imul(Math.floor(x / 45) + 5003, 7907) ^ Math.imul(Math.floor(y / 45) + 6007, 104711)) % 2147483646 + 1);
+  spot();
+  const [which, own] = [spot(), Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1];
+  if (own < 0.3) return 'round';
+  return which < 0.34 ? 'round' : which < 0.6 ? 'banyan' : which < 0.76 ? 'flame' : which < 0.9 ? 'golden' : 'royal';
+}
+export function parkTree(make) {
+  const wood = make === 'royal' ? royal() : trunks[make]();
+  // 樹幹全部對到貼圖角落的實心白
+  const solid = wood.map(([g, c]) => { const q = g.index ? g.toNonIndexed() : g; const uv = new Float32Array(q.attributes.position.count * 2); for (let i = 0; i < uv.length; i += 2) { uv[i] = 0.03; uv[i + 1] = 0.97; } q.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return [q, c]; });
+  return fuse([...solid, ...(crowns[make]?.(seeded(make.length * 31 + 5)) ?? [])], { uv: true });
+}
+let petalMap = null;
+export const petalMaterial = () => new THREE.MeshLambertMaterial({ map: (petalMap ??= petals()), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42 });
+
 // 給 Props 的物件種類，格式和 street.js 裡的一樣。soft 是讓葉片兩面受光一樣的處理
 export function treeShapes(small, soft) {
   const bark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-  const leaf = new THREE.MeshLambertMaterial({ map: petals(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42 });
+  const leaf = petalMaterial();
   leaf.onBeforeCompile = soft;
   leaf.customProgramCacheKey = () => 'petals';
   const cap = small ? 36 : 60;

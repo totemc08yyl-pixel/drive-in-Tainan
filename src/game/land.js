@@ -5,6 +5,7 @@ import { to3 } from './geometry.js';
 import { at, fuse, rod, roundBox } from './shapes.js';
 import { light } from './mood.js';
 import { foliage, leafMaterial, softLeaf } from './street.js';
+import { PARK_SORTS, parkSort, parkTree, petalMaterial } from './trees.js';
 import { seeded } from './textures.js';
 import { pairs } from './tiles.js';
 import { grassBlades, tuftShape, weeds } from './weeds.js';
@@ -250,7 +251,7 @@ const tuftAt = { value: 90 };
 const clock = { value: 0 };
 function grown(material, key) {
   material.onBeforeCompile = (s) => {
-    if (key === 'round' || key === 'far' || key === 'tuft') softLeaf(s);
+    if (key === 'round' || key === 'far' || key === 'tuft' || PARK_SORTS.includes(key)) softLeaf(s);
     s.uniforms.edgeAt = key === 'tuft' ? tuftAt : edgeAt;
     s.uniforms.landClock = clock;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float edgeAt, landClock;${key === 'wheel' ? '\nattribute float spin;' : ''}`)
@@ -280,13 +281,14 @@ export class Land {
     this.bank = new THREE.MeshLambertMaterial({ vertexColors: true });
     const caps = small ? { round: 170, far: 520, palm: 60, wheel: 14, salt: 90, tuft: 520 } : { round: 620, far: 2400, palm: 160, wheel: 40, salt: 260, tuft: 2200 };
     caps.trunk = caps.round;
+    for (const k of PARK_SORTS) caps[k] = k === 'royal' ? (small ? 14 : 50) : small ? 45 : 170;
     this.sets = Object.entries(caps).map(([make, cap]) => {
-      const leafy = make === 'round' || make === 'far' || make === 'palm' || make === 'tuft';
-      const mesh = new THREE.InstancedMesh(shapes[make](), make === 'tuft' ? grown(new THREE.MeshLambertMaterial({ map: grassBlades(), side: THREE.DoubleSide, alphaTest: 0.4 }), make) : make === 'round' || make === 'far' ? grown(leafMaterial(), make) : grown(new THREE.MeshLambertMaterial({ vertexColors: true, side: make === 'palm' ? THREE.DoubleSide : THREE.FrontSide }), make), cap);
+      const leafy = make === 'round' || make === 'far' || make === 'palm' || make === 'tuft' || PARK_SORTS.includes(make);
+      const mesh = new THREE.InstancedMesh(shapes[make]?.() ?? parkTree(make), PARK_SORTS.includes(make) ? grown(petalMaterial(), make) : make === 'tuft' ? grown(new THREE.MeshLambertMaterial({ map: grassBlades(), side: THREE.DoubleSide, alphaTest: 0.4 }), make) : make === 'round' || make === 'far' ? grown(leafMaterial(), make) : grown(new THREE.MeshLambertMaterial({ vertexColors: true, side: make === 'palm' ? THREE.DoubleSide : THREE.FrontSide }), make), cap);
       if (leafy) mesh.setColorAt(0, new THREE.Color());
       Object.assign(mesh, { count: 0, frustumCulled: false, castShadow: leafy && make !== 'far' && make !== 'tuft' && !small, receiveShadow: make === 'tuft' });
       parent.add(mesh);
-      return { make, cap, mesh, leafy };
+      return { make, cap, mesh, leafy, own: PARK_SORTS.includes(make) };
     });
   }
 
@@ -360,7 +362,7 @@ export class Land {
     const spots = yield* weeds(data, mask, origin, size, (a, b) => wildAt(data, origin, size, a, b));
     for (const [x, y, s, tone] of spots) if (!this.hills || this.hills.height(x, y) < 0.2) { put('tuft', x, y, tone * 6.28, s, tone); const { list } = cells.get(`${Math.floor(x / CELL)}_${Math.floor(y / CELL)}`); list.at(-1).z = -0.02; }
     // 公園的樹
-    for (let i = 0; i + 2 < (data.trees?.length ?? 0); i += 3) { const [x, y, s] = data.trees.slice(i, i + 3); put('round', x, y, (x * 7.3 + y * 3.1) % 6.28, s / 100, Math.abs(Math.sin(x * 3.7 + y * 9.1))); }
+    for (let i = 0; i + 2 < (data.trees?.length ?? 0); i += 3) { const [x, y, s] = data.trees.slice(i, i + 3); put(parkSort(x, y), x, y, (x * 7.3 + y * 3.1) % 6.28, s / 100, Math.abs(Math.sin(x * 3.7 + y * 9.1))); }
     if (cells.size) { this.tiles.set(key, [...cells.values()]); this.dirty = true; }
   }
 
@@ -391,7 +393,7 @@ export class Land {
     const grass = near.tuft ?? [];
     [tuftAt.value] = split(grass, room.tuft, this.small ? 75 : 130);
     near.tuft = grass.filter(([d]) => d < tuftAt.value);
-    for (const { make, cap, mesh, leafy } of this.sets) {
+    for (const { make, cap, mesh, leafy, own } of this.sets) {
       let list = near[make === 'trunk' ? 'round' : make] ?? [];
       if (list.length > cap) { list.sort((a, b) => a[0] - b[0]); list = list.slice(0, cap); }
       list.forEach(([, o], i) => {
@@ -400,7 +402,7 @@ export class Land {
         pose.scale.setScalar(o.size);
         pose.updateMatrix();
         mesh.setMatrixAt(i, pose.matrix);
-        if (make === 'round' || make === 'far' || make === 'tuft') { const k = 0.78 + ((o.tone * 7) % 1) * 0.35; mesh.setColorAt(i, tint.setRGB(k * (0.82 + o.tone * 0.3), k, k * 0.85)); } else if (leafy) mesh.setColorAt(i, tint.setHSL(0.23 + o.tone * 0.07, 0.34 + o.tone * 0.12, 0.2 + ((o.tone * 7) % 1) * 0.09));
+        if (own) { const k = 0.86 + ((o.tone * 7) % 1) * 0.2; mesh.setColorAt(i, tint.setRGB(k, k, k)); } else if (make === 'round' || make === 'far' || make === 'tuft') { const k = 0.78 + ((o.tone * 7) % 1) * 0.35; mesh.setColorAt(i, tint.setRGB(k * (0.82 + o.tone * 0.3), k, k * 0.85)); } else if (leafy) mesh.setColorAt(i, tint.setHSL(0.23 + o.tone * 0.07, 0.34 + o.tone * 0.12, 0.2 + ((o.tone * 7) % 1) * 0.09));
       });
       mesh.count = list.length;
       mesh.instanceMatrix.needsUpdate = true;
