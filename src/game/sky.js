@@ -1,6 +1,7 @@
 // 天空：漸層、太陽光暈和慢慢飄的雲。霧用地平線的顏色，遠處的建築會淡進天空。
 import * as THREE from 'three';
 import { Clouds } from './clouds.js';
+import { BINS, skyline } from './skyline.js';
 import { noiseField } from './textures.js';
 
 export const HORIZON = 0xc6d5da;
@@ -18,7 +19,7 @@ void main() {
 const fragmentShader = /* glsl */`
 uniform vec3 horizon, middle, zenith, sunDir, halo, cloudTint;
 uniform float stars, overcast;
-uniform sampler2D clouds, volume;
+uniform sampler2D clouds, volume, ridges;
 uniform float deep;
 uniform float time, hdr;
 varying vec3 vDir;
@@ -59,6 +60,18 @@ void main() {
   if (overcast > 0.0) c = mix(c, mix(horizon, middle, smoothstep(0.0, 0.5, h)) * (0.8 + body * 0.42), overcast * 0.94);
   c += deep * (1.0 - hdr) * (1.0 - stars) * (1.0 - overcast) * vec3(1.0, 0.9, 0.7) * smoothstep(0.99972, 0.99994, s) * 9.0 * (1.0 - v.a * 0.92);
 
+  // 遠山：近、中、遠三層，越遠越淡，山腳藏在霧裡
+  if (h < 0.45) {
+    vec3 r = texture2D(ridges, vec2(atan(d.x, -d.z) / 6.2831853, 0.5)).rgb;
+    float t = h / sqrt(1.0 - h * h);
+    float soft = fwidth(t) * 0.9 + 0.0002;
+    vec3 m = smoothstep(-soft, soft, r - t);
+    float foot = smoothstep(0.0, 0.035, t) * (1.0 - overcast * 0.72);
+    c = mix(c, horizon * vec3(0.8, 0.87, 0.94), m.z * 0.5 * (0.35 + 0.65 * foot) * (1.0 - overcast * 0.9));
+    c = mix(c, horizon * vec3(0.68, 0.78, 0.86), m.y * (0.25 + 0.6 * foot) * (1.0 - overcast * 0.6));
+    c = mix(c, horizon * vec3(0.5, 0.62, 0.64), m.x * (0.15 + 0.75 * foot));
+  }
+
   // 反射圖要比畫面亮，太陽在車漆上才會有亮點
   c = mix(c, c * c * 1.5 + c * 0.55 + halo * 1.1 * pow(s, 700.0) * 60.0, hdr);
   // 加一點雜訊，漸層不會出現一圈一圈的色帶
@@ -69,10 +82,15 @@ void main() {
 
 export function createSky(scene, renderer = null) {
   const map = noiseField(256, 4, 5, 11);
+  const ridges = new THREE.DataTexture(new Uint16Array(BINS * 4), BINS, 1, THREE.RGBAFormat, THREE.HalfFloatType);
+  ridges.minFilter = ridges.magFilter = THREE.LinearFilter;
+  ridges.wrapS = THREE.RepeatWrapping;
+  ridges.needsUpdate = true;
+  const hills = { peaks: [], at: null, next: -1, view: new Float32Array(BINS * 3) };
   // 不套用色調映射：地平線的顏色才會和霧完全一樣
   const material = new THREE.ShaderMaterial({
     vertexShader, fragmentShader, side: THREE.BackSide, depthWrite: false, toneMapped: false, fog: false,
-    uniforms: { halo: { value: new THREE.Vector3(1, 0.86, 0.62) }, cloudTint: { value: new THREE.Vector3(1, 1, 1) }, stars: { value: 0 }, overcast: { value: 0 }, horizon: { value: new THREE.Color(HORIZON) }, middle: { value: new THREE.Color(MID) }, zenith: { value: new THREE.Color(ZENITH) }, sunDir: { value: SUN }, clouds: { value: map }, volume: { value: null }, deep: { value: 0 }, time: { value: 0 }, hdr: { value: 0 } },
+    uniforms: { halo: { value: new THREE.Vector3(1, 0.86, 0.62) }, cloudTint: { value: new THREE.Vector3(1, 1, 1) }, stars: { value: 0 }, overcast: { value: 0 }, horizon: { value: new THREE.Color(HORIZON) }, middle: { value: new THREE.Color(MID) }, zenith: { value: new THREE.Color(ZENITH) }, sunDir: { value: SUN }, clouds: { value: map }, volume: { value: null }, ridges: { value: ridges }, deep: { value: 0 }, time: { value: 0 }, hdr: { value: 0 } },
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), material);
   dome.frustumCulled = false;
@@ -86,6 +104,23 @@ export function createSky(scene, renderer = null) {
       u.horizon.value.setHex(m.horizon); u.middle.value.setHex(m.middle); u.zenith.value.setHex(m.zenith);
       u.halo.value.set(...m.halo); u.cloudTint.value.set(...m.cloud); u.stars.value = m.stars; u.overcast.value = m.overcast ?? 0;
       SUN.set(...m.sun).normalize(); // 雲和光影都看同一個方向
+    },
+    setPeaks(peaks) { hills.peaks = peaks; },
+    // 遠山跟著位置變。每開 30 公尺重算一次，分成十幾格算完，不會頓
+    look(x, y, all = false) {
+      if (hills.next < 0) {
+        if (!hills.peaks.length || (hills.at && Math.hypot(x - hills.at[0], y - hills.at[1]) < 30)) return;
+        all ||= !hills.at || Math.hypot(x - hills.at[0], y - hills.at[1]) > 400;
+        Object.assign(hills, { at: [x, y], next: 0 });
+      }
+      const to = all ? hills.peaks.length : Math.min(hills.peaks.length, hills.next + 360);
+      skyline(hills.peaks, ...hills.at, hills.view, hills.next, to);
+      hills.next = to;
+      if (to < hills.peaks.length) return;
+      hills.next = -1;
+      const { data } = ridges.image;
+      for (let i = 0; i < BINS; i++) for (let k = 0; k < 3; k++) data[i * 4 + k] = THREE.DataUtils.toHalfFloat(hills.view[i * 3 + k]);
+      ridges.needsUpdate = true;
     },
     setRich(on) {
       if (on && renderer) layer ??= new Clouds(renderer, SUN);

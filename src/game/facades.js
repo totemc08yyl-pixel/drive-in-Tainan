@@ -29,7 +29,16 @@ export function cement(size) {
     n.forEach((v, i) => { const c = 208 + (v - 0.5) * 72; image.data.set([c, c, c * 0.985, 255], i * 4); });
     g.putImageData(image, 0, 0);
     const random = seeded(63);
-    for (let i = 0; i < 40; i++) { const x = random() * size; const h = size * (0.15 + random() * 0.5); const f = g.createLinearGradient(0, 0, 0, h); f.addColorStop(0, `rgba(52,50,46,${(random() * 0.15).toFixed(2)})`); f.addColorStop(1, 'rgba(52,50,46,0)'); g.fillStyle = f; g.fillRect(x, 0, 2 + random() * size * 0.03, h); }
+    // 水痕從不同高度開始、上下都淡出，超出底邊的接回頂端，牆上才不會有一條橫線
+    for (let i = 0; i < 46; i++) {
+      const [x, y, h, w] = [random() * size, random() * size, size * (0.2 + random() * 0.5), 2 + random() * size * 0.03];
+      const dark = (random() * 0.14).toFixed(2);
+      for (const shift of y + h > size ? [0, -size] : [0]) {
+        const f = g.createLinearGradient(0, y + shift, 0, y + shift + h);
+        f.addColorStop(0, 'rgba(52,50,46,0)'); f.addColorStop(0.14, `rgba(52,50,46,${dark})`); f.addColorStop(1, 'rgba(52,50,46,0)');
+        g.fillStyle = f; g.fillRect(x, y + shift, w, h);
+      }
+    }
   });
 }
 // 浪板：直條起伏。一張 1 公尺寬

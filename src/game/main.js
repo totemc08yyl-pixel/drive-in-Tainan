@@ -50,7 +50,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks'].map(load));
+  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -66,6 +66,7 @@ async function start() {
   renderer.toneMappingExposure = 0.92;
   const scene = new THREE.Scene();
   const sky = createSky(scene, renderer);
+  sky.setPeaks(peaks);
   sky.setRich(savedLevel(phone).rich);
   const SIGHT_M = phone ? 420 : 650;
   scene.fog = new THREE.Fog(HORIZON, SIGHT_M * 0.22, SIGHT_M);
@@ -542,6 +543,7 @@ async function start() {
     const ahead = level.shadowReach * 0.55;
     aimSun(model.object.position.x + dir[0] * ahead, model.object.position.z - dir[1] * ahead);
     showcase();
+    sky.look(car.x, car.y);
     sky.update(skyTime += dt || 1 / 240);
     if (level.rich) glow.render(scene, camera); else renderer.render(scene, camera);
     if (level.rich && mode === 'driving') reflect(model);
