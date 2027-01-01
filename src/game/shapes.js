@@ -76,6 +76,41 @@ export function fuse(parts, { uv = false } = {}) {
   return out;
 }
 
+// 給遠處用的簡化版：同一個小方格（邊長 cell 公尺）裡的頂點併成一點，併完變成一條線或一個點的三角形就不要了
+export function simplify(geometry, cell) {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry;
+  const p = g.attributes.position.array;
+  const spots = new Map();
+  const at = new Uint32Array(p.length / 3);
+  for (let i = 0; i < at.length; i++) {
+    const key = [0, 1, 2].map((k) => Math.round(p[i * 3 + k] / cell)).join();
+    if (!spots.has(key)) spots.set(key, [0, 0, 0, 0, spots.size]);
+    const s = spots.get(key);
+    for (let k = 0; k < 3; k++) s[k] += p[i * 3 + k];
+    s[3]++;
+    at[i] = s[4];
+  }
+  const middle = [...spots.values()];
+  const keep = [];
+  const seen = new Set();
+  for (let t = 0; t < at.length; t += 3) {
+    const [a, b, c] = [at[t], at[t + 1], at[t + 2]];
+    if (a === b || b === c || a === c) continue;
+    // 完全重疊的三角形只留一個；正反面是不同的兩個
+    const low = Math.min(a, b, c);
+    const key = (a === low ? [a, b, c] : b === low ? [b, c, a] : [c, a, b]).join();
+    if (!seen.has(key)) { seen.add(key); keep.push(t, t + 1, t + 2); }
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(g.attributes)) {
+    const size = attribute.itemSize;
+    const a = new Float32Array(keep.length * size);
+    keep.forEach((i, n) => { for (let k = 0; k < size; k++) { const s = middle[at[i]]; a[n * size + k] = name === 'position' ? s[k] / s[3] : attribute.array[i * size + k]; } });
+    out.setAttribute(name, new THREE.BufferAttribute(a, size));
+  }
+  return out;
+}
+
 // 速克達。車頭朝 +x，原點在兩輪中間的地面。front 是會跟著把手轉的部分，paint 是烤漆件，rest 是其他
 // detail 小於 1 時減少分段，給大量停放的車用
 export const SCOOTER = { radius: 0.25, width: 0.1, stem: 0.42 };

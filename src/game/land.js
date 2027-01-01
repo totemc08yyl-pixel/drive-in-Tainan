@@ -269,7 +269,7 @@ function split(list, cap, reach) {
 export class Land {
   constructor(parent, { small = false } = {}) {
     Object.assign(this, { small, parent, tiles: new Map(), at: null, dirty: false, layers: small ? 4 : 7 });
-    this.reach = small ? 150 : 260;
+    this.full = this.reach = small ? 150 : 260;
     this.bank = new THREE.MeshLambertMaterial({ vertexColors: true });
     const caps = small ? { round: 170, far: 520, palm: 60, wheel: 14, salt: 90, tuft: 520 } : { round: 620, far: 2400, palm: 160, wheel: 40, salt: 260, tuft: 2200 };
     caps.trunk = caps.round;
@@ -358,6 +358,7 @@ export class Land {
   }
 
   drop(key) { if (this.tiles.delete(key)) this.dirty = true; }
+  setThrift(n) { this.reach = this.full * [1, 0.8, 0.62][n]; this.dirty = true; }
 
   update(x, y, t) {
     clock.value = t % 1000;

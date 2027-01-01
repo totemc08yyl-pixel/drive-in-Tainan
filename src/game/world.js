@@ -110,8 +110,11 @@ export class World {
     g.dispose();
   }
 
+  // 手機跟不上時的節省段數：只影響路邊小物和樹畫多遠，號誌、標誌、車和人都不變
+  setThrift(thrift) { if (thrift === this.thrift) return; this.thrift = thrift; this.props.setLevel({ rich: this.level?.rich, thrift }); this.land.setThrift(thrift); }
   setLevel(level) {
     const { rich } = level;
+    this.level = level;
     this.props.setLevel(level);
     for (const m of [...Object.values(this.look), this.ground.material]) {
       if (m.customProgramCacheKey() !== 'ground') continue;
@@ -136,6 +139,25 @@ export class World {
     this.hills.update(x, y);
     this.tall?.update(x, y);
     this.land.update(x, y, performance.now() / 1000);
+    this.#hideFar(x, y);
+  }
+
+  // 整個都在濃霧後面的網格就不畫，看起來完全一樣；30 公尺以上的會在天邊露出剪影，照樣畫。
+  // 開近時一次只放幾個出來，不會同時上傳很多而停頓
+  #hideFar(x, y) {
+    if (this.hidAt && !this.hidMore && !this.work.length && Math.hypot(x - this.hidAt[0], y - this.hidAt[1]) < 10) return;
+    this.hidAt = [x, y];
+    this.hidMore = false;
+    let room = 2;
+    for (const { group } of this.tiles.values()) for (const m of group?.children ?? []) {
+      if (!m.isMesh || m.isInstancedMesh || !m.frustumCulled) continue;
+      if (!m.userData.ball) { m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); m.updateMatrixWorld(); m.userData.ball = m.geometry.boundingSphere.clone().applyMatrix4(m.matrixWorld); m.userData.ball.tall = m.geometry.boundingBox.max.y + m.position.y > 30; }
+      const { center, radius, tall } = m.userData.ball;
+      if (tall) continue;
+      const d = Math.hypot(center.x - x, center.z + y) - radius;
+      if (d > this.sight + 60) m.visible = false;
+      else if (!m.visible) { if (d < this.sight + 20 || room-- > 0) m.visible = true; else this.hidMore = true; }
+    }
   }
 
   async #load(key) {
@@ -196,7 +218,7 @@ export class World {
   build(all = false) {
     const until = performance.now() + (all ? Infinity : BUDGET_MS);
     if (all) this.hills.build(Infinity);
-    while (this.work.length && performance.now() < until) if (this.work[0].steps.next().done) this.work.shift();
+    while (this.work.length && performance.now() < until) if (this.work[0].steps.next().done) { this.work.shift(); this.hidAt = null; }
   }
 
   // 車子附近的分塊都建好了沒有；還沒好就不能開進去

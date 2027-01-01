@@ -169,6 +169,7 @@ async function start() {
     particles.setLevel(level);
     if (level.rich) { glow ??= new Glow(renderer); probe ??= new Probe(renderer, scene, sky); }
     world.setLevel(level);
+    world.setThrift(0);
     $('#quality').value = level.id;
   }
   $('#quality').onchange = () => { setLevel(LEVELS[$('#quality').value]); saveLevel(level); resize(); };
@@ -691,7 +692,7 @@ async function start() {
   }
   const showFps = createFps(renderer, () => level);
   function frame(now) {
-    if (mode === 'driving' && resolution.frame(now - last)) { renderer.setPixelRatio(resolution.ratio); resize(); }
+    if (mode === 'driving' && resolution.frame(now - last)) { renderer.setPixelRatio(resolution.ratio); world.setThrift(resolution.thrift); resize(); }
     showFps(now - last);
     advance(Math.min(0.1, (now - last) / 1000));
     last = now;

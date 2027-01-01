@@ -15,7 +15,7 @@ import { FENCE_H, faces } from './vacant.js';
 import { vacantShapes } from './vacant-shapes.js';
 import { roadsideShapes } from './roadside-shapes.js';
 import { placeShapes } from './places-scene.js';
-import { at, fuse, rod, roundBox, scooterParts } from './shapes.js';
+import { at, fuse, rod, roundBox, scooterParts, simplify } from './shapes.js';
 import { finish, glowing, grounded, seeded } from './textures.js';
 
 // ---------- 材質 ----------
@@ -253,6 +253,8 @@ function shapes() {
 }
 
 const CELL_M = 64;
+// 數量多又細緻的物件，遠處換成簡化版。數字是併點的格子大小（公尺）
+const FAR_CELL = { scooter: 0.08, parked: 0.2, parkedtruck: 0.16, cooler: 0.12, tank: 0.2, pots: 0.12, ubike: 0.08 };
 // 每種物件全地圖只用一組 InstancedMesh，隨車子移動換成附近的那些，繪製次數固定
 export class Props {
   constructor(parent, { small = false } = {}) {
@@ -289,11 +291,17 @@ export class Props {
     this.bulb?.color.setHex(on ? 0xffd894 : 0xd4d8d6).multiplyScalar(on ? Math.max(1, finish.glow() * 0.8) : 1);
   }
   drop(key) { if (this.lists.delete(key)) this.dirty = true; }
-  setLevel({ rich }) { Object.assign(this, { reach: rich ? 190 : 95, share: rich ? 1 : 0.55, rich, dirty: true }); WIRE_M.value = this.reach * FAR - 12; }
+  // thrift 是手機跟不上時的節省段數，越高擺得越近、越少
+  setLevel({ rich, thrift = 0 }) { Object.assign(this, { reach: rich ? 190 : [95, 78, 64][thrift], share: rich ? 1 : [0.55, 0.45, 0.35][thrift], rich, dirty: true }); WIRE_M.value = this.reach * FAR - 12; }
 
   prepare() {
     if (this.sets) return;
-    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes()].map((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes()].flatMap((s) => {
+      const cell = FAR_CELL[s.kind];
+      if (!cell) return [s];
+      const split = this.small ? 24 : 50;
+      return [{ ...s, until: split }, { ...s, from: split, geometry: simplify(s.geometry, cell) }];
+    }).map((s) => {
       const mesh = new THREE.InstancedMesh(s.geometry, s.material, s.cap);
       if (s.part === 'bulb') this.bulb = s.material;
       if (s.tint) mesh.setColorAt(0, new THREE.Color());
@@ -321,7 +329,7 @@ export class Props {
     const pose = new THREE.Object3D();
     pose.rotation.order = 'YXZ';
     for (const s of this.sets) {
-      const list = (near[s.kind] ?? []).filter(([d]) => d < this.reach * (s.near ?? 1)).slice(0, s.cap);
+      const list = (near[s.kind] ?? []).filter(([d]) => d < this.reach * (s.near ?? 1)).slice(0, s.cap).filter(([d]) => d >= (s.from ?? 0) && d < (s.until ?? Infinity));
       list.forEach(([, p], i) => {
         pose.position.set(...to3(...p.p));
         pose.rotation.set(p.lean ?? 0, p.heading, 0);
@@ -331,6 +339,7 @@ export class Props {
         if (s.tint) s.mesh.setColorAt(i, (s.tones ?? SCOOTER)[p.color]);
       });
       s.mesh.count = list.length;
+      s.mesh.visible = list.length > 0;
       s.mesh.castShadow = s.cast === 1 || (s.cast === 2 && this.rich);
       s.mesh.instanceMatrix.needsUpdate = true;
       if (s.tint) s.mesh.instanceColor.needsUpdate = true;
