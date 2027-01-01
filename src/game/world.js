@@ -34,7 +34,7 @@ import { Beacons, roofLights } from './beacons.js';
 import { Campus, campusObstacles } from './campus.js';
 import { Obstacles } from './collision.js';
 import { boardProps, byFence, vacantLots, vacantObstacles } from './vacant.js';
-import { covers, parkObstacles, placeObstacles } from './places.js';
+import { covers, pads, parkObstacles, placeObstacles } from './places.js';
 import { placeGround, placeProps } from './places-scene.js';
 import { FLOOR } from './houses.js';
 import { curbs, slows } from './road-paint.js';
@@ -223,6 +223,9 @@ export class World {
       const park = this.parks?.[key];
       const school = this.campus?.[key];
       const court = this.courts?.[key];
+      data.trails = park?.f;
+      data.pads = places ? pads(places) : [];
+      data.stone = [...(court?.c ?? []), ...(park?.g ?? [])];
       const isles = this.isles?.[key];
       data.isles = [...(isles?.g ?? []), ...(isles?.w ?? [])];
       data.glades = isles?.x?.map(pairs);

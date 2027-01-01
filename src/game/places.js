@@ -66,6 +66,12 @@ export function courtPosts(p) {
   return [off(p, 0, w - 0.6), off(p, 0, -w + 0.6)];
 }
 // 這個點在不在設施的範圍裡，路樹和機車要避開
+// 場所占的地，每塊是 [x, y, 方向, 長, 寬]
+export const pads = (list) => list.flatMap((p) => {
+  if (p.k === 'lot') return p.r.map(([x, y, n]) => [x + Math.cos(p.a) * (n - 1) * 1.3, y + Math.sin(p.a) * (n - 1) * 1.3, p.a, n * 2.6, 5]);
+  const [l, w] = p.k === 'gate' ? [0.9, 13] : p.k === 'play' ? [11, 8] : sizeOf(p) ?? (p.l ? [p.l, p.w] : [0, 0]);
+  return [[p.x, p.y, p.a, l, w], ...(p.s ? [[p.s[0], p.s[1], 0, 2.6, 2.6]] : [])];
+});
 export function covers(list, [x, y], room = 1.2) {
   return list.some((p) => {
     const [l, w] = p.k === 'gate' ? [0.9, 13] : p.k === 'play' ? [11, 8] : sizeOf(p) ?? (p.l ? [p.l, p.w] : [0, 0]);

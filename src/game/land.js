@@ -15,6 +15,7 @@ import { seeded } from './textures.js';
 import { pairs } from './tiles.js';
 import { GARDEN, gardens } from './gardens.js';
 import { bambooAt, marshAt, nearRoads, OWN_REACH, THICKET } from './thicket.js';
+import { Turf, turfOf } from './turf.js';
 import { grassBlades, reedBlades, reedShape, tuftShape, weeds } from './weeds.js';
 
 // 作物：顏色、土色、行距、株距、高度（公尺）
@@ -336,6 +337,7 @@ export class Land {
     Object.assign(this, { small, parent, tiles: new Map(), at: null, dirty: false, layers: small ? 4 : 7 });
     this.full = this.reach = small ? 150 : 260;
     this.bank = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.turf = new Turf(parent, { small });
     this.crops = new Crops(parent, { small, clock });
     const caps = small ? { round: 170, far: 520, palm: 60, wheel: 14, salt: 90, tuft: 520 } : { round: 620, far: 2400, palm: 160, wheel: 40, salt: 260, tuft: 2200 };
     caps.trunk = caps.round;
@@ -453,17 +455,19 @@ export class Land {
     const hard = data.buildings.length ? pavedGrid(data, origin, size, PAVE) : null;
     const firm = (x, y) => { if (!hard) return 0; const c = (v, o) => Math.max(0, Math.min(PAVE - 1, Math.round(((v - o) / size + 0.5) * (PAVE - 1)))); return hard[c(y, origin[1]) * PAVE + c(x, origin[0])] * (1 - wildAt(data, origin, size, x, y) * 0.55); };
     for (const [x, y, s, tone] of spots) if (((tone * 97) % 1 < 0.22 || firm(x, y) < 0.42) && !isWonder(x, y) && (!this.hills || this.hills.height(x, y) < 0.2)) { put('tuft', x, y, tone * 6.28, s, tone); const { list } = cells.get(`${Math.floor(x / CELL)}_${Math.floor(y / CELL)}`); list.at(-1).z = -0.02; }
+    this.turf.set(key, yield* turfOf(data, origin, size, { paths: data.trails, paved: data.stone, firm }), Boolean(wild));
     // 公園的樹
     for (let i = 0; i + 2 < (data.trees?.length ?? 0); i += 3) { const [x, y, s] = data.trees.slice(i, i + 3); if (onAxis(x, y) || (this.hills?.height(x, y) ?? 0) > 0.2) continue; put(parkSort(x, y), x, y, (x * 7.3 + y * 3.1) % 6.28, s / 100, Math.abs(Math.sin(x * 3.7 + y * 9.1))); }
     if (cells.size) { this.tiles.set(key, [...cells.values()]); this.dirty = true; }
   }
 
-  drop(key) { this.crops.drop(key); if (this.tiles.delete(key)) this.dirty = true; }
-  setThrift(n) { this.crops.setThrift(n); this.reach = this.full * [1, 0.8, 0.62][n]; this.dirty = true; }
+  drop(key) { this.turf.drop(key); this.crops.drop(key); if (this.tiles.delete(key)) this.dirty = true; }
+  setThrift(n) { this.turf.setThrift(n); this.crops.setThrift(n); this.reach = this.full * [1, 0.8, 0.62][n]; this.dirty = true; }
 
   update(x, y, t) {
     clock.value = t % 1000;
     this.crops.update(x, y);
+    this.turf.update(x, y, (a, b) => this.hills?.height(a, b) ?? 0);
     if (this.hills && this.hills.changed !== this.seen) { this.seen = this.hills.changed; this.dirty = true; }
     if (!this.dirty && this.at && Math.hypot(x - this.at[0], y - this.at[1]) < 10) return;
     this.dirty = false;
