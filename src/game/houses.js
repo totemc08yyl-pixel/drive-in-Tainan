@@ -277,7 +277,7 @@ export function dress(b, { roads, homes, out, add, small }) {
     for (let i = 0; i < columns; i++) {
       const s = s0 + ((i + 0.35 + dice() * 0.3) * (s1 - s0)) / columns;
       const sure = i === columns >> 1; // 至少有一排窗，才不會整片空白
-      const used = dice() < 0.72 || sure;
+      const used = dice() < 0.85 || sure;
       for (let f = 0; f < b.floors; f++) {
         const [h0, h1, r, cool] = [f * FLOOR + 1.35, f * FLOOR + (col === 7 ? 2.25 : 2.5), dice(), dice()];
         if (!used || (r < 0.14 && !sure) || h1 > ceiling - 0.2 || h0 < cover) continue;

@@ -10,6 +10,7 @@ import { addSignals } from './signal-models.js';
 import { Coast, railMesh } from './coast.js';
 import { corridor, freewaySigns } from './freeway.js';
 import { parkGround, parkProps } from './parks.js';
+import { parkedAt, parkedObstacles, parkedProps, underCar } from './parked.js';
 import { covers, parkObstacles, placeObstacles } from './places.js';
 import { placeGround, placeProps } from './places-scene.js';
 import { FLOOR } from './houses.js';
@@ -167,6 +168,7 @@ export class World {
     this.tiles.delete(key);
     this.city.remove(key);
     this.city.remove(`${key}p`);
+    this.city.remove(`${key}c`);
     this.city.remove(`${key}h`);
     this.city.remove(`${key}t`);
     this.props.drop(key);
@@ -253,12 +255,20 @@ export class World {
     const m = skirt.mesh();
     if (m) group.add(m);
     yield;
+    // 停在門口和空地的汽車。先排好，雜草和機車才能避開
+    const stop = spots.map((s) => ({ x: s.x, y: s.y, r: 10 }));
+    const lots = data.paved;
+    const track = (x, y) => this.tracks?.onTrack(x, y);
+    const cars = yield* parkedAt(data, origin, this.info.tile, { keep: [...stop, ...(this.stops?.around(...origin, this.info.tile).map((s) => ({ x: s.x, y: s.y, r: 8 })) ?? [])], taken: (x, y) => lots?.(x, y) || track(x, y) || this.hills.height(x, y) > 0.05 });
+    if (this.tiles.get(key) !== entry) return;
+    this.city.set(`${key}c`, parkedObstacles(cars));
+    data.paved = (x, y) => lots?.(x, y) || track(x, y) || underCar(cars, [x, y]);
     yield* this.land.build(key, data, origin, this.info.tile, group);
     if (this.tiles.get(key) !== entry) { this.land.drop(key); return; }
     const props = yield* buildStreet({ houses, others, data, origin, small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
     // 站牌旁邊不種樹、不停機車
-    const open = props.filter((p) => (p.kind !== 'tree' && p.kind !== 'scooter') || !this.stops?.around(p.p[0], p.p[1], p.kind === 'tree' ? 7 : 5).length && !covers(places, p.p));
-    open.push(...parkProps(this.parks?.[key]), ...placeProps(places), ...freewaySigns(this.freeways?.[key]));
+    const open = props.filter((p) => !(SMALL.has(p.kind) && underCar(cars, p.p, 0.8)) && (p.kind !== 'tree' && p.kind !== 'scooter') || !this.stops?.around(p.p[0], p.p[1], p.kind === 'tree' ? 7 : 5).length && !covers(places, p.p));
+    open.push(...parkProps(this.parks?.[key]), ...placeProps(places), ...parkedProps(cars), ...freewaySigns(this.freeways?.[key]));
     if (this.tiles.get(key) === entry) this.props.set(key, open);
     if (this.rails?.[key]) group.add(railMesh(this.rails[key], origin, look.concrete));
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));
@@ -309,6 +319,7 @@ export class World {
   }
 }
 export { tileKey };
+const SMALL = new Set(['scooter', 'pots', 'cone']);
 
 // 台灣的車道虛線：線長 4 公尺，間隔 6 公尺
 function dashes(flat, points) {

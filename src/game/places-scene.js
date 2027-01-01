@@ -1,11 +1,12 @@
 // 公共設施的樣子：地面上的色塊和線，以及要重複擺放的物件。都是通用款，沒有品牌。
 import * as THREE from 'three';
-import { AXLES, carShape, WHEEL, wheelShape } from './car-shape.js';
+import { AXLES, carShape, WHEEL } from './car-shape.js';
 import { rect } from './collision.js';
 import { canvasTexture, to3, triangles } from './geometry.js';
 import { courtPosts, FUEL, fuelScale, parkedCars } from './places.js';
-import { at, fuse, rod, roundBox } from './shapes.js';
+import { at, fuse, rod, roundBox, wheelParts } from './shapes.js';
 import { finish } from './textures.js';
+import { truckParts } from './truck-shape.js';
 
 const FONT = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
 const COLORS = { basketball: [0x3f7a5c, 0xa8523c], volleyball: [0x3f7a5c, 0xb5683e], tennis: [0x3c6f8c, 0x4f8a5f], badminton: [0x3f7a5c, 0x3f7a5c], pickleball: [0x3c6f8c, 0x4f8a5f], soccer: [0x5f8a48, 0x5f8a48] };
@@ -136,14 +137,18 @@ export function placeShapes(small) {
   for (const y of [0.16, 0.9, 1.4]) gate.push([at(new THREE.BoxGeometry(0.06, 0.05, 5.9), 0, y, 1.1), 0xb9c0c4]);
   // 停著的車：只留外殼、玻璃和輪子
   const s = carShape({ style: 'sedan', fine: false });
-  const { tyre, rim } = wheelShape(false);
+  const wheel = wheelParts(WHEEL.radius, WHEEL.width, { spokes: 0, seg: 14 }); // 停著的車很多，輪子用簡單的
   const tint = (parts, c) => parts.map(([g]) => [g, c]);
   const rest = [...s.trim, ...s.plate, ...tint(s.glass, 0x12181b), ...tint(s.head, 0xd9dcd8), ...tint(s.tail, 0x7a1812)];
-  for (const x of AXLES) for (const z of [-WHEEL.z, WHEEL.z]) for (const [g, c] of [...tyre, ...rim]) rest.push([at(g.clone(), x, WHEEL.radius, z), c]);
-  const cap = small ? 12 : 36;
+  for (const x of AXLES) for (const z of [-WHEEL.z, WHEEL.z]) for (const [g, c] of wheel) rest.push([at(g.clone(), x, WHEEL.radius, z), c]);
+  const cap = small ? 16 : 48;
+  const t = truckParts();
+  const cargo = [...t.rest, ...tint(t.head, 0xd9dcd8), ...tint(t.tail, 0x7a1812), ...t.spots.flatMap(([x, y, z]) => wheelParts(0.3, 0.18, { spokes: 0, seg: 12 }).map(([g, c]) => [at(g.clone(), x, y, z), c]))];
   return [
     { kind: 'parked', part: 'paint', cap, cast: 2, tint: true, near: 0.8, material: finish.paint(0xffffff, { vertexColors: true, metalness: 0.4, roughness: 0.32 }), geometry: fuse(s.paint) },
     { kind: 'parked', part: 'rest', cap, cast: 0, near: 0.8, material: solid, geometry: fuse(rest) },
+    { kind: 'parkedtruck', part: 'paint', cap: cap / 4, cast: 2, tint: true, near: 0.8, material: finish.paint(0xffffff, { vertexColors: true, metalness: 0.2, roughness: 0.4 }), geometry: fuse(t.paint) },
+    { kind: 'parkedtruck', part: 'rest', cap: cap / 4, cast: 0, near: 0.8, material: solid, geometry: fuse(cargo) },
     { kind: 'fuel', cap: 4, cast: 1, material: solid, geometry: fuse(fuel) },
     { kind: 'fuelsign', cap: 4, cast: 1, material: solid, geometry: fuse([[at(new THREE.BoxGeometry(0.2, 4.2, 0.12), 0, 2.1, -0.42), 0x8d9598], [at(new THREE.BoxGeometry(0.2, 4.2, 0.12), 0, 2.1, 0.42), 0x8d9598], [at(new THREE.BoxGeometry(0.24, 3.3, 1.14), 0, 3.35, 0), 0x1d6b57]]) },
     { kind: 'fuelsign', part: 'face', cap: 4, cast: 0, material: finish.add(new THREE.MeshStandardMaterial({ map: priceBoard(), roughness: 0.4 }), 0.3), geometry: (() => { const a = new THREE.PlaneGeometry(1.1, 3.25).rotateY(Math.PI / 2).translate(0.125, 3.35, 0); const b = new THREE.PlaneGeometry(1.1, 3.25).rotateY(-Math.PI / 2).translate(-0.125, 3.35, 0); return fuse([[a, 0xffffff], [b, 0xffffff]], { uv: true }); })() },

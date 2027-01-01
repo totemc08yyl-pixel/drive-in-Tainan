@@ -119,6 +119,7 @@ async function start() {
   // 建物和車流都要檢查碰撞
   const rail = new Rail(railData);
   world.freeway = new Freeway(world.object, freewayData, world.look, { small: phone, sight: SIGHT_M, size: info.tile });
+  world.tracks = rail;
   world.rail = new RailScene(world.object, rail, world.look, { small: phone, sight: SIGHT_M });
   const solid = { hitBox: (...pose) => world.city.hitBox(...pose) ?? traffic.hitBox(...pose) ?? walkers.hitBox(...pose) ?? rail.hitBox(...pose) };
   const walkable = { hitBox: (pose, ...size) => (rail.onTrack(pose.x, pose.y) ? { kind: 'rail' } : world.city.hitBox(pose, ...size)) };
