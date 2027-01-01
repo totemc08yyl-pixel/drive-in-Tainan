@@ -17,6 +17,8 @@ import { BusScene } from './bus-scene.js';
 import { BusStops } from './buses.js';
 import { Rail } from './trains.js';
 import { Freeway } from './freeway.js';
+import { fetchPack } from './pack.js';
+import { PACKED } from './packed.js';
 import { Crowd } from './parks.js';
 import { RailScene } from './rail-scene.js';
 import { Pedestrians } from './pedestrians.js';
@@ -44,7 +46,18 @@ document.body.classList.toggle('touch', phone);
 // 手機沒有 R 鍵，回到車道的按鈕在暫停選單裡
 const RESET = phone ? '按暫停選「回到車道」' : '按 R';
 
+// 開場下載的進度，顯示在「出發」按鈕上
+const coming = new Map();
+function progress(name, got, total) {
+  coming.set(name, [got, total]);
+  const [a, b] = [...coming.values()].reduce((s, v) => [s[0] + v[0], s[1] + v[1]], [0, 0]);
+  const button = $('#go');
+  if (button.disabled && b) button.textContent = a < b ? `載入中 ${Math.floor((a / b) * 100)}%` : '準備地圖…';
+}
 async function load(name) {
+  if (PACKED.includes(name) && 'DecompressionStream' in window) {
+    try { return await fetchPack(`data/${name}.pack`, (got, total) => progress(name, got, total)); } catch (err) { console.warn(`${name}.pack 讀取失敗，改讀 JSON`, err); }
+  }
   const res = await fetch(`data/${name}.json`);
   if (!res.ok) throw new Error(`讀不到 data/${name}.json`);
   return res.json();

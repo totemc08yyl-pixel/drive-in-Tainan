@@ -95,7 +95,7 @@
       try {
         if (sessionStorage.getItem('fresh') || !navigator.onLine) return false;
         sessionStorage.setItem('fresh', '1');
-        const old = performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.startsWith(location.origin) && !/\/tiles\/|\/vendor\/|graph\.json/.test(n));
+        const old = performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.startsWith(location.origin) && !/\/tiles\/|\/vendor\/|graph\.(json|pack)/.test(n));
         await Promise.all([...new Set([location.href, ...old])].map((u) => fetch(u, { cache: 'reload', signal: AbortSignal.timeout(20000) }).then((r) => r.arrayBuffer())));
         location.reload();
         return true;
