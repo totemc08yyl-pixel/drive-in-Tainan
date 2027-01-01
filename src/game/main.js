@@ -18,6 +18,7 @@ import { Resolution, LEVELS, savedLevel, saveLevel } from './quality.js';
 import { RoadNet } from './roadnet.js';
 import { RoadSigns } from './road-signs.js';
 import { Session } from './session.js';
+import { Sound } from './sound.js';
 import { createReflection, createSky, HORIZON, SUN } from './sky.js';
 import { finish } from './textures.js';
 import { Traffic } from './traffic.js';
@@ -92,6 +93,7 @@ async function start() {
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 900);
   let first = savedView(); // 第一人稱
   const particles = new Particles(scene);
+  const sound = new Sound();
   let glow = null; // 泛光和即時反射只在高畫質建立
   let probe = null;
 
@@ -217,6 +219,7 @@ async function start() {
   }
   function openMenu(next) {
     mode = next;
+    sound.pause();
     $('#toast').hidden = true;
     input.clear();
     const [title, text, go] = MENU[next];
@@ -254,6 +257,7 @@ async function start() {
       $('#trip').hidden = !taxi;
     }
     mode = 'driving';
+    sound.start();
     $('#menu').hidden = true;
     $('#toast').hidden = true;
     $('#hud').hidden = false;
@@ -266,6 +270,8 @@ async function start() {
     onPause: () => { if (mode === 'driving') openMenu('paused'); else if (mode === 'paused') drive({ fresh: false }); },
     onSignal: (side) => signal(side),
     onReset: () => backToLane(),
+    onHorn: (down) => sound.horn(down),
+    onMute: () => setSound(sound.choice === 'off' ? 'on' : 'off'),
   });
   function backToLane() {
     const { track, targetM } = session.leg;
@@ -274,6 +280,9 @@ async function start() {
     toast('已回到車道', { seconds: 1.5 });
   }
   $('#back').onclick = () => { drive({ fresh: false }); backToLane(); };
+  function setSound(choice) { sound.set(choice); $('#sound').value = choice; }
+  $('#sound').value = sound.choice;
+  $('#sound').onchange = () => setSound($('#sound').value);
   const signal = (side) => lamp.toggle(side, car.heading);
   $('#play').onchange = () => { fillStarts(); showIntro(); $('#from').onchange(); };
   $('#ride').onchange = () => { ride = $('#ride').value; showIntro(); $('#from').onchange(); };
@@ -287,6 +296,7 @@ async function start() {
   function onHit(hit) {
     const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
     if (hit.impactKmh > 6) particles.burst({ x: car.x + Math.cos(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, y: car.y + Math.sin(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, z: car.z }, hit.impactKmh);
+    if (hit.impactKmh > 2) sound.hit(hit.impactKmh);
     const [charged] = session.referee.collide(what, hit.impactKmh, nav.here, clock);
     if (charged) { charges.push(charged); notice(charged.title); } else session.shift?.relocate();
   }
@@ -297,6 +307,8 @@ async function start() {
     const { shift } = session;
     const words = WORDS[shift.job.id];
     for (const e of events) {
+      if (e.type === 'board') sound.door();
+      if (e.type === 'pay') { sound.door(); sound.coin(); }
       if (e.type === 'board') toast(words.to(e.name), { keep: true, seconds: 4, title: words.board });
       if (e.type === 'missed') toast(shift.target ? words.next(shift.target.name) : words.none, { keep: true, seconds: 5, title: words.missed });
       if (e.type === 'passed') toast(`開過${e.name}了，已重新規劃路線`, { keep: true });
@@ -396,6 +408,7 @@ async function start() {
     const g = Math.max(1, tops.findIndex((t) => v < t));
     return 0.8 + (v < 1 ? 0 : 1.1 + ((v - tops[g - 1]) / (tops[g] - tops[g - 1])) * 1.7) + car.throttle * 0.5;
   }
+  const scooterRpm = () => { const v = Math.abs(car.speed) * 3.6; return v < 1 ? 1.7 + car.throttle * 1.6 : 3 + Math.min(3, v / 26) + car.throttle * 1.5; };
   const eyeAt = new THREE.Vector3();
   const eyeTurn = new THREE.Quaternion();
   const lookSide = new THREE.Quaternion();
@@ -552,6 +565,7 @@ async function start() {
     fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0);
     if (Math.hypot(car.x - treesAt[0], car.y - treesAt[1]) > 15) { treesAt = [car.x, car.y]; trees = world.props.trees(car.x, car.y); }
     particles.update(mode === 'driving' && !waiting ? dt : 0, { car, z: car.z, moto: ride === 'moto', off: nav.off, trees, height: renderer.domElement.height });
+    if (mode === 'driving' && !waiting) sound.update(dt, { car, ride, rpm: ride === 'moto' ? scooterRpm() : engineRpm(), lit: lamp.lit, inside: first, others: traffic.cars });
     const t = owed / STEP;
     if (!$('#hud').hidden) drawMinimap(car, session.leg, dt, session.shift?.target?.atM);
     render({
@@ -573,7 +587,7 @@ async function start() {
   // 自動試駕檢查用，只有網址加 ?debug 時才有
   if (debug) {
     window.game = {
-      net, world, traffic, renderer, scene, camera, roadSigns, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
+      net, world, traffic, renderer, scene, camera, roadSigns, sound, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
       get clock() { return clock; }, set clock(t) { clock = t; }, get nav() { return nav; }, get car() { return car; }, get mode() { return mode; }, place: (p) => place(spawn(p), null), get frames() { return frames; },
       get fps() { return ((frames.length - 1) * 1000) / (frames.at(-1) - frames[0]); },
     };

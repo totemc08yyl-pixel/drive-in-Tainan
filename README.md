@@ -16,6 +16,8 @@ Be a taxi driver in Tainan city.
 | Q／E | 左、右方向燈 |
 | C | 切換車外、車內視角 |
 | R | 回到最近的車道 |
+| H | 喇叭 |
+| M | 聲音開關 |
 | Esc | 暫停 |
 
 手機請橫放，用畫面上的按鈕操作。
@@ -31,7 +33,7 @@ Be a taxi driver in Tainan city.
 
 ## 素材來源
 
-- 汽車、機車、騎士、街屋、招牌和所有貼圖都由本專案的程式產生，**沒有使用任何外部模型、貼圖或音效**。日後若加入現成模型，只用 CC0 授權，並列在這裡。
+- 汽車、機車、騎士、街屋、招牌和所有貼圖都由本專案的程式產生，聲音也是程式即時算出來的，**沒有使用任何外部模型、貼圖或音效**。日後若加入現成模型，只用 CC0 授權，並列在這裡。
 - 道路與建物輪廓：© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，ODbL 授權。
 - 繪圖程式庫：[Three.js](https://threejs.org/)，MIT 授權，放在 `vendor/three/`。
 

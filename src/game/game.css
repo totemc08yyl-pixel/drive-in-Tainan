@@ -88,6 +88,7 @@ a { color: var(--ink); }
 #turn-left { left: calc(28px + env(safe-area-inset-left)); }
 #turn-right { left: calc(124px + env(safe-area-inset-left)); }
 #eye { left: calc(28px + env(safe-area-inset-left)); bottom: 172px; width: 60px; min-height: 40px; border-radius: 10px; }
+#horn { left: calc(124px + env(safe-area-inset-left)); bottom: 172px; width: 60px; min-height: 40px; border-radius: 10px; }
 #touch #turn-left.lit, #touch #turn-right.lit { color: #0e2a18; background: #3dff8f; }
 #stop { right: calc(116px + env(safe-area-inset-right)); bottom: 16px; width: 88px; height: 80px; border-radius: 14px; }
 #gas { right: calc(16px + env(safe-area-inset-right)); bottom: 16px; width: 88px; height: 116px; border-radius: 14px; }
@@ -125,7 +126,7 @@ a { color: var(--ink); }
   .touch #minimap { width: 96px; height: 96px; }
   #steer span { height: 74px; }
   #turn-left, #turn-right { bottom: 98px; min-height: 40px; }
-  #eye { bottom: 144px; min-height: 36px; }
+  #eye, #horn { bottom: 144px; min-height: 36px; }
   #gas { height: 100px; }
   #stop { height: 74px; }
 }

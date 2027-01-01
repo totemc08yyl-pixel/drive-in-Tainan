@@ -4,7 +4,7 @@ const KEYS = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 };
 
-export function createInput({ onPause, onReset, onSignal, isActive }) {
+export function createInput({ onPause, onReset, onSignal, onHorn, onMute, isActive }) {
   const held = new Set();
   const touched = new Map(); // 手指編號 → 按著的動作
 
@@ -25,19 +25,23 @@ export function createInput({ onPause, onReset, onSignal, isActive }) {
   tap('#turn-left', () => onSignal('left'));
   tap('#turn-right', () => onSignal('right'));
   tap('#pause', onPause);
+  tap('#horn', () => onHorn(true));
+  for (const name of ['pointerup', 'pointercancel', 'pointerleave']) document.querySelector('#horn').addEventListener(name, () => onHorn(false));
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); onPause(); return; }
     if (!isActive()) return; // 選單開著時，方向鍵與 Enter 留給選單
     if (KEYS[e.code]) { e.preventDefault(); held.add(e.code); }
     if (e.repeat) return;
+    if (e.code === 'KeyH') onHorn(true);
+    if (e.code === 'KeyM') onMute();
     if (e.code === 'KeyR') onReset();
     if (e.code === 'KeyQ') onSignal('left');
     if (e.code === 'KeyE') onSignal('right');
   });
-  addEventListener('keyup', (e) => held.delete(e.code));
+  addEventListener('keyup', (e) => { held.delete(e.code); if (e.code === 'KeyH') onHorn(false); });
   // 切走視窗時收不到 keyup，先全部放開，免得車子自己一直加速
-  addEventListener('blur', () => { held.clear(); touched.clear(); });
+  addEventListener('blur', () => { held.clear(); touched.clear(); onHorn(false); });
   const on = (name) => ([...held].some((code) => KEYS[code] === name) || [...touched.values()].includes(name) ? 1 : 0);
   return {
     read() {
