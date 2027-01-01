@@ -568,7 +568,7 @@ async function start() {
   busScene.update(car.x, car.y, [], true);
   world.warm(() => {
     const under = { x: car.x, y: car.y, z: -60, heading: 0, speed: 0, braking: false, side: null };
-    trafficScene.update([{ ...under, bus: true, route: ['紅1', ''], color: 0 }, ...[0, 0.002, 0.0075].map((color) => ({ ...under, moto: false, color })), { ...under, moto: true, color: 0 }], 0);
+    trafficScene.update([{ ...under, bus: true, route: ['紅1', ''], color: 0 }, ...[0, 0.002, 0.0075].map((color) => ({ ...under, moto: false, color })), { ...under, moto: true, color: 0 }, { ...under, moto: true, color: 0.0035 }], 0, 0, true);
     peopleScene.update([{ ...under, look: 0.3, step: 0 }], { wet: true });
     particles.emit([car.x, -60, -car.y], [0, 0, 0], {});
     particles.update(0, { car, z: 0, moto: false, off: false, trees: [], height: 100 });
@@ -657,7 +657,7 @@ async function start() {
     world.updateSignals(clock);
     roadSigns.update(car.x, car.y, mode !== 'driving');
     busScene.update(car.x, car.y, traffic.cars.filter((c) => c.bus), mode !== 'driving');
-    trafficScene.update([...traffic.cars, ...world.freeway.cars(car.x, car.y, clock, phone ? 5 : 12)], clock, mode === 'driving' && !waiting ? dt : 0);
+    trafficScene.update([...traffic.cars, ...world.freeway.cars(car.x, car.y, clock, phone ? 5 : 12)], clock, mode === 'driving' && !waiting ? dt : 0, weather === 'rain');
     lampMap.update(car.x, car.y);
     peopleScene.update([...walkers.list, ...(mood.signs > 0.2 ? crowd.around(car.x, car.y, clock, phone ? 12 : 34) : [])], { wet: weather === 'rain' });
     fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0, weather === 'rain');
