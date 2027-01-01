@@ -6,6 +6,7 @@ import { at, fuse, rod, roundBox } from './shapes.js';
 import { light } from './mood.js';
 import { foliage, leafMaterial, softLeaf } from './street.js';
 import { isWonder } from './wonders.js';
+import { Crops, DICE, LOT, LOTS } from './crops.js';
 import { PARK_SORTS, parkSort, parkTree, petalMaterial } from './trees.js';
 import { seeded } from './textures.js';
 import { pairs } from './tiles.js';
@@ -32,7 +33,7 @@ const GROVES = {
   palm: { step: 6, size: [0.85, 1.15], make: 'palm', neat: true },
 };
 const Y = { crop: -0.03, bank: -0.06 };
-export const LOT = [96, 27]; // 一塊田的長寬（公尺），照農地重劃區常見的大小
+export { LOT };
 const SORTS = [...PARK_SORTS, ...GARDEN, ...THICKET]; // 樹幹和葉子合成一個模型的種類
 const MASK = 256;
 const CELL = 60;
@@ -96,7 +97,7 @@ export function cropMaterial(layers) {
       .replace('#include <begin_vertex>', 'vec3 transformed = position;\ntransformed.y += tall * level;\nvSoil = soil; vCrop = crop; vField = vec3(position.xz, level); vTall = tall;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vSoil; varying vec4 vCrop; varying vec3 vField; varying float vTall; uniform sampler2D mask; uniform vec2 home;
-      float dice(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+      ${DICE}`)
       .replace('#include <color_fragment>', `
       float level = vField.z;
       float taken = texture2D(mask, vec2(vField.x, -vField.y) / 500.0 + 0.5).r;
@@ -106,22 +107,21 @@ export function cropMaterial(layers) {
       // 一塊一塊的田：長 ${LOT[0]} 公尺、寬 ${LOT[1]} 公尺，中間是田埂，田頭是水圳。用全地圖的座標算，隔壁分塊才接得起來
       vec2 w = f + vec2(dot(home, run), dot(home, vec2(-run.y, run.x)));
       float fine = max(length(vec2(dFdx(f.x), dFdy(f.x))), length(vec2(dFdx(f.y), dFdy(f.y))));
-      const vec2 LOT = vec2(${LOT[0].toFixed(1)}, ${LOT[1].toFixed(1)});
-      w.y += dice(vec2(floor(w.x / LOT.x), 3.0)) * LOT.y;
-      vec2 lot = floor(w / LOT), at_ = w - lot * LOT;
-      vec2 side = min(at_, LOT - at_);
+      ${LOTS}
       float ridge = (1.0 - smoothstep(0.38 - fine, 0.5 + fine, side.y)) * min(1.0, 0.5 / fine);
       float ditch = (1.0 - smoothstep(1.15 - fine, 1.3 + fine, side.x)) * min(1.0, 1.3 / fine);
       float bund = max(ridge, ditch);
       edge = min(edge, 1.0 - bund);
       if (level > 0.0 ? level > edge : taken > 0.5) discard;
       // 每塊田的長勢、顏色都不同；有的剛插秧灌著水，有的收割了，菜園有的鋪銀色塑膠布
-      float a_ = dice(lot + run * 7.0), b_ = fract(a_ * 57.3), c_ = fract(a_ * 131.7);
       bool paddy = vTall > 0.45 && vTall < 0.7, garden = vTall > 0.2 && vTall < 0.4;
       float grow = mix(paddy ? 0.55 : 0.62, 1.0, b_);
       vec3 hue = vec3(1.0), earth = vSoil;
       if (paddy) { hue = mix(vec3(0.84, 1.1, 0.7), vec3(1.26, 1.1, 0.8), c_); if (a_ < 0.1) { grow = 0.3; earth = vec3(0.3, 0.37, 0.4); } else if (a_ > 0.9) { grow = 0.0; earth = vec3(0.34, 0.27, 0.14) * (0.85 + 0.3 * abs(fract(f.y / pace.y) - 0.5) * (1.0 - min(1.0, fine * 3.0))); } }
       else if (garden) { hue = mix(vec3(0.72, 1.0, 0.86), vec3(1.35, 1.16, 0.66), c_); if (a_ < 0.24) earth = mix(vec3(0.4, 0.42, 0.44), vSoil, smoothstep(0.34, 0.42, abs(fract(f.y / pace.y) - 0.5))); else if (a_ > 0.82) grow = 0.0; }
+      // 休耕地：翻過的土夾著雜草，沒有一株一株的作物
+      bool idle = vTall < 0.2;
+      if (idle) grow = 0.0;
       // 大片的深淺不同，才不像一整塊地毯
       float patch_ = sin(f.x * 0.11 + sin(f.y * 0.07) * 2.0) * sin(f.y * 0.13 + 1.7) * 0.5 + 0.5;
       vec2 cellAt = f / pace, id = floor(cellAt), q = fract(cellAt) - 0.5;
@@ -135,6 +135,7 @@ export function cropMaterial(layers) {
       if (level > 0.0 && h < level) discard;
       float shade_ = level > 0.0 ? 0.5 + min(1.0, level / max(0.2, grow)) * 0.62 : mix(0.0, 0.92, blur);
       vec3 plant = vColor.rgb * hue * (0.84 + patch_ * 0.24 + (fract(r * 17.1) - 0.5) * 0.3 * (1.0 - blur));
+      if (idle) { float mix_ = smoothstep(0.3, 0.72, patch_ * 0.6 + dice(floor(w * 1.7)) * 0.22 * (1.0 - blur) + b_ * 0.45); earth = mix(vSoil * (0.86 + 0.28 * abs(fract(f.y / pace.y) - 0.5) * (1.0 - blur)), vec3(0.2, 0.235, 0.085), mix_ * 0.85) * 1.15; }
       diffuseColor.rgb = level > 0.0 ? plant * shade_ : mix(earth * (0.72 + patch_ * 0.3), plant * 0.9, blur * edge * smoothstep(0.1, 0.55, grow));
       if (level == 0.0) {
         // 田埂長草；水圳兩邊是水泥，中間是水
@@ -325,6 +326,7 @@ export class Land {
     Object.assign(this, { small, parent, tiles: new Map(), at: null, dirty: false, layers: small ? 4 : 7 });
     this.full = this.reach = small ? 150 : 260;
     this.bank = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.crops = new Crops(parent, { small, clock });
     const caps = small ? { round: 170, far: 520, palm: 60, wheel: 14, salt: 90, tuft: 520 } : { round: 620, far: 2400, palm: 160, wheel: 40, salt: 260, tuft: 2200 };
     caps.trunk = caps.round;
     for (const k of PARK_SORTS) caps[k] = k === 'royal' ? (small ? 14 : 50) : small ? 45 : 170;
@@ -354,6 +356,8 @@ export class Land {
     const g = yield* banks(areas.filter((a) => ((a.t === 'fish' || a.t === 'pond' || a.t === 'salt') && area(a.p) > 60) || (a.t === 'river' && area(a.p) > 900)), origin, mask, size, this.quays?.[key]);
     if (g) { const m = new THREE.Mesh(g, this.bank); m.position.set(...to3(...origin)); m.receiveShadow = true; group.add(m); }
     yield;
+    const plants = areas.filter((a) => area(a.p) > 30);
+    if (plants.length) this.crops.set(key, plants.map((a) => ({ ...a, u: along(a.p) })), (x, y) => mask.busy(x, y) || mask.wet(x, y), origin);
     const cells = new Map();
     // grove 是野生的樹，那裡如果是山坡，改由 hills.js 排樹
     const put = (make, x, y, heading, s, tone, grove = false) => {
@@ -441,11 +445,12 @@ export class Land {
     if (cells.size) { this.tiles.set(key, [...cells.values()]); this.dirty = true; }
   }
 
-  drop(key) { if (this.tiles.delete(key)) this.dirty = true; }
-  setThrift(n) { this.reach = this.full * [1, 0.8, 0.62][n]; this.dirty = true; }
+  drop(key) { this.crops.drop(key); if (this.tiles.delete(key)) this.dirty = true; }
+  setThrift(n) { this.crops.setThrift(n); this.reach = this.full * [1, 0.8, 0.62][n]; this.dirty = true; }
 
   update(x, y, t) {
     clock.value = t % 1000;
+    this.crops.update(x, y);
     if (this.hills && this.hills.changed !== this.seen) { this.seen = this.hills.changed; this.dirty = true; }
     if (!this.dirty && this.at && Math.hypot(x - this.at[0], y - this.at[1]) < 10) return;
     this.dirty = false;
