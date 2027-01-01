@@ -10,6 +10,7 @@ import { Glow } from './glow.js';
 import { Chatter } from './chatter.js';
 import { blockZoom, createInput } from './input.js';
 import { Journal, SIGHTS } from './journal.js';
+import { Medians } from './medians.js';
 import { FINISH_BEFORE_M } from './journey.js';
 import { createMinimap } from './minimap.js';
 import { clockText, FLOW, LampMap, light, moodAt, moodOf, MOODS, rainy, savedTime, saveTime, savedWeather, saveWeather } from './mood.js';
@@ -68,7 +69,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges, rural, tall, campus, sightStops, boats, solar, covers, plots, airport, fields] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges', 'net/rural', 'net/tall', 'net/campus', 'net/sights', 'net/boats', 'net/solar', 'net/covers', 'net/plots', 'net/airport', 'net/fields'].map(load));
+  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges, rural, tall, campus, sightStops, boats, solar, covers, plots, airport, fields, islands] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges', 'net/rural', 'net/tall', 'net/campus', 'net/sights', 'net/boats', 'net/solar', 'net/covers', 'net/plots', 'net/airport', 'net/fields', 'net/medians'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -122,6 +123,7 @@ async function start() {
   world.covers = covers;
   world.airport = airport;
   world.fields = fields;
+  world.medians = new Medians(islands);
   const airfield = new Airfield(world.object, airport, { small: phone });
   world.land.plots = plots;
   world.boats.set(boats.boats);
@@ -143,6 +145,7 @@ async function start() {
   const busScene = new BusScene(scene, renderer, busStops, world.city, { small: phone, buses: BUSES });
   const PEOPLE = phone ? 16 : 36;
   const walkers = new Pedestrians(net, { count: PEOPLE, reach: phone ? 105 : 140 });
+  walkers.off = (x, y) => world.medians.at(x, y, 0.4);
   const peopleScene = createPeopleScene(scene, { max: PEOPLE + (phone ? 12 : 34), small: phone });
   // 建物和車流都要檢查碰撞
   const rail = new Rail(railData);

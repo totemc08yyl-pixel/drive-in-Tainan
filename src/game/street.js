@@ -5,6 +5,7 @@ import { bars, cement, corrugated, hedge, leaves, panels, rooftiles, signs, tile
 import { to3 } from './geometry.js';
 import { coverShapes } from './covers.js';
 import { fieldShapes } from './fields.js';
+import { drawMedians, medianShapes } from './medians.js';
 import { build } from './heritage.js';
 import { panelMaterial } from './solar.js';
 import { dress, FRONT_M, gap2, Grid, Quads, SignBook } from './houses.js';
@@ -58,7 +59,7 @@ export function streetLooks(small) {
 
 // ---------- 路邊 ----------
 const halfOf = (r) => r.l * 1.5 + 0.5;
-function* roadside(data, segs, homes, add, wires, props) {
+function* roadside(data, segs, homes, add, wires, props, mid = () => 0) {
   const clearOf = (p, m) => data.signals.every((g) => Math.hypot(g.pole[0] - p[0], g.pole[1] - p[1]) > m);
   // 離每條路的路面、每棟房子和號誌桿都要有距離
   const free = (p, room, wall = 0.7) => segs.at(p).every((s) => gap2(p, s.a, s.b) > (s.half + room) ** 2) && homes.at(p).every((h) => h.every((q, i) => gap2(p, q, h[(i + 1) % h.length]) > wall ** 2)) && clearOf(p, 3.5);
@@ -90,11 +91,14 @@ function* roadside(data, segs, homes, add, wires, props) {
             // 一側電線桿、一側路燈
             const p = spot(half + 0.65);
             if (!free(p, 0.45, 0.5) || under(p)) { last = null; continue; }
-            if (side === 1) { add('pole', [...p, 0], heading, { rank: 0 }); if (last && Math.hypot(last[0] - p[0], last[1] - p[1]) < 48) wires.push([last, p, d]); last = p; } else add('lamp', [...p, 0], heading + Math.PI / 2, { rank: 0 });
+            // 分隔島上不立電線桿，改立在對面；窄的分隔島自己有雙臂路燈
+            const island = r.o ? mid(p) : 0;
+            if (island || (r.o && side === 1 && mid(p, 6))) { last = null; if (island >= 2.5) add('lamp', [...p, 0], heading - (side * Math.PI) / 2, { rank: 0 }); continue; }
+            if (side === 1 || (r.o && mid(spot(-half - 0.8)))) { add('pole', [...p, 0], heading, { rank: 0 }); if (last && Math.hypot(last[0] - p[0], last[1] - p[1]) < 48) wires.push([last, p, d]); last = p; } else add('lamp', [...p, 0], heading + Math.PI / 2, { rank: 0 });
           } else if (r.c === 2 && step % 4 === 3) {
             const p = spot(half + 1.25);
             // 路口前後不種樹，才不會擋住紅綠燈
-            if (free(p, 0.9, 1.6) && clearOf(p, 28) && !bridge(p) && !under(p)) add('tree', [...p, 0], random() * 7, { rank: random(), size: 0.78 + random() * 0.3, sort });
+            if (!(r.o && mid(p)) && free(p, 0.9, 1.6) && clearOf(p, 28) && !bridge(p) && !under(p)) add('tree', [...p, 0], random() * 7, { rank: random(), size: 0.78 + random() * 0.3, sort });
           }
         }
         from += len;
@@ -128,7 +132,7 @@ function* roadside(data, segs, homes, add, wires, props) {
         if (what < 0.42) { if (r.l > 1 || r.c) add('manhole', [...spot(s - from, (slip - 0.5) * (r.l * 3 - 1.6)), 0.046], heading, { rank: slip }); } else if (r.c) {
           const p = spot(s - from, side * (half + (what < 0.72 ? 0.6 : 0.95)));
           const room = what < 0.72 ? 0.35 : 0.5;
-          if (!free(p, room, 1.1) || under(p) || props().some((q) => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 1.9)) continue;
+          if ((r.o && side === 1 && mid(p, 5)) || !free(p, room, 1.1) || under(p) || props().some((q) => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 1.9)) continue;
           if (what < 0.72) add('hydrant', [...p, 0], heading - (side * Math.PI) / 2, { rank: 0 }); else if (what < 0.9) add('cabinet', [...p, 0], heading - (side * Math.PI) / 2, { rank: 0 });
         }
       }
@@ -158,7 +162,7 @@ function wireMesh(wires, origin, material) {
 
 // 建一個分塊的街景：houses 是要做成街屋的建物，others 是維持原樣、只需要避開的外框。
 // 逐一交出網格，最後回傳要重複擺放的物件；分段執行，開車時才不會卡
-export function* buildStreet({ houses, others, data, origin, fences = [], campus = null, small, windows, show }) {
+export function* buildStreet({ houses, others, data, origin, fences = [], campus = null, medians = null, key = '', turf, small, windows, show }) {
   const look = streetLooks(small);
   // 分成四個角落，看不到或照不到影子的角落就不用畫
   const corners = [0, 1, 2, 3].map(() => Object.fromEntries(['tile', 'cement', 'panel', 'sheet', 'sign', 'roof', 'paint', 'window', 'rail', 'hedge', 'solar'].map((k) => [k, new Quads(origin, 256)])));
@@ -192,7 +196,10 @@ export function* buildStreet({ houses, others, data, origin, fences = [], campus
   // 電線桿、路燈、路樹要先排好，小東西才能避開
   const fixed = [];
   const note = (kind, p, ...more) => { add(kind, p, ...more); fixed.push({ kind, p }); };
-  yield* roadside(data, segs, homes, note, wires, () => fixed);
+  const lawn = yield* drawMedians(medians, key, { cornerOf, add: note, origin, turf, clearOf: (p, m) => data.signals.every((g) => Math.hypot(g.pole[0] - p[0], g.pole[1] - p[1]) > m) });
+  if (lawn) show(lawn);
+  yield;
+  yield* roadside(data, segs, homes, note, wires, () => fixed, (p, room = 0.3) => medians?.at(p[0], p[1], room) ?? 0);
   yield;
   for (const out of corners) for (const [k, q] of Object.entries(out)) {
     if (!q.n) continue;
@@ -306,7 +313,7 @@ export class Props {
 
   prepare() {
     if (this.sets) return;
-    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes(), ...coverShapes(this.small), ...fieldShapes(this.small), ...treeShapes(this.small, softLeaf)].flatMap((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes(), ...coverShapes(this.small), ...fieldShapes(this.small), ...medianShapes(), ...treeShapes(this.small, softLeaf)].flatMap((s) => {
       const cell = FAR_CELL[s.kind];
       if (!cell) return [s];
       const split = this.small ? 24 : 50;

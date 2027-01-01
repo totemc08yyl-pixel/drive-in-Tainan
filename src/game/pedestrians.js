@@ -39,7 +39,8 @@ export class Pedestrians {
     for (const p of this.list) this.#step(p, player, cars, clock, dt, solid);
   }
 
-  #free(x, y, solid) { return !solid.hitBox({ x, y, heading: 0, z: 0 }, 0.8, 0.8); }
+  // off：人不會走上去的地方（分隔島）
+  #free(x, y, solid) { return !this.off?.(x, y) && !solid.hitBox({ x, y, heading: 0, z: 0 }, 0.8, 0.8); }
 
   #person(x, y, heading, o) {
     return { id: this.ids++, x, y, z: 0, heading, speed: 0, pace: WALK * (0.85 + this.random() * 0.35), spec: ROOM, look: this.random(), step: this.random() * 6, crossing: false, scared: 0, ...o };

@@ -10,6 +10,7 @@ import { Boats } from './boats.js';
 import { fieldBoxes, fieldProps } from './fields.js';
 import { solarAt, solarMeshes, solarObstacles } from './solar.js';
 import { coverBoxes, coverThings } from './covers.js';
+import { medianObstacles } from './medians.js';
 import { canopyPosts, isCanopy, postBoxes, shedOf } from './sheds.js';
 import { lowShops, Wonders } from './wonders.js';
 import { addLandmarks } from './landmarks.js';
@@ -209,6 +210,8 @@ export class World {
       if (park9) { const o = new Obstacles(); for (const [q, what] of fieldBoxes(park9)) o.add(q, what); this.city.set(`${key}b`, o); }
       const planes = (this.airport?.planes ?? []).filter(([x, y]) => `${Math.floor(x / this.info.tile)}_${Math.floor(y / this.info.tile)}` === key);
       if (planes.length) { const o = new Obstacles(); for (const q of planeBoxes(planes)) o.add(q, { kind: 'plane' }); this.city.set(`${key}f`, o); }
+      const island = this.medians?.tiles.get(key);
+      if (island) this.city.set(`${key}m`, medianObstacles(island));
       const posts = postBoxes(data);
       // 大棚底下的菜攤、機車和汽車
       data.covered = data.buildings.filter((b) => this.covers?.[b.id] && shedOf(b)).flatMap((b) => coverThings(pairs(b.p), this.covers[b.id], data.roads));
@@ -235,6 +238,7 @@ export class World {
     this.city.remove(`${key}r`);
     this.city.remove(`${key}f`);
     this.city.remove(`${key}b`);
+    this.city.remove(`${key}m`);
     this.city.remove(`${key}u`);
     this.city.remove(`${key}v`);
     this.city.remove(`${key}h`);
@@ -345,17 +349,17 @@ export class World {
     const school = new Campus(this.campus?.[key]);
     const track = (x, y) => this.tracks?.onTrack(x, y);
     const keep = [...stop, ...(this.stops?.around(...origin, this.info.tile).map((s) => ({ x: s.x, y: s.y, r: 8 })) ?? [])];
-    const taken = (x, y) => lots?.(x, y) || onWalk(x, y) || track(x, y) || school.near([x, y], 0.8) || this.hills.height(x, y) > 0.05;
+    const taken = (x, y) => lots?.(x, y) || onWalk(x, y) || track(x, y) || school.near([x, y], 0.8) || this.medians?.at(x, y, 0.8) || this.hills.height(x, y) > 0.05;
     // 空地的圍籬和看板，只在市區和城郊
     const vacant = rural0 < 6 ? yield* vacantLots(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || school.inside([x, y]) }) : { fences: [], boards: [], stalls: [] };
     const cars = yield* parkedAt(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || byFence(vacant, [x, y], 0.4) });
     if (this.tiles.get(key) !== entry) return;
     this.city.set(`${key}c`, parkedObstacles(cars));
     this.city.set(`${key}v`, vacantObstacles(vacant));
-    data.paved = (x, y) => lots?.(x, y) || track(x, y) || underCar(cars, [x, y]) || byFence(vacant, [x, y], 0.3) || school.near([x, y], 0.35) || school.inside([x, y]);
+    data.paved = (x, y) => lots?.(x, y) || track(x, y) || underCar(cars, [x, y]) || byFence(vacant, [x, y], 0.3) || school.near([x, y], 0.35) || school.inside([x, y]) || Boolean(this.medians?.at(x, y, 0.2));
     yield* this.land.build(key, data, origin, this.info.tile, group, rural0);
     if (this.tiles.get(key) !== entry) { this.land.drop(key); return; }
-    const props = yield* buildStreet({ houses, others, data, origin, fences: vacant.fences, campus: this.campus?.[key], small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
+    const props = yield* buildStreet({ houses, others, data, origin, fences: vacant.fences, campus: this.campus?.[key], medians: this.medians, key, turf: look.turf, small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
     // 站牌旁邊不種樹、不停機車
     yield;
     const open = [];
