@@ -5,6 +5,7 @@ import { STATION_ID } from './journey.js';
 import { heritageOf } from './heritage.js';
 import { Hills } from './hills.js';
 import { addOldHouses, onWalk, walksAt } from './old-street.js';
+import { planeBoxes } from './airport.js';
 import { Boats } from './boats.js';
 import { solarAt, solarMeshes, solarObstacles } from './solar.js';
 import { coverBoxes, coverThings } from './covers.js';
@@ -68,6 +69,7 @@ export class World {
       pavement: ground(0xb3aba0, 3, { detail: paver, period: 2.5, grain: 0.62, stain: 0.35, bump: 0.9, roughness: 0.88 }),
       court: ground(0xffffff, 3, { grain: 0.35, stain: 0.5, bump: 0.5, roughness: 0.85, vertexColors: true }),
       courtTop: ground(0xffffff, 4, { grain: 0.35, stain: 0.5, bump: 0.5, roughness: 0.85, vertexColors: true }),
+      slab: ground(0x9b9a93, 3, { grain: 0.5, stain: 0.6, bump: 0.6, roughness: 0.88 }),
       asphalt: ground(0x565858, 4, { grain: 0.6, stain: 0.62, bump: 1.1, roughness: 0.9 }),
       white: ground(0xe9e9e2, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }), yellow: ground(0xe0a51d, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }), red: ground(0xb8281e, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }),
       real: this.walls.simple,
@@ -200,6 +202,9 @@ export class World {
       const sun = this.solar?.rows[key];
       data.solar = sun ? { rows: sun, pitch: this.solar.pitch } : null;
       if (sun) this.city.set(`${key}u`, solarObstacles(sun, this.solar));
+      data.field = this.airport?.tiles[key];
+      const planes = (this.airport?.planes ?? []).filter(([x, y]) => `${Math.floor(x / this.info.tile)}_${Math.floor(y / this.info.tile)}` === key);
+      if (planes.length) { const o = new Obstacles(); for (const q of planeBoxes(planes)) o.add(q, { kind: 'plane' }); this.city.set(`${key}f`, o); }
       const posts = postBoxes(data);
       // 大棚底下的菜攤、機車和汽車
       data.covered = data.buildings.filter((b) => this.covers?.[b.id] && shedOf(b)).flatMap((b) => coverThings(pairs(b.p), this.covers[b.id], data.roads));
@@ -224,6 +229,7 @@ export class World {
     this.city.remove(`${key}c`);
     this.city.remove(`${key}s`);
     this.city.remove(`${key}r`);
+    this.city.remove(`${key}f`);
     this.city.remove(`${key}u`);
     this.city.remove(`${key}v`);
     this.city.remove(`${key}h`);
@@ -261,10 +267,12 @@ export class World {
     const flat = (y, material) => new Flat(origin, y, material);
     const earth = groundTile(data, origin, this.info.tile, Y.ground + 0.01, look.open);
     if (earth) group.add(earth);
-    const layers = { verge: flat(Y.pavement - 0.005, look.green), green: flat(Y.area, look.green), forest: flat(Y.area + 0.006, look.forest), water: flat(Y.area + 0.02, look.water), pan: flat(Y.area + 0.02, look.pan), pavement: flat(Y.pavement, look.pavement), asphalt: flat(Y.asphalt, look.asphalt), white: flat(Y.paint, look.white), yellow: flat(Y.paint, look.yellow), red: flat(Y.paint, look.red), text: new Decals(origin, Y.paint + 0.005, look.text, 4) };
+    const layers = { verge: flat(Y.pavement - 0.005, look.green), green: flat(Y.area, look.green), forest: flat(Y.area + 0.006, look.forest), water: flat(Y.area + 0.02, look.water), pan: flat(Y.area + 0.02, look.pan), pavement: flat(Y.pavement, look.pavement), slab: flat(Y.pavement + 0.005, look.slab), asphalt: flat(Y.asphalt, look.asphalt), white: flat(Y.paint, look.white), yellow: flat(Y.paint, look.yellow), red: flat(Y.paint, look.red), text: new Decals(origin, Y.paint + 0.005, look.text, 4) };
     for (const a of data.areas) if (a.t === 'salt') layers.pan.polygon(pairs(a.p)); else if (!(a.t in CROPS)) (a.k ? layers.water : a.t === 'wood' ? layers.forest : layers.green).polygon(pairs(a.p));
     yield;
     for (const [n, r] of data.roads.entries()) { const k = Math.floor(r.p.length / 4) * 2; this.#road(r, wildAt(data, origin, this.info.tile, r.p[k], r.p[k + 1]) > 0.6 ? { ...layers, pavement: layers.verge } : layers); if (n % 25 === 24) yield; }
+    // 機場的跑道、滑行道、停機坪和標線
+    for (const [kind, list] of Object.entries(data.field ?? {})) { for (const p of list) layers[kind].polygon(pairs(p)); yield; }
     // 大棚頂底下的水泥地
     for (const b of data.buildings) if (isCanopy(b) && shedOf(b)) layers.pavement.polygon(pairs(b.p));
     // 漁港的水泥岸

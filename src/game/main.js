@@ -39,6 +39,7 @@ import { isNightFare } from './taxi-settings.js';
 import { finish } from './textures.js';
 import { Traffic } from './traffic.js';
 import { createTrafficScene } from './traffic-scene.js';
+import { Airfield } from './airport.js';
 import { World } from './world.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -67,7 +68,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges, rural, tall, campus, sightStops, boats, solar, covers, plots] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges', 'net/rural', 'net/tall', 'net/campus', 'net/sights', 'net/boats', 'net/solar', 'net/covers', 'net/plots'].map(load));
+  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges, rural, tall, campus, sightStops, boats, solar, covers, plots, airport] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges', 'net/rural', 'net/tall', 'net/campus', 'net/sights', 'net/boats', 'net/solar', 'net/covers', 'net/plots', 'net/airport'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -119,6 +120,8 @@ async function start() {
   world.rural = rural;
   world.solar = solar;
   world.covers = covers;
+  world.airport = airport;
+  const airfield = new Airfield(world.object, airport, { small: phone });
   world.land.plots = plots;
   world.boats.set(boats.boats);
   world.quays = world.land.quays = boats.quays;
@@ -467,7 +470,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'driving') openMenu('paused'); });
 
   function onHit(hit) {
-    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車', person: '行人', train: '火車', bus: '公車', hill: '山坡', fence: '圍籬', board: '看板', solar: '太陽能板', campus: '圍牆', stall: '攤子', bike: '公共自行車站', statue: '雕像', stele: '紀念碑', post: '郵筒', lighthouse: '燈塔' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
+    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車', person: '行人', train: '火車', bus: '公車', hill: '山坡', fence: '圍籬', board: '看板', solar: '太陽能板', plane: '飛機', campus: '圍牆', stall: '攤子', bike: '公共自行車站', statue: '雕像', stele: '紀念碑', post: '郵筒', lighthouse: '燈塔' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
     if (hit.impactKmh > 6) particles.burst({ x: car.x + Math.cos(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, y: car.y + Math.sin(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, z: car.z }, hit.impactKmh);
     if (hit.person) walkers.bump(hit.person);
     if (hit.impactKmh > 2) sound.hit(hit.impactKmh);
@@ -763,6 +766,7 @@ async function start() {
     trafficScene.update([...traffic.cars, ...world.freeway.cars(car.x, car.y, clock, phone ? 5 : 12)], clock, mode === 'driving' && !waiting ? dt : 0, weather === 'rain');
     lampMap.update(car.x, car.y);
     world.beacons.update(clock, mood.signs > 0.5, renderer.domElement.height / 900);
+    airfield.update(car.x, car.y, clock, mood.signs > 0.5, renderer.domElement.height / 900);
     world.animals.update(car, mode === 'driving' && !waiting ? dt : 0, { dark: mood.signs > 0.5, wet: weather === 'rain', town: (x, y) => world.isTown(x, y) });
     peopleScene.update([...walkers.list, ...(mood.signs > 0.2 ? crowd.around(car.x, car.y, clock, phone ? 12 : 34) : [])], { wet: weather === 'rain' });
     fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0, weather === 'rain');
@@ -790,7 +794,7 @@ async function start() {
 
   // 自動試駕檢查用，只有網址加 ?debug 時才有
   if (debug) {
-    window.game = {
+    window.game = { airfield,
       net, world, traffic, trafficScene, walkers, rail, busStops, busScene, renderer, scene, camera, roadSigns, sound, setTime, advance, lamp, get hour() { return hour; }, set hour(h) { hour = h; applyMood(true); }, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
       get clock() { return clock; }, set clock(t) { clock = t; }, get nav() { return nav; }, get car() { return car; }, get mode() { return mode; }, place: (p) => place(spawn(p), null), get frames() { return frames; },
       get fps() { return ((frames.length - 1) * 1000) / (frames.at(-1) - frames[0]); },
