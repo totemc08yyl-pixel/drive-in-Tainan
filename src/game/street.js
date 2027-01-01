@@ -7,6 +7,7 @@ import { build } from './heritage.js';
 import { dress, FRONT_M, gap2, Grid, Quads } from './houses.js';
 import { pairs, tileKey } from './tiles.js';
 import { civicShapes } from './civic-shapes.js';
+import { parkShapes } from './parks.js';
 import { placeShapes } from './places-scene.js';
 import { at, fuse, rod, roundBox, scooterParts } from './shapes.js';
 import { finish, glowing, grounded, seeded } from './textures.js';
@@ -216,14 +217,17 @@ export class Props {
   // 建物上的真實名稱牌
   plaques(x, y, reach) { const out = []; for (const p of this.#around(x, y, reach)) if (p.kind === 'plaque' && Math.hypot(p.p[0] - x, p.p[1] - y) < reach) out.push({ kind: 'plaque', text: p.text, wide: p.wide, x: p.p[0], y: p.p[1], z: p.p[2], facing: p.heading + Math.PI }); return out; }
   // 會照亮地面的路燈和店面
-  * lights(x, y, reach) { for (const cells of this.lists.values()) for (const { at: c, list } of cells) if (Math.max(Math.abs(c[0] - x), Math.abs(c[1] - y)) < reach + CELL_M / 2) for (const p of list) if (p.kind === 'lamp' || p.kind === 'spill' || p.kind === 'flood') yield p; }
-  setNight(on) { this.bulb?.color.setHex(on ? 0xffd894 : 0xd4d8d6).multiplyScalar(on ? Math.max(1, finish.glow() * 0.8) : 1); }
+  * lights(x, y, reach) { for (const cells of this.lists.values()) for (const { at: c, list } of cells) if (Math.max(Math.abs(c[0] - x), Math.abs(c[1] - y)) < reach + CELL_M / 2) for (const p of list) if (/^(lamp|spill|flood|plamp|stall\d)$/.test(p.kind)) yield p; }
+  setNight(on) {
+    for (const s of this.sets ?? []) if (s.glow) s.material.color.setHex(s.glow[on ? 1 : 0]).multiplyScalar(on ? Math.max(1, finish.glow() * 0.55) : 1);
+    this.bulb?.color.setHex(on ? 0xffd894 : 0xd4d8d6).multiplyScalar(on ? Math.max(1, finish.glow() * 0.8) : 1);
+  }
   drop(key) { if (this.lists.delete(key)) this.dirty = true; }
   setLevel({ rich }) { Object.assign(this, { reach: rich ? 190 : 95, share: rich ? 1 : 0.55, rich, dirty: true }); WIRE_M.value = this.reach * FAR - 12; }
 
   prepare() {
     if (this.sets) return;
-    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes()].map((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small)].map((s) => {
       const mesh = new THREE.InstancedMesh(s.geometry, s.material, s.cap);
       if (s.part === 'bulb') this.bulb = s.material;
       if (s.tint) mesh.setColorAt(0, new THREE.Color());

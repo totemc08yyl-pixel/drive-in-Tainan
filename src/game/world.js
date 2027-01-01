@@ -8,7 +8,8 @@ import { CROPS, groundTile, Land, wildAt } from './land.js';
 import { addSignals } from './signal-models.js';
 import { Coast, railMesh } from './coast.js';
 import { corridor, freewaySigns } from './freeway.js';
-import { covers, placeObstacles } from './places.js';
+import { parkGround, parkProps } from './parks.js';
+import { covers, parkObstacles, placeObstacles } from './places.js';
 import { placeGround, placeProps } from './places-scene.js';
 import { FLOOR } from './houses.js';
 import { buildStreet, Props, streetLooks } from './street.js';
@@ -137,7 +138,9 @@ export class World {
       const rails = this.rails?.[key];
       const walls = this.freeways?.[key]?.w;
       data.free = corridor(this.freeways?.[key]);
-      if (places || rails || walls) this.city.set(`${key}p`, placeObstacles(places ?? [], [...(rails ?? []), ...(walls ?? [])]));
+      const park = this.parks?.[key];
+      data.trees = park?.t;
+      if (places || rails || walls || park) this.city.set(`${key}p`, placeObstacles(places ?? [], [...(rails ?? []), ...(walls ?? [])], parkObstacles(park)));
       entry.state = 'building';
       this.work.push({ key, entry, steps: this.#build(key, entry) });
     } catch (err) {
@@ -188,6 +191,7 @@ export class World {
     // 過河橋護欄到車道之間鋪橋面。第五個數字是寬度，正值在右手邊
     data.rails = this.rails?.[key];
     for (const [x1, y1, x2, y2, w] of data.rails ?? []) { const len = Math.hypot(x2 - x1, y2 - y1) || 1; const n = [((y2 - y1) / len) * w, (-(x2 - x1) / len) * w]; layers.pavement.polygon([[x1, y1], [x2, y2], [x2 + n[0], y2 + n[1]], [x1 + n[0], y1 + n[1]]]); }
+    parkGround(this.parks?.[key], layers);
     entry.updateSignals = addSignals(group, data.signals, origin, layers.white);
     // 機車待轉格
     for (const g of data.signals) {
@@ -232,7 +236,7 @@ export class World {
     const props = yield* buildStreet({ houses, others, data, origin, small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
     // 站牌旁邊不種樹、不停機車
     const open = props.filter((p) => (p.kind !== 'tree' && p.kind !== 'scooter') || !this.stops?.around(p.p[0], p.p[1], p.kind === 'tree' ? 7 : 5).length && !covers(places, p.p));
-    open.push(...placeProps(places), ...freewaySigns(this.freeways?.[key]));
+    open.push(...parkProps(this.parks?.[key]), ...placeProps(places), ...freewaySigns(this.freeways?.[key]));
     if (this.tiles.get(key) === entry) this.props.set(key, open);
     if (this.rails?.[key]) group.add(railMesh(this.rails[key], origin, look.concrete));
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));

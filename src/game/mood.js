@@ -109,7 +109,8 @@ function kernel(radius) {
   for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const d = Math.hypot(i, j) * TEXEL_M / radius; if (d < 1) out.push([i, j, (1 - d * d) ** 2]); }
   return out;
 }
-const SHAPES = { lamp: [kernel(19), 1], spill: [kernel(7), 0.2], flood: [kernel(22), 0.9] };
+const STALL = [kernel(7), 0.16];
+const SHAPES = { ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`stall${i}`, STALL])), plamp: [kernel(10), 0.6], lamp: [kernel(19), 1], spill: [kernel(7), 0.2], flood: [kernel(22), 0.9] };
 export class LampMap {
   constructor(props, { small }) {
     this.props = props;

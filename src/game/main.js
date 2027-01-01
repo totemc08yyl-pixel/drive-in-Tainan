@@ -16,6 +16,7 @@ import { BusScene } from './bus-scene.js';
 import { BusStops } from './buses.js';
 import { Rail } from './trains.js';
 import { Freeway } from './freeway.js';
+import { Crowd } from './parks.js';
 import { RailScene } from './rail-scene.js';
 import { Pedestrians } from './pedestrians.js';
 import { createPeopleScene } from './people-scene.js';
@@ -49,7 +50,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway'].map(load));
+  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -95,6 +96,8 @@ async function start() {
   world.places = places;
   world.rails = rails;
   world.civic = civic;
+  world.parks = parks;
+  const crowd = new Crowd(parks);
   world.freeways = freewayData.tiles;
   // 海岸離市區遠，不必等它
   load('net/coast').then((c) => world.coast.set(c)).catch((err) => console.warn('海岸資料沒有載入', err));
@@ -105,7 +108,7 @@ async function start() {
   const busScene = new BusScene(scene, renderer, busStops, world.city, { small: phone, buses: BUSES });
   const PEOPLE = phone ? 16 : 36;
   const walkers = new Pedestrians(net, { count: PEOPLE, reach: phone ? 105 : 140 });
-  const peopleScene = createPeopleScene(scene, { max: PEOPLE, small: phone });
+  const peopleScene = createPeopleScene(scene, { max: PEOPLE + (phone ? 12 : 34), small: phone });
   // 建物和車流都要檢查碰撞
   const rail = new Rail(railData);
   world.freeway = new Freeway(world.object, freewayData, world.look, { small: phone, sight: SIGHT_M, size: info.tile });
@@ -644,7 +647,7 @@ async function start() {
     busScene.update(car.x, car.y, traffic.cars.filter((c) => c.bus), mode !== 'driving');
     trafficScene.update([...traffic.cars, ...world.freeway.cars(car.x, car.y, clock, phone ? 5 : 12)], clock, mode === 'driving' && !waiting ? dt : 0);
     lampMap.update(car.x, car.y);
-    peopleScene.update(walkers.list, { wet: weather === 'rain' });
+    peopleScene.update([...walkers.list, ...(mood.signs > 0.2 ? crowd.around(car.x, car.y, clock, phone ? 12 : 34) : [])], { wet: weather === 'rain' });
     fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0);
     if (Math.hypot(car.x - treesAt[0], car.y - treesAt[1]) > 15) { treesAt = [car.x, car.y]; trees = world.props.trees(car.x, car.y); }
     particles.update(mode === 'driving' && !waiting ? dt : 0, { car, z: car.z, moto: ride === 'moto', off: nav.off, trees, height: renderer.domElement.height, wet: weather === 'rain' });

@@ -271,7 +271,7 @@ export class Land {
   // 依分塊資料排出作物、土堤和樹。分好幾步做，開車時才不會停頓
   * build(key, data, origin, size, group) {
     const list = data.areas.filter((a) => a.t).concat(data.areas.filter((a) => a.k === 1 && !a.t && a.p.length > 6).map((a) => ({ t: 'river', p: a.p })));
-    if (!list.length) return;
+    if (!list.length && !data.trees?.length) return;
     const mask = maskOf(data, origin, size);
     yield;
     const areas = list.map((a) => ({ t: a.t, p: pairs(a.p) }));
@@ -316,6 +316,8 @@ export class Land {
         if (++count % 12 === 0) yield;
       }
     }
+    // 公園的樹
+    for (let i = 0; i + 2 < (data.trees?.length ?? 0); i += 3) { const [x, y, s] = data.trees.slice(i, i + 3); put('round', x, y, (x * 7.3 + y * 3.1) % 6.28, s / 100, Math.abs(Math.sin(x * 3.7 + y * 9.1))); }
     if (cells.size) { this.tiles.set(key, [...cells.values()]); this.dirty = true; }
   }
 
