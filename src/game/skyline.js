@@ -1,5 +1,5 @@
 // 遠山的稜線：站在某個位置往四周看，每個方位的山有多高。只算數字，畫在 sky.js 的天空裡。
-// 山頭的位置和海拔是真的；山坡的形狀、山頭之間的起伏是推算的。
+// 台南附近用真實的高程資料（ridges.json）；範圍外的高山只有山頭的位置和海拔是真的，形狀是推算的。
 export const BINS = 1024;
 export const LAYERS = [9000, 30000, Infinity]; // 近山、中山、遠山的分界（公尺）
 const EARTH = 2 * 6371000 * 1.15; // 地球是圓的，遠山會往下沉一點
@@ -16,14 +16,14 @@ function rough(v, seed) {
 }
 
 // 結果放進 out：每個方位三個數字（近、中、遠），是仰角的正切。方位從北邊順時針算
-// 可以只算其中一段山頭（from 到 to），分好幾格慢慢算完
-export function skyline(peaks, x, y, out = new Float32Array(BINS * 3), from = 0, to = peaks.length) {
+// 可以只算其中一段山頭（from 到 to），分好幾格慢慢算完。eye 是觀看的人所在地的海拔
+export function skyline(peaks, x, y, out = new Float32Array(BINS * 3), from = 0, to = peaks.length, eye = 0) {
   if (!from) out.fill(0);
   for (let i = from; i < to; i += 3) {
     const [dx, dy, high] = [peaks[i] - x, peaks[i + 1] - y, peaks[i + 2]];
     const d = Math.hypot(dx, dy);
     if (d < NEAR[0]) continue;
-    const top = high - (d * d) / EARTH;
+    const top = high - eye - (d * d) / EARTH;
     if (top < d * 0.002) continue;
     const k = Math.min(1, (d - NEAR[0]) / (NEAR[1] - NEAR[0]));
     const layer = d < LAYERS[0] ? 0 : d < LAYERS[1] ? 1 : 2;
@@ -35,9 +35,44 @@ export function skyline(peaks, x, y, out = new Float32Array(BINS * 3), from = 0,
       const s = Math.abs(side) / wide;
       // 山頂圓、山腳緩
       const shape = (1 - s) * (1 - s * 0.35) + rough(side / (wide * 0.16), i) * 0.13 * Math.min(1, s * 6) * (1 - s);
-      const t = ((high * shape - (d * d) / EARTH) / d) * k * k * (3 - 2 * k);
+      const t = ((high * shape - eye - (d * d) / EARTH) / d) * k * k * (3 - 2 * k);
       const n = (((b % BINS) + BINS) % BINS) * 3 + layer;
       if (t > out[n]) out[n] = t;
+    }
+  }
+  return out;
+}
+
+// ---------- 高程資料 ----------
+export function readRidges({ text, ...grid }) {
+  const v = new Float32Array(grid.w * grid.h);
+  for (let n = 0, last = 0; n < v.length; n++) { if (n % grid.w === 0) last = 0; const c = text.charCodeAt(n) - 48; last += c & 1 ? -(c + 1) / 2 : c / 2; v[n] = last * 4; }
+  return { ...grid, v };
+}
+// 高程範圍外的山頭才需要推算
+export const outside = ({ x0, y0, w, h, step }, peaks) => peaks.filter((_, i) => { const [x, y] = [peaks[i - (i % 3)], peaks[i - (i % 3) + 1]]; return x < x0 || y < y0 || x > x0 + (w - 1) * step || y > y0 + (h - 1) * step; });
+
+// 每個方位往外一步一步看過去，記下最高的仰角。from 到 to 是要算的方位
+export function terrain({ x0, y0, w, h, step, v }, x, y, out, from = 0, to = BINS, eye = 0) {
+  for (let b = from; b < to; b++) {
+    const a = (b / BINS) * TURN;
+    const [ux, uy] = [Math.sin(a) / step, Math.cos(a) / step];
+    const [px, py] = [(x - x0) / step, (y - y0) / step];
+    for (let d = NEAR[0]; d < 70000; d += Math.max(130, d * 0.012)) {
+      const [u, q] = [px + ux * d, py + uy * d];
+      if ((u < 0 && ux <= 0) || (q < 0 && uy <= 0) || (u >= w - 1 && ux >= 0) || (q >= h - 1 && uy >= 0)) break;
+      if (u < 0 || q < 0 || u >= w - 1 || q >= h - 1) continue;
+      const i = u | 0;
+      const j = q | 0;
+      const f = u - i;
+      const g = q - j;
+      const n = j * w + i;
+      const high = (v[n] * (1 - f) + v[n + 1] * f) * (1 - g) + (v[n + w] * (1 - f) + v[n + w + 1] * f) * g - eye - (d * d) / EARTH;
+      if (high < d * 0.002) continue;
+      const k = Math.min(1, (d - NEAR[0]) / (NEAR[1] - NEAR[0]));
+      const layer = d < LAYERS[0] ? 0 : d < LAYERS[1] ? 1 : 2;
+      const s = (high / d) * k * k * (3 - 2 * k);
+      if (s > out[b * 3 + layer]) out[b * 3 + layer] = s;
     }
   }
   return out;

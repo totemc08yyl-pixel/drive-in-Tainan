@@ -1,15 +1,17 @@
-// 近山：4 公里內的山坡和樹林。高度來自 data/net/hills（見 scripts/build-hills.mjs），再遠的山畫在天空裡（skyline.js）。
+// 近山：4 公里內的山坡和樹林，山形來自真實的高程資料（見 scripts/build-hills.mjs），再遠的山畫在天空裡（skyline.js）。
 // 路面是平的，山只從離馬路、房子和田幾十公尺外開始長，所以不影響行駛。
+// 附近的山坡以旁邊的路當 0；遠處的山再加上「那邊的路比這裡高多少」，看過去的高度才和真實一樣。
 import * as THREE from 'three';
 import { Obstacles } from './collision.js';
 import { to3 } from './geometry.js';
-import { BLOCK, decode, heightOf, N, STEP } from './hills-data.js';
+import { BLOCK, decode, groundAt, heightOf, N, STEP } from './hills-data.js';
 import { seeded } from './textures.js';
 
 const CHUNK = 32; // 一片山坡 32 格，800 公尺
 const SIDE = CHUNK * STEP;
 const TALL = Float32Array.from({ length: 256 }, (_, i) => heightOf(i));
 const BUDGET = 1; // 每一幀最多做幾片
+const PLAIN = 28; // 海拔低於這裡的平地都當成平原
 const TREE = 8.5; // 樹的間距
 const dice = (i, j, s) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
@@ -41,18 +43,22 @@ function canopy(size = 256) {
   return t;
 }
 
-function slopeMaterial(view) {
+function slopeMaterial(view, here) {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { canopy: { value: canopy() }, view4: view });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float bare;\nuniform vec2 view4;\nvarying vec3 vAt;\nvarying float vBare;')
+    Object.assign(s.uniforms, { canopy: { value: canopy() }, view4: view, here });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float bare, base;\nuniform vec2 view4;\nuniform float here;\nvarying vec3 vAt;\nvarying float vBare, vLow;')
       .replace('#include <begin_vertex>', `vec3 transformed = position;
         vBare = bare;
         vAt = (modelMatrix * vec4(position, 1.0)).xyz;
+        float far4 = distance(vAt.xz, cameraPosition.xz);
+        float lift = max(0.0, base - here - 4.0) * smoothstep(500.0, 1700.0, far4);
+        vLow = 1.0 - smoothstep(1.0, 9.0, position.y);
+        transformed.y += lift;
         // 最遠處的山慢慢長出來，不會突然出現
-        float grow = 1.0 - smoothstep(view4.x, view4.y, distance(vAt.xz, cameraPosition.xz));
-        if (transformed.y > 0.0) transformed.y *= grow;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D canopy;\nvarying vec3 vAt;\nvarying float vBare;')
+        if (transformed.y > 0.0) transformed.y *= 1.0 - smoothstep(view4.x, view4.y, far4);
+        vAt.y = transformed.y;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D canopy;\nvarying vec3 vAt;\nvarying float vBare, vLow;')
       .replace('#include <color_fragment>', `
         vec3 wide = texture2D(canopy, vAt.xz / 760.0).rgb;
         vec3 mid = texture2D(canopy, vAt.zx / 173.0).rgb;
@@ -60,6 +66,8 @@ function slopeMaterial(view) {
         float patchy = wide.r * 0.6 + mid.r * 0.4;
         vec3 wood = mix(vec3(0.030, 0.052, 0.016), vec3(0.074, 0.098, 0.030), smoothstep(0.25, 0.75, patchy));
         wood *= 0.3 + fine.r * fine.r * 1.35;
+        // 遠處比較高的平地：田和聚落
+        wood = mix(wood, vec3(0.115, 0.135, 0.062) * (0.75 + mid.r * 0.4), vLow * smoothstep(500.0, 1200.0, distance(vAt.xz, cameraPosition.xz)));
         // 裸露的青灰岩（月世界那種地形）
         vec3 clay = vec3(0.215, 0.205, 0.172) * (0.62 + mid.r * 0.4 + fine.r * 0.2);
         float open = smoothstep(0.5, 0.66, vBare + (mid.r - 0.5) * 0.55 + (fine.r - 0.5) * 0.2);
@@ -86,12 +94,16 @@ export class Hills {
     this.reach = small ? 3200 : 4200;
     this.view = { value: new THREE.Vector2(this.reach * 0.8, this.reach - 40) };
     this.group = new THREE.Group();
-    this.material = slopeMaterial(this.view);
+    this.here = { value: 0 }; // 車子所在地的海拔
+    this.ground = null;
+    this.material = slopeMaterial(this.view, this.here);
     this.changed = 0; // 每載入一塊加一，樹要重排
     parent.add(this.group);
   }
 
-  set(list) { this.known = new Set(list); this.at = null; }
+  set({ blocks, ground }) { this.known = new Set(blocks); this.ground = ground; this.at = null; }
+  // 這附近的路海拔多少
+  base(x, y) { return this.ground ? groundAt(this.ground, x, y) : 0; }
 
   // 這一塊的高度資料。沒有山的地方是 null
   async #fetch(key) {
@@ -163,9 +175,20 @@ export class Hills {
     return out;
   }
 
+  // 開場先畫一次，第一次看到山時才不會停頓
+  sample(group) {
+    const g = new THREE.PlaneGeometry(0.01, 0.01);
+    for (const name of ['bare', 'base']) g.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(4), 1));
+    const m = new THREE.Mesh(g, this.material);
+    m.frustumCulled = false;
+    group.add(m);
+    return () => g.dispose();
+  }
+
   // 依距離決定每一片的精細程度
   update(x, y) {
     if (!this.known.size) return;
+    this.here.value = this.base(x, y);
     if (!this.at || Math.hypot(x - this.at[0], y - this.at[1]) > 60) {
       this.at = [x, y];
       const far = this.reach + 300;
@@ -207,7 +230,8 @@ export class Hills {
     const pos = new Float32Array(w * w * 3);
     const normal = new Int8Array(w * w * 4);
     const bare = new Uint8Array(w * w);
-    let top = 0;
+    const base = new Float32Array(w * w);
+    let [top, up] = [0, 0];
     for (let b = 0; b < w; b++) for (let a = 0; a < w; a++) {
       const [u, v] = [Math.max(0, Math.min(n, a - 1)), Math.max(0, Math.min(n, b - 1))];
       const [gi, gj] = [i0 + u * step, j0 + v * step];
@@ -222,20 +246,24 @@ export class Hills {
       const len = Math.hypot(dx, dy, 1);
       normal.set([(dx / len) * 127, 127 / len, (-dy / len) * 127, 0], k * 4);
       bare[k] = bareAt(gi * STEP, gj * STEP) * 255;
+      up = Math.max(up, base[k] = this.base(gi * STEP, gj * STEP));
     }
-    if (!top) return null;
+    // 平原不用畫；比較高的平地要畫，從低處看過去才不會缺一塊
+    const plain = up < PLAIN;
+    if (!top && plain) return null;
     const index = [];
     for (let b = 0; b < w - 1; b++) for (let a = 0; a < w - 1; a++) {
       const k = b * w + a;
-      if (Math.max(pos[k * 3 + 1], pos[k * 3 + 4], pos[(k + w) * 3 + 1], pos[(k + w) * 3 + 4]) <= 0) continue;
+      if (plain && Math.max(pos[k * 3 + 1], pos[k * 3 + 4], pos[(k + w) * 3 + 1], pos[(k + w) * 3 + 4]) <= 0) continue;
       index.push(k, k + 1, k + w, k + 1, k + w + 1, k + w);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true));
     g.setAttribute('bare', new THREE.BufferAttribute(bare, 1, true));
+    g.setAttribute('base', new THREE.BufferAttribute(base, 1));
     g.setIndex(index);
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(SIDE / 2, top / 2, -SIDE / 2), Math.hypot(SIDE * 0.72, top / 2 + 20));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(SIDE / 2, (top + up) / 2, -SIDE / 2), Math.hypot(SIDE * 0.72, (top + up) / 2 + 20));
     const m = new THREE.Mesh(g, this.material);
     m.position.set(...to3(i0 * STEP, j0 * STEP, 0));
     return m;

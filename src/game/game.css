@@ -1,9 +1,13 @@
-:root { --ink: #1d2a2f; --muted: #5a6a70; --line: #d8dfdf; --sign: #0b6b4f; --focus: #1c5fc4; }
+:root { --ink: #1d2a2f; --muted: #5a6a70; --line: #d8dfdf; --sign: #0b6b4f; --focus: #1c5fc4; --w: 100vw; --h: 100vh; --left: env(safe-area-inset-left, 0px); --right: env(safe-area-inset-right, 0px); }
+@supports (height: 100dvh) { :root { --h: 100dvh; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; overflow: hidden; background: #b9d3e2; }
 body { font: 16px/1.6 "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif; color: var(--ink); }
-#view { display: block; width: 100vw; height: 100vh; height: 100dvh; }
+#view { display: block; width: var(--w); height: var(--h); }
+/* 手機直拿，或 IG 這種不能轉橫的瀏覽器：整個畫面自己轉 90 度，手機橫過來拿就是正的。--w、--h 由 main.js 填 */
+.turned { --left: env(safe-area-inset-top, 0px); --right: env(safe-area-inset-bottom, 0px); }
+.turned body { position: fixed; top: 0; left: 0; width: var(--w); height: var(--h); transform-origin: 0 0; transform: translateX(var(--h)) rotate(90deg); }
 #road { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); padding: 5px 18px; font-size: 19px; font-weight: 600; color: #fff; background: var(--sign); border: 2px solid #fff; border-radius: 5px; }
 #guide { position: fixed; top: 16px; left: 16px; display: grid; justify-items: start; gap: 8px; max-width: 340px; }
 #nav { display: flex; align-items: center; gap: 14px; max-width: 340px; padding: 10px 20px 10px 14px; color: #fff; background: var(--sign); border: 2px solid #fff; border-radius: 8px; }
@@ -33,7 +37,7 @@ select { flex: 1; min-width: 0; min-height: 42px; padding: 0 10px; font: inherit
 #gear { margin: 0 6px 0 8px; font-size: 20px; }
 .lamp { align-self: center; width: 34px; height: 34px; fill: rgb(255 255 255 / .22); }
 .lamp.lit { fill: #3dff8f; }
-#toast { position: fixed; left: 50%; top: 76px; transform: translateX(-50%); width: max-content; max-width: min(90vw, 560px); padding: 10px 22px; font-size: 18px; text-align: center; color: #fff; background: rgb(20 30 34 / .88); border-radius: 8px; }
+#toast { position: fixed; left: 50%; top: 76px; transform: translateX(-50%); width: max-content; max-width: min(calc(var(--w) * .9), 560px); padding: 10px 22px; font-size: 18px; text-align: center; color: #fff; background: rgb(20 30 34 / .88); border-radius: 8px; }
 #toast strong { display: block; font-size: 22px; }
 #toast strong:empty { display: none; }
 #credit { position: fixed; right: 0; bottom: 0; padding: 1px 8px; font-size: 12px; color: var(--ink); background: rgb(255 255 255 / .85); }
@@ -65,7 +69,7 @@ a { color: var(--ink); }
 #income strong { font-size: 34px; line-height: 1.25; color: var(--sign); font-variant-numeric: tabular-nums; }
 #income > span:first-child { min-width: 4em; }
 #income-note { font-weight: 600; }
-#records { max-height: 38vh; margin-top: 8px; overflow-y: auto; border-block: 1px solid var(--line); }
+#records { max-height: calc(var(--h) * .38); margin-top: 8px; overflow-y: auto; border-block: 1px solid var(--line); }
 #records ol { margin: 0; padding: 0; list-style: none; }
 #trips + #violations { border-top: 1px solid var(--line); }
 #records li { display: grid; grid-template-columns: 48px 1fr auto; gap: 0 8px; align-items: baseline; padding: 8px 4px; }
@@ -77,27 +81,26 @@ a { color: var(--ink); }
 
 /* ---------- 手機觸控 ---------- */
 /* 遊戲中常連點按鈕和畫面，手機會當成「放大」。選單只留捲動 */
-html, body, #view, #hud, #hud *, #toast, #rotate { touch-action: none; }
+html, body, #view, #hud, #hud *, #toast { touch-action: none; }
 #menu, #menu * { touch-action: pan-x pan-y; }
 #touch { position: fixed; inset: 0; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; }
 #touch > * { position: absolute; pointer-events: auto; touch-action: none; }
 #touch button, #steer span { display: grid; place-items: center; padding: 0; color: #fff; background: rgb(20 30 34 / .55); border: 2px solid rgb(255 255 255 / .75); }
 #touch svg { width: 58%; fill: currentColor; }
 #touch .held { background: rgb(255 255 255 / .55); }
-#steer { left: calc(14px + env(safe-area-inset-left)); bottom: 16px; display: flex; gap: 8px; }
+#steer { left: calc(14px + var(--left)); bottom: 16px; display: flex; gap: 8px; }
 #steer span { width: 88px; height: 88px; border-radius: 14px; pointer-events: none; }
 #steer svg { width: 42px; }
 #turn-left, #turn-right { bottom: 116px; width: 60px; min-height: 48px; border-radius: 10px; }
-#turn-left { left: calc(28px + env(safe-area-inset-left)); }
-#turn-right { left: calc(124px + env(safe-area-inset-left)); }
-#eye { left: calc(28px + env(safe-area-inset-left)); bottom: 172px; width: 60px; min-height: 40px; border-radius: 10px; }
-#horn { left: calc(124px + env(safe-area-inset-left)); bottom: 172px; width: 60px; min-height: 40px; border-radius: 10px; }
+#turn-left { left: calc(28px + var(--left)); }
+#turn-right { left: calc(124px + var(--left)); }
+#eye { left: calc(28px + var(--left)); bottom: 172px; width: 60px; min-height: 40px; border-radius: 10px; }
+#horn { left: calc(124px + var(--left)); bottom: 172px; width: 60px; min-height: 40px; border-radius: 10px; }
 #touch #turn-left.lit, #touch #turn-right.lit { color: #0e2a18; background: #3dff8f; }
-#stop { right: calc(116px + env(safe-area-inset-right)); bottom: 16px; width: 88px; height: 80px; border-radius: 14px; }
-#gas { right: calc(16px + env(safe-area-inset-right)); bottom: 16px; width: 88px; height: 116px; border-radius: 14px; }
-#pause { top: 10px; right: calc(12px + env(safe-area-inset-right)); width: 48px; min-height: 44px; border-radius: 10px; }
-#rotate { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; font-size: 22px; font-weight: 600; color: #fff; background: rgb(20 30 34 / .94); }
-.touch #guide { top: 8px; left: calc(10px + env(safe-area-inset-left)); gap: 6px; max-width: 250px; }
+#stop { right: calc(116px + var(--right)); bottom: 16px; width: 88px; height: 80px; border-radius: 14px; }
+#gas { right: calc(16px + var(--right)); bottom: 16px; width: 88px; height: 116px; border-radius: 14px; }
+#pause { top: 10px; right: calc(12px + var(--right)); width: 48px; min-height: 44px; border-radius: 10px; }
+.touch #guide { top: 8px; left: calc(10px + var(--left)); gap: 6px; max-width: 250px; }
 .touch #nav { max-width: 250px; gap: 8px; padding: 5px 12px 5px 8px; }
 .touch #nav-arrow { width: 36px; height: 36px; }
 .touch #nav strong { font-size: 19px; }
@@ -108,7 +111,7 @@ html, body, #view, #hud, #hud *, #toast, #rotate { touch-action: none; }
 .touch #trip div { gap: 8px; font-size: 14px; }
 .touch #road { top: 8px; padding: 2px 12px; font-size: 16px; }
 /* 右上角：暫停在最右邊，小地圖在它左邊，距離標籤在地圖正下方，都不重疊 */
-.touch #map-box { top: 8px; right: calc(68px + env(safe-area-inset-right)); bottom: auto; left: auto; }
+.touch #map-box { top: 8px; right: calc(68px + var(--right)); bottom: auto; left: auto; }
 .touch #minimap { width: 118px; height: 118px; }
 .touch #remaining { margin-top: 4px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
 .touch #dash { right: auto; bottom: 14px; left: 50%; transform: translateX(-50%); gap: 8px; }
@@ -117,7 +120,7 @@ html, body, #view, #hud, #hud *, #toast, #rotate { touch-action: none; }
 .touch #speed strong { font-size: 34px; }
 .touch #gear { margin: 0 2px; font-size: 16px; }
 .touch .lamp { width: 24px; height: 24px; }
-.touch #toast { top: 78px; max-width: 40vw; padding: 5px 14px; font-size: 15px; }
+.touch #toast { top: 78px; max-width: calc(var(--w) * .4); padding: 5px 14px; font-size: 15px; }
 .touch #toast strong { font-size: 17px; }
 .touch #keys { display: none; }
 .touch #menu > div { width: min(620px, 100%); padding: 14px 22px; }
@@ -134,4 +137,4 @@ html, body, #view, #hud, #hud *, #toast, #rotate { touch-action: none; }
   #stop { height: 74px; }
 }
 @media (max-width: 700px) { .touch #dash .lamp { display: none; } } /* 方向燈按鍵本身會亮 */
-@media (max-width: 520px) { #pick { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { html:not(.turned) #pick { grid-template-columns: 1fr; } }

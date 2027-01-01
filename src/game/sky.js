@@ -1,7 +1,7 @@
 // 天空：漸層、太陽光暈和慢慢飄的雲。霧用地平線的顏色，遠處的建築會淡進天空。
 import * as THREE from 'three';
 import { Clouds } from './clouds.js';
-import { BINS, skyline } from './skyline.js';
+import { BINS, outside, readRidges, skyline, terrain } from './skyline.js';
 import { noiseField } from './textures.js';
 
 export const HORIZON = 0xc6d5da;
@@ -105,18 +105,20 @@ export function createSky(scene, renderer = null) {
       u.halo.value.set(...m.halo); u.cloudTint.value.set(...m.cloud); u.stars.value = m.stars; u.overcast.value = m.overcast ?? 0;
       SUN.set(...m.sun).normalize(); // 雲和光影都看同一個方向
     },
-    setPeaks(peaks) { hills.peaks = peaks; },
+    setPeaks(peaks, ridges) { hills.land = readRidges(ridges); hills.peaks = outside(hills.land, peaks); },
     // 遠山跟著位置變。每開 30 公尺重算一次，分成十幾格算完，不會頓
-    look(x, y, all = false) {
+    look(x, y, eye = 0, all = false) {
       if (hills.next < 0) {
-        if (!hills.peaks.length || (hills.at && Math.hypot(x - hills.at[0], y - hills.at[1]) < 30)) return;
+        if (!hills.land || (hills.at && Math.hypot(x - hills.at[0], y - hills.at[1]) < 30)) return;
         all ||= !hills.at || Math.hypot(x - hills.at[0], y - hills.at[1]) > 400;
-        Object.assign(hills, { at: [x, y], next: 0 });
+        Object.assign(hills, { at: [x, y], eye, next: 0 });
       }
-      const to = all ? hills.peaks.length : Math.min(hills.peaks.length, hills.next + 360);
-      skyline(hills.peaks, ...hills.at, hills.view, hills.next, to);
+      // 第一格算範圍外的山頭，接著每格算一段方位
+      if (!hills.next) skyline(hills.peaks, ...hills.at, hills.view, 0, hills.peaks.length, hills.eye);
+      const to = all ? BINS : Math.min(BINS, hills.next + 86);
+      terrain(hills.land, ...hills.at, hills.view, hills.next, to, hills.eye);
       hills.next = to;
-      if (to < hills.peaks.length) return;
+      if (to < BINS) return;
       hills.next = -1;
       const { data } = ridges.image;
       for (let i = 0; i < BINS; i++) for (let k = 0; k < 3; k++) data[i * 4 + k] = THREE.DataUtils.toHalfFloat(hills.view[i * 3 + k]);

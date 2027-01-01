@@ -1,5 +1,6 @@
 // 只有網址加 ?debug 時才載入：用真的按鍵事件自動開車，並記錄提示與耗時。加 ?touch 時改按畫面上的觸控鈕。
 import { autopilot } from './autopilot.js';
+import { isTurned } from './input.js';
 
 export function createAuto(game) {
   let leg = null;
@@ -11,7 +12,7 @@ export function createAuto(game) {
   const finger = (code, type) => {
     const [sel, pointerId, x] = FINGER[code];
     const box = document.querySelector(sel).getBoundingClientRect();
-    document.querySelector(sel).dispatchEvent(new PointerEvent(type, { pointerId, clientX: box.left + box.width * x, clientY: box.top + box.height / 2, bubbles: true, cancelable: true }));
+    document.querySelector(sel).dispatchEvent(new PointerEvent(type, { pointerId, ...(isTurned() ? { clientX: box.left + box.width / 2, clientY: box.top + box.height * x } : { clientX: box.left + box.width * x, clientY: box.top + box.height / 2 }), bubbles: true, cancelable: true }));
   };
   const press = (code, on) => {
     if (Boolean(on) === down.has(code)) return;

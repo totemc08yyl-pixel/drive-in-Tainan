@@ -50,7 +50,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills'].map(load));
+  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -66,7 +66,7 @@ async function start() {
   renderer.toneMappingExposure = 0.92;
   const scene = new THREE.Scene();
   const sky = createSky(scene, renderer);
-  sky.setPeaks(peaks);
+  sky.setPeaks(peaks, ridges);
   sky.setRich(savedLevel(phone).rich);
   const SIGHT_M = phone ? 420 : 650;
   scene.fog = new THREE.Fog(HORIZON, SIGHT_M * 0.22, SIGHT_M);
@@ -429,12 +429,14 @@ async function start() {
 
   // ---------- 每一幀 ----------
   function resize() {
-    renderer.setSize(innerWidth, innerHeight, false);
-    camera.aspect = innerWidth / innerHeight;
-    // 手機直拿時請玩家轉橫，並先暫停
-    const upright = phone && innerHeight > innerWidth;
-    $('#rotate').hidden = !upright;
-    if (upright && mode === 'driving') openMenu('paused');
+    // 手機直拿時把整個畫面轉成橫的。IG 這類瀏覽器鎖在直向，也能這樣玩
+    const turned = phone && innerHeight > innerWidth;
+    const [w, h] = turned ? [innerHeight, innerWidth] : [innerWidth, innerHeight];
+    const { classList, style } = document.documentElement;
+    classList.toggle('turned', turned);
+    for (const [name, v] of [['--w', w], ['--h', h]]) if (turned) style.setProperty(name, `${v}px`); else style.removeProperty(name);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
   addEventListener('resize', resize);
@@ -546,7 +548,7 @@ async function start() {
     const ahead = level.shadowReach * 0.55;
     aimSun(model.object.position.x + dir[0] * ahead, model.object.position.z - dir[1] * ahead);
     showcase();
-    sky.look(car.x, car.y);
+    sky.look(car.x, car.y, world.hills.base(car.x, car.y));
     sky.update(skyTime += dt || 1 / 240);
     if (level.rich) glow.render(scene, camera); else renderer.render(scene, camera);
     if (level.rich && mode === 'driving') reflect(model);
@@ -712,8 +714,9 @@ function createFps(renderer, level) {
   };
 }
 
-start().catch((err) => {
+start().then(() => { try { sessionStorage.removeItem('fresh'); } catch { /* 無痕模式 */ } }).catch(async (err) => {
   console.error(err);
+  if (!/WebGL/.test(err.message) && await window.freshen?.()) return;
   $('#menu-title').textContent = '無法載入遊戲';
   $('#menu-text').textContent = /WebGL/.test(err.message) ? '這個瀏覽器無法使用 WebGL，請更新瀏覽器或開啟硬體加速。' : err instanceof TypeError && /fetch|network/i.test(err.message) ? window.OFFLINE : `${err.message}。請確認地圖資料已用 npm run build:net 建立。`;
   $('#go').hidden = true;

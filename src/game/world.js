@@ -91,10 +91,12 @@ export class World {
     this.object.add(samples);
     const done = this.rail?.sample(samples);
     const cleared = this.freeway?.sample(samples);
+    const level = this.hills.sample(samples);
     draw();
     free();
     done?.();
     cleared?.();
+    level();
     samples.removeFromParent();
     g.dispose();
   }

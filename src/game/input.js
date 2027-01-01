@@ -18,6 +18,9 @@ export function blockZoom(page = document) {
   page.addEventListener('touchend', (e) => { if (e.timeStamp - last < 400 && menu(e) && !control(e)) stop(e); last = e.timeStamp; }, options);
 }
 
+// 畫面自己轉了 90 度時，畫面上的左右是手機的上下
+export const isTurned = () => document.documentElement.classList.contains('turned');
+
 export function createInput({ onPause, onReset, onSignal, onHorn, onMute, isActive }) {
   const held = new Set();
   const touched = new Map(); // 手指編號 → 按著的動作
@@ -32,7 +35,7 @@ export function createInput({ onPause, onReset, onSignal, onHorn, onMute, isActi
   };
   const pad = document.querySelector('#steer');
   // 左右轉是同一塊，手指不用離開就能換邊
-  button(pad, (e) => { const box = pad.getBoundingClientRect(); return e.clientX < box.left + box.width / 2 ? 'left' : 'right'; });
+  button(pad, (e) => { const box = pad.getBoundingClientRect(); return (isTurned() ? e.clientY < box.top + box.height / 2 : e.clientX < box.left + box.width / 2) ? 'left' : 'right'; });
   button(document.querySelector('#gas'), () => 'throttle');
   button(document.querySelector('#stop'), () => 'brake');
   const tap = (id, run) => document.querySelector(id).addEventListener('pointerdown', (e) => { e.preventDefault(); if (isActive()) run(); });
