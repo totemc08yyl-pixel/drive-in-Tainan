@@ -49,11 +49,22 @@ export function museums(kit) {
     history() {
       prism(p, -0.3, 13.3, T.pale, out.cement, T.roof);
       prism(inset(p, -0.25), 0, 1.1, T.sand, out.paint, null);
+      // 石材和紅磚輪流的牆面，中間是直條的深色玻璃
+      for (const [n, [f, len]] of edges(p).entries()) {
+        if (len < 9) continue;
+        const bays = Math.round(len / 9);
+        for (let k = 0; k < bays; k++) {
+          const s = ((k + 0.5) / bays - 0.5) * len;
+          const w = len / bays;
+          if ((k + n) % 3 !== 2) block(f, s, 0.06, 1.1, w - 2.2, 0.3, 11.4, (k + n) % 3 ? T.sand : T.clay, (k + n) % 3 ? out.cement : out.tile, (k + n) % 3 ? 3 : 1.2);
+          else for (let i = 0; i < 3; i++) { block(f, s + (i - 1) * 2.1, 0.05, 1.3, 1.5, 0.12, 10.8, T.glass); for (const z of [4.6, 8.2]) block(f, s + (i - 1) * 2.1, 0.13, z, 1.5, 0.08, 0.16, T.steel); }
+        }
+      }
       prism(inset(p, -0.2), 12.6, 0.7, T.white, out.paint, null);
-      openings(p, 1.6, 3.2, 2.6, 6, null, T.steel); openings(p, 7, 4.4, 1.8, 7.5, T.glass, T.steel);
+      
       // 雲牆：最長那一面前方，一大片往外斜的光電玻璃
-      const edges = p.map((a, i) => { const e = p[(i + 1) % p.length]; return [Math.hypot(e[0] - a[0], e[1] - a[1]), a, e]; }).sort((m, n) => n[0] - m[0]);
-      const [len, a, e] = edges[0];
+      const longest = p.map((a, i) => { const e = p[(i + 1) % p.length]; return [Math.hypot(e[0] - a[0], e[1] - a[1]), a, e]; }).sort((m, n) => n[0] - m[0]);
+      const [len, a, e] = longest[0];
       const u = [(e[0] - a[0]) / len, (e[1] - a[1]) / len];
       const f = { c: [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2], u, v: [u[1], -u[0]], L: len, W: 0 };
       const { along, off, low, high, lean } = CLOUD;

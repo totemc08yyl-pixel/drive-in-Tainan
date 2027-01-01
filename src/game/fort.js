@@ -119,7 +119,7 @@ export function fortShapes() {
   const iron = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.45 });
   return [
     { kind: 'bigGun', cap: 3, near: 1.7, cast: 1, material: iron, geometry: gun(1.15) },
-    { kind: 'smallGun', cap: 4, near: 1.7, cast: 1, material: iron, geometry: gun(0.62) },
+    { kind: 'smallGun', cap: 8, near: 1.7, cast: 1, material: iron, geometry: gun(0.62) },
     { kind: 'shen', cap: 1, near: 1.7, cast: 1, material: iron, geometry: shen() },
   ];
 }

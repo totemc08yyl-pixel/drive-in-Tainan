@@ -14,6 +14,7 @@ import { HUBS, hubOf, hubs } from './hubs.js';
 import { OFFICES, offices } from './offices.js';
 import { PUBLICS, publicOf, publics } from './publics.js';
 import { seeded } from './textures.js';
+import { zeelandia } from './zeelandia.js';
 
 const C = Object.fromEntries(Object.entries({
   brick: 0xb9654a, red: 0xa8402f, door: 0x6f1c18, gold: 0xd8a83c, white: 0xf0ece2, stone: 0xb9b2a2, dark: 0x3c4146, slate: 0x59636a, grass: 0x7c9458, tan: 0xbfa37c, lantern: 0xd3241c, wood: 0x5b3526, black: 0x17191a, column: 0x8d2a20,
@@ -329,8 +330,8 @@ export function build(b, { roads, out, add }) {
       hall(part(f, 0, 0, f.L * 0.62, f.W * 0.6), { base: H + 0.2, eave: H + 3.4, tiers: 2, wall: C.red, porch: false, out: 0.8 });
       if (b.name) for (const s of [1, -1]) add('plaque', P(f, 0, s * (f.W / 2 + 0.1), 5.35), Math.atan2(f.v[1] * s, f.v[0] * s), { text: `temple:${b.name}`, wide: 3.2, rank: 0 });
     },
-    platform() { prism(p, -0.3, 2.8, C.brick, out.tile, C.stone); },
-    terrace() { prism(p, 2.4, 2.6, C.brick, out.tile, C.stone); const q = inset(p, 0.3); q.forEach((a, i) => { const e = q[(i + 1) % q.length]; const len = Math.hypot(e[0] - a[0], e[1] - a[1]); const u = [(e[0] - a[0]) / len, (e[1] - a[1]) / len]; block({ c: [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2], u, v: [u[1], -u[0]] }, 0, 0, 5, len, 0.3, 0.8, C.brick, out.tile, 1.2); }); },
+    platform: () => zeelandia({ ...kit, C }).platform(),
+    terrace: () => zeelandia({ ...kit, C }).terrace(),
     // 牌坊、山門：幾根柱子撐起高低三片屋頂，人可以從中間走過
     arch() {
       const f = whole.L >= whole.W ? whole : { ...whole, u: whole.v, v: [-whole.u[0], -whole.u[1]], L: whole.W, W: whole.L };
