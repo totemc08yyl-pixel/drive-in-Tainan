@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { bars, cement, corrugated, hedge, leaves, panels, rooftiles, signs, tileWall } from './facades.js';
 import { to3 } from './geometry.js';
 import { build } from './heritage.js';
-import { dress, FRONT_M, gap2, Grid, Quads } from './houses.js';
+import { dress, FRONT_M, gap2, Grid, Quads, SignBook } from './houses.js';
 import { cottage } from './old-houses.js';
 import { pairs, tileKey } from './tiles.js';
 import { civicShapes } from './civic-shapes.js';
@@ -167,7 +167,8 @@ export function* buildStreet({ houses, others, data, origin, fences = [], campus
   for (const b of houses) b.p.top = b.front === undefined ? b.height : b.floors * 3.3 + 0.9;
   for (const h of [...houses.map((b) => b.p), ...others, ...(data.near?.h ?? []).map(pairs)]) homes.add(h, h, 3);
   yield;
-  for (const [n, b] of houses.entries()) { const tools = { roads: segs, homes, out: cornerOf(b.p[0]), add, small }; if (b.make) build(b, tools); else if (!cottage(b, tools)) dress(b, tools); if (b.make || n % 4 === 3) yield; }
+  const book = new SignBook();
+  for (const [n, b] of houses.entries()) { const tools = { book, roads: segs, homes, out: cornerOf(b.p[0]), add, small }; if (b.make) build(b, tools); else if (!cottage(b, tools)) dress(b, tools); if (b.make || n % 4 === 3) yield; }
   // 空地的鐵皮圍籬，浪板加上下兩條鐵管
   for (const f of fences) for (const [a, b] of faces(f)) {
     const out = cornerOf(a);

@@ -1,7 +1,7 @@
 // 街屋的外觀：依建物外框，在臨路的每一面做出騎樓、鐵捲門、磁磚牆、招牌和鐵窗，其他面是普通牆面。
 // 位置和樣式是示意，不是實景。只改外觀；碰撞仍照原本的房屋外框。
 import * as THREE from 'three';
-import { PANELS, SHOP_SIGNS, SIGNS, STORE_PAINT, tallCell, wideCell } from './facades.js';
+import { COMMON, PANELS, SHOP_SIGNS, signName, STORE_PAINT, tallCell, wideCell } from './facades.js';
 import { to3 } from './geometry.js';
 import { seeded } from './textures.js';
 import { WALL, wallColor } from './walls.js';
@@ -119,8 +119,42 @@ export function streetAt(mid, n, roads) {
 }
 
 // ---------- 一棟建物 ----------
+// 記住哪裡掛過哪一塊招牌，附近已經有的就換一家，同一條街才不會三間都同名
+const APART_M = 130;
+export class SignBook {
+  #used = new Map();
+
+  // 離最近一塊同名招牌多遠
+  #gap(name, [x, y]) { return Math.min(Infinity, ...(this.#used.get(name) ?? []).map((q) => Math.hypot(q[0] - x, q[1] - y))); }
+  note(name, at) { const list = this.#used.get(name); if (list) list.push(at); else this.#used.set(name, [at]); }
+
+  // 從 start 開始輪流看，挑第一個離得夠遠的；都不夠遠就挑最遠的
+  choose(list, start, at, name) {
+    let best = [-1, list[start]];
+    for (let i = 0; i < list.length; i++) {
+      const item = list[(start + i) % list.length];
+      const d = this.#gap(name(item), at);
+      if (d > best[0]) best = [d, item];
+      if (d > APART_M) break;
+    }
+    return best[1];
+  }
+  common(tall, random, at) {
+    const name = (i) => signName(i, tall);
+    const i = this.choose(COMMON, Math.floor(random() * COMMON.length), at, name);
+    this.note(name(i), at);
+    return tall ? tallCell(i) : wideCell(i);
+  }
+  brand(list, start, at) {
+    const name = ([a, b]) => signName(a < 0 ? b : a, a >= 0);
+    const v = this.choose(list, start, at, name);
+    for (const [i, tall] of [[v[0], true], [v[1], false]]) if (i >= 0) this.note(signName(i, tall), at);
+    return v;
+  }
+}
+
 // b：p 外框、floors、height、style（row 透天街屋、tower 大樓、plant 廠房、civic 學校醫院等）、front 一定臨路的那一面、color 大樓牆色
-export function dress(b, { roads, homes, out, add, small }) {
+export function dress(b, { roads, homes, out, add, small, book = new SignBook() }) {
   const area = b.p.reduce((s, p, i) => { const q = b.p[(i + 1) % b.p.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
   const pts = area > 0 ? b.p : [...b.p].reverse();
   const count = pts.length;
@@ -268,7 +302,7 @@ export function dress(b, { roads, homes, out, add, small }) {
     let ceiling = top;
     if (what > 0.84 && e.len > 6 && b.floors > 2 && cover < top - 4.5) { // 牆面廣告
       const w = Math.min(e.len - 1.2, 10);
-      board(e, e.len / 2 - w / 2, e.len / 2 + w / 2, -0.12, 0, top - 0.7 - w / 4, top - 0.7, false, wideCell(Math.floor(dice() * SIGNS.wide)));
+      board(e, e.len / 2 - w / 2, e.len / 2 + w / 2, -0.12, 0, top - 0.7 - w / 4, top - 0.7, false, book.common(false, dice, e.P(e.len / 2, 0, 0)));
       ceiling = top - 0.9 - w / 4;
     }
     const columns = Math.max(1, Math.round((s1 - s0) / 3.6));
@@ -332,7 +366,7 @@ export function dress(b, { roads, homes, out, add, small }) {
     const h = Math.min(4.2, top - 0.5);
     for (let k = 0; k < doors; k++) { const mid = ((k + 0.5) * e.len) / doors; panel(e, 0, pick(PANELS.ground.shutter), mid - 1.9, mid + 1.9, -0.05, 0.02, h); if (top > 6 && e.len / doors > 8) panel(e, 1, 3, mid + 2.6, mid + 4.4, -0.05, 1.4, 2.6); }
     if (e === main) plaque(e, e.len / 2, Math.min(top - 0.7, h + 0.85), Math.min(e.len * 0.6, 5.2));
-    else if (top > 4.9 && e.street.c && random() < 0.5) board(e, e.len / 2 - 2.6, e.len / 2 + 2.6, -0.14, 0, h + 0.1, Math.min(top - 0.1, h + 1.3), false, wideCell(Math.floor(random() * SIGNS.wide)));
+    else if (top > 4.9 && e.street.c && random() < 0.5) board(e, e.len / 2 - 2.6, e.len / 2 + 2.6, -0.14, 0, h + 0.1, Math.min(top - 0.1, h + 1.3), false, book.common(false, random, e.P(e.len / 2, 0, 0)));
   }
   function panel(e, row, col, s0, s1, d, h0, h1) {
     const [x, y, m] = [col / PANELS.cols, 1 - (row + 1) / 2, 0.003];
@@ -372,7 +406,7 @@ export function dress(b, { roads, homes, out, add, small }) {
   function unit(e, s0, width, lo, hi, row, named, shop) {
     // 這家店的直式和橫式招牌；店面太窄掛不了橫式的，就挑有直式的
     const brands = shop ? SHOP_SIGNS[shop].filter((v) => (width > 2.4 && top > 2.9 ? v[1] >= 0 : v[0] >= 0)) : [];
-    const brand = brands.length ? pick(brands) : null;
+    const brand = brands.length ? book.brand(brands, Math.floor(random() * brands.length), e.P(s0 + width / 2, 0, 0)) : null;
     const { street, back } = e;
     const busy = street.c ? 1 : 0.35;
     const color = row ? pick(TILE_COLORS) : own;
@@ -438,10 +472,10 @@ export function dress(b, { roads, homes, out, add, small }) {
     if (b.floors > 1 && (random() < 0.68 * busy || shop)) {
       const high = Math.min(top - FLOOR - 0.7, 2.6 + random() * 1.8);
       const s = random() < 0.5 ? s0 + 0.12 : s1 - 0.32;
-      if (high > 1.4 && !b.duty && !(brand && brand[0] < 0)) board(e, s, s + 0.2, -1.05, -0.12, FLOOR + 0.55, FLOOR + 0.55 + high, true, tallCell(brand ? brand[0] : Math.floor(random() * SIGNS.tall)));
+      if (high > 1.4 && !b.duty && !(brand && brand[0] < 0)) board(e, s, s + 0.2, -1.05, -0.12, FLOOR + 0.55, FLOOR + 0.55 + high, true, brand ? tallCell(brand[0]) : book.common(true, random, e.P(s, 0, 0)));
     }
     if (shop === 'store' && !named) storeBand(e, s0, s1);
-    if (named) { const h = Math.min(top - 0.5, FLOOR + 0.2); const wide = banner || Math.min(width - 0.3, 3.4); plaque(e, middle, h, wide); duty(e, h, wide / 8 + 0.06); } else if (banner) board(e, middle - banner / 2, middle + banner / 2, -0.16, 0, Math.min(FLOOR - 0.35, top - 0.95), Math.min(FLOOR + 0.72, top + 0.12), false, wideCell(brand ? Math.max(0, brand[1]) : Math.floor(random() * SIGNS.wide)));
+    if (named) { const h = Math.min(top - 0.5, FLOOR + 0.2); const wide = banner || Math.min(width - 0.3, 3.4); plaque(e, middle, h, wide); duty(e, h, wide / 8 + 0.06); } else if (banner) board(e, middle - banner / 2, middle + banner / 2, -0.16, 0, Math.min(FLOOR - 0.35, top - 0.95), Math.min(FLOOR + 0.72, top + 0.12), false, brand ? wideCell(Math.max(0, brand[1])) : book.common(false, random, e.P(middle, 0, 0)));
     // 門口的盆栽和佔位子的三角錐
     if (!named && bays) {
       const [what, side] = [late(), late() < 0.5];
