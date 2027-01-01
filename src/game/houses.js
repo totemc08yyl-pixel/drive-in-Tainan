@@ -146,6 +146,9 @@ export function dress(b, { roads, homes, out, add, small }) {
     if (i === first) e.street = { gap: e.street?.gap ?? 2, c: Math.max(1, e.street?.c ?? 1) };
     return e;
   });
+  // 有真實名稱的建物，在最長的臨路面掛名稱牌
+  const main = b.name ? edges.filter((e) => e.street).sort((x, y) => y.len - x.len)[0] : null;
+  const plaque = (e, s, h, wide, d = -0.2) => add('plaque', e.P(s, d, h), Math.atan2(e.n[1], e.n[0]), { text: `plain${Math.floor(random() * 4)}:${b.name}`, wide, rank: 0 });
   const turn = (i) => edges[(i + count - 1) % count].u[0] * edges[i].u[0] + edges[(i + count - 1) % count].u[1] * edges[i].u[1];
   const square = count === 4 && edges.every((_, i) => Math.abs(turn(i)) < 0.17);
   // 兩端都接近直角、旁邊的牆夠深，才挖得出騎樓
@@ -183,6 +186,7 @@ export function dress(b, { roads, homes, out, add, small }) {
   // 學校、醫院、廟這些：維持一般外牆，門口鋪面加上大門和雨遮
   function entrance(e) {
     apron(e, 0, e.len);
+    if (e === main) { const wide = Math.min(e.len * 0.6, 7); plaque(e, e.len / 2, Math.max(1.2, Math.min(top - wide / 8 - 0.15, 3.5 + wide / 8)), wide); }
     if (e.len < 12) return;
     const mid = e.len / 2;
     panel(e, 0, PANELS.ground.shop[0], mid - 2, mid + 2, -0.05, 0, 2.9);
@@ -203,7 +207,8 @@ export function dress(b, { roads, homes, out, add, small }) {
     const doors = Math.max(1, Math.floor(e.len / 11));
     const h = Math.min(4.2, top - 0.5);
     for (let k = 0; k < doors; k++) { const mid = ((k + 0.5) * e.len) / doors; panel(e, 0, pick(PANELS.ground.shutter), mid - 1.9, mid + 1.9, -0.05, 0.02, h); if (top > 6 && e.len / doors > 8) panel(e, 1, 3, mid + 2.6, mid + 4.4, -0.05, 1.4, 2.6); }
-    if (top > 4.9 && e.street.c && random() < 0.5) board(e, e.len / 2 - 2.6, e.len / 2 + 2.6, -0.14, 0, h + 0.1, Math.min(top - 0.1, h + 1.3), false, wideCell(Math.floor(random() * SIGNS.wide)));
+    if (e === main) plaque(e, e.len / 2, Math.min(top - 0.7, h + 0.85), Math.min(e.len * 0.6, 5.2));
+    else if (top > 4.9 && e.street.c && random() < 0.5) board(e, e.len / 2 - 2.6, e.len / 2 + 2.6, -0.14, 0, h + 0.1, Math.min(top - 0.1, h + 1.3), false, wideCell(Math.floor(random() * SIGNS.wide)));
   }
   function panel(e, row, col, s0, s1, d, h0, h1) {
     const [x, y, m] = [col / PANELS.cols, 1 - (row + 1) / 2, 0.003];
@@ -227,9 +232,9 @@ export function dress(b, { roads, homes, out, add, small }) {
     const split = !filler && e.len > 8.4;
     const n = split ? Math.round(e.len / 5.2) : 1;
     const w = e.len / n;
-    for (let k = 0; k < n; k++) unit(e, k * w, w, Math.max(k * w, lo), Math.min((k + 1) * w, hi), b.style === 'row' && split);
+    for (let k = 0; k < n; k++) unit(e, k * w, w, Math.max(k * w, lo), Math.min((k + 1) * w, hi), b.style === 'row' && split, e === main && k === n >> 1);
   }
-  function unit(e, s0, width, lo, hi, row) {
+  function unit(e, s0, width, lo, hi, row, named) {
     const { street, back } = e;
     const busy = street.c ? 1 : 0.35;
     const color = row ? pick(TILE_COLORS) : own;
@@ -263,7 +268,7 @@ export function dress(b, { roads, homes, out, add, small }) {
       panel(e, 0, pick(PANELS.ground[kind]), mid - w / 2, mid + w / 2, back - 0.05, 0.12, kind === 'door' ? 2.4 : 2.85);
     }
     apron(e, s0, s1);
-    const banner = width > 3.4 && b.floors > 1 && random() < 0.6 * busy ? Math.min(width - 0.6, 4.6) : 0;
+    const banner = width > 3.4 && b.floors > 1 && (random() < 0.6 * busy || named) ? Math.min(width - 0.6, 4.6) : 0;
     const middle = (s0 + s1) / 2;
     // 樓上的窗戶、鐵窗、雨遮和冷氣
     if (!tall) {
@@ -294,7 +299,7 @@ export function dress(b, { roads, homes, out, add, small }) {
       const s = random() < 0.5 ? s0 + 0.12 : s1 - 0.32;
       if (high > 1.4) board(e, s, s + 0.2, -1.05, -0.12, FLOOR + 0.55, FLOOR + 0.55 + high, true, tallCell(Math.floor(random() * SIGNS.tall)));
     }
-    if (banner) board(e, middle - banner / 2, middle + banner / 2, -0.16, 0, FLOOR - 0.35, FLOOR + 0.72, false, wideCell(Math.floor(random() * SIGNS.wide)));
+    if (named) plaque(e, middle, Math.min(top - 0.5, FLOOR + 0.2), banner || Math.min(width - 0.3, 3.4)); else if (banner) board(e, middle - banner / 2, middle + banner / 2, -0.16, 0, FLOOR - 0.35, FLOOR + 0.72, false, wideCell(Math.floor(random() * SIGNS.wide)));
     // 停放的機車：人行道夠寬就停在門口，否則停進騎樓
     const roomy = street.gap > 3.2;
     if (random() < 0.75 && (roomy || back)) {

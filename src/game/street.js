@@ -1,8 +1,9 @@
 // 台南街景：全部路段的街屋、電線桿、路燈、行道樹和停放的機車。街屋的外觀在 houses.js。
 // 位置和樣式是示意，不是實景。
 import * as THREE from 'three';
-import { bars, cement, corrugated, leaves, panels, signs, tileWall } from './facades.js';
+import { bars, cement, corrugated, leaves, panels, rooftiles, signs, tileWall } from './facades.js';
 import { to3 } from './geometry.js';
+import { build } from './heritage.js';
 import { dress, FRONT_M, gap2, Grid, Quads } from './houses.js';
 import { pairs, tileKey } from './tiles.js';
 import { at, fuse, rod, roundBox, scooterParts } from './shapes.js';
@@ -26,6 +27,8 @@ export function streetLooks(small) {
     panel: finish.add(new THREE.MeshStandardMaterial({ map, roughnessMap: shine, metalnessMap: shine, vertexColors: true, roughness: 1, metalness: 1 }), 0.75),
     sheet: finish.add(new THREE.MeshStandardMaterial({ map: sheet, vertexColors: true, roughness: 0.5, metalness: 0.35, side: THREE.DoubleSide }), 0.5),
     sign: finish.add(new THREE.MeshStandardMaterial({ map: signs(wide), vertexColors: true, roughness: 0.35, metalness: 0 }), 0.35),
+    paint: own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 })),
+    roof: own(new THREE.MeshStandardMaterial({ map: rooftiles(), vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide })),
     wire: new THREE.LineBasicMaterial({ color: 0x23272a }),
   };
   // 遠到看不見電線桿時，電線也不畫，才不會浮在空中
@@ -99,7 +102,7 @@ function wireMesh(wires, origin, material) {
 export function* buildStreet({ houses, others, data, origin, small, windows, show }) {
   const look = streetLooks(small);
   // 分成四個角落，看不到或照不到影子的角落就不用畫
-  const corners = [0, 1, 2, 3].map(() => Object.fromEntries(['tile', 'cement', 'panel', 'sheet', 'sign', 'window'].map((k) => [k, new Quads(origin, 256)])));
+  const corners = [0, 1, 2, 3].map(() => Object.fromEntries(['tile', 'cement', 'panel', 'sheet', 'sign', 'roof', 'paint', 'window'].map((k) => [k, new Quads(origin, 256)])));
   const cornerOf = (p) => corners[(p[0] > origin[0] ? 1 : 0) + (p[1] > origin[1] ? 2 : 0)];
   const props = [];
   const add = (kind, p, heading, { turn = 0, ...options } = {}) => props.push({ kind, p, heading: heading + turn, ...options });
@@ -110,7 +113,7 @@ export function* buildStreet({ houses, others, data, origin, small, windows, sho
   const homes = new Grid();
   for (const h of [...houses.map((b) => b.p), ...others, ...(data.near?.h ?? []).map(pairs)]) homes.add(h, h, 3);
   yield;
-  for (const [n, b] of houses.entries()) { dress(b, { roads: segs, homes, out: cornerOf(b.p[0]), add, small }); if (n % 4 === 3) yield; }
+  for (const [n, b] of houses.entries()) { (b.make ? build : dress)(b, { roads: segs, homes, out: cornerOf(b.p[0]), add, small }); if (b.make || n % 4 === 3) yield; }
   const wires = [];
   yield* roadside(data, segs, homes, add, wires);
   yield;
@@ -180,9 +183,11 @@ export class Props {
     this.lists = new Map(); // 分塊 → 依 64 公尺方格分開的物件，每次只看附近幾格
     this.at = null;
     this.dirty = false;
+    this.version = 0; // 物件有增減時加一，路牌才知道要重排
   }
 
   set(key, props) {
+    this.version++;
     const cells = new Map();
     for (const p of props) {
       const k = `${tileKey(p.p[0], p.p[1], CELL_M)}${p.kind === 'pole' || p.kind === 'lamp' ? '_far' : ''}`;
@@ -196,6 +201,8 @@ export class Props {
   * #around(x, y, reach) { for (const cells of this.lists.values()) for (const { at: c, far, list } of cells) if (Math.max(Math.abs(c[0] - x), Math.abs(c[1] - y)) < reach * far + CELL_M / 2) yield* list; }
   // 附近行道樹的位置，給落葉用
   trees(x, y, reach = 45) { const out = []; for (const p of this.#around(x, y, reach)) if (p.kind === 'tree' && Math.hypot(p.p[0] - x, p.p[1] - y) < reach) out.push(p.p); return out; }
+  // 建物上的真實名稱牌
+  plaques(x, y, reach) { const out = []; for (const p of this.#around(x, y, reach)) if (p.kind === 'plaque' && Math.hypot(p.p[0] - x, p.p[1] - y) < reach) out.push({ kind: 'plaque', text: p.text, wide: p.wide, x: p.p[0], y: p.p[1], z: p.p[2], facing: p.heading + Math.PI }); return out; }
   drop(key) { if (this.lists.delete(key)) this.dirty = true; }
   setLevel({ rich }) { Object.assign(this, { reach: rich ? 190 : 95, share: rich ? 1 : 0.55, rich, dirty: true }); WIRE_M.value = this.reach * FAR - 12; }
 

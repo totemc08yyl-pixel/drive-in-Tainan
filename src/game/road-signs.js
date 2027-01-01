@@ -7,10 +7,11 @@ import { finish } from './textures.js';
 const FONT = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
 const GREEN = '#0b6a4c';
 const SIZE = 2048;
-// 貼圖分三區：方向牌 16 格、路名 96 格、速限 32 格（最後一格是標誌背面）
+// 貼圖分三區：方向牌 16 格、路名 48 格、建物名稱 48 格、速限 32 格（最後一格是標誌背面）
 const ZONES = {
   board: { x: 0, y: 0, w: 512, h: 256, cols: 4, rows: 4 },
-  name: { x: 0, y: 1024, w: 256, h: 64, cols: 8, rows: 12 },
+  name: { x: 0, y: 1024, w: 256, h: 64, cols: 8, rows: 6 },
+  plaque: { x: 0, y: 1408, w: 256, h: 64, cols: 8, rows: 6 },
   limit: { x: 0, y: 1792, w: 128, h: 128, cols: 16, rows: 2 },
 };
 const BACK = 31;
@@ -45,6 +46,21 @@ const paint = {
     g.fillStyle = 'rgba(245,248,244,.55)';
     for (let i = 1; i < parts.length; i++) g.fillRect(18 + col * i - 1.5, 34, 3, h - 68);
   },
+  // 建物的真實名稱：廟是紅底金字，其他是素面的字。不仿製任何商標
+  plaque(g, text, w, h) {
+    const [tone, name] = [text.slice(0, text.indexOf(':')), text.slice(text.indexOf(':') + 1)];
+    const [paper, ink, edge] = { temple: ['#5f1512', '#f0c65a', '#d8a83c'], plain0: ['#f3f1ea', '#23394f', '#9aa5ab'], plain1: ['#1f4f6e', '#f6f8f8', '#e8eef0'], plain2: ['#f3f1ea', '#7a2018', '#b9a79a'], plain3: ['#245a45', '#f6f8f4', '#e4eee6'] }[tone];
+    g.fillStyle = paper; g.fillRect(0, 0, w, h);
+    g.strokeStyle = edge; g.lineWidth = tone === 'temple' ? 5 : 2; g.strokeRect(4, 4, w - 8, h - 8);
+    g.fillStyle = ink;
+    // 太長的名稱分成兩行
+    const wide = (t) => [...t].reduce((s, c) => s + (c.charCodeAt(0) < 256 ? 0.55 : 1), 0);
+    const chars = [...name];
+    const gap = name.search(/[ （(]/);
+    const half = gap > 1 ? gap : Math.ceil(chars.length / 2);
+    const lines = wide(name) > 9 ? [chars.slice(0, half).join(''), chars.slice(half).join('').trim()] : [name];
+    lines.forEach((t, i) => { g.font = `700 ${lines.length > 1 ? 25 : 40}px ${FONT}`; const k = Math.min(1, (w - 22) / g.measureText(t).width); g.save(); g.translate(w / 2, lines.length > 1 ? 20 + i * 26 : h / 2 + 3); g.scale(k, 1); g.fillText(t, 0, 0); g.restore(); });
+  },
   limit(g, text, w) {
     const disc = (r, color) => { g.fillStyle = color; g.beginPath(); g.arc(w / 2, w / 2, r, 0, 7); g.fill(); };
     g.clearRect(0, 0, w, w);
@@ -55,8 +71,8 @@ const paint = {
 };
 
 export class RoadSigns {
-  constructor(net, renderer, parent, { small = false } = {}) {
-    Object.assign(this, { renderer, plan: new SignPlan(net), k: small ? 0.5 : 1, reach: small ? 210 : 300, at: null, list: [], queue: [], tick: 0 });
+  constructor(net, renderer, parent, props, { small = false } = {}) {
+    Object.assign(this, { renderer, props, version: -1, plan: new SignPlan(net), k: small ? 0.5 : 1, reach: small ? 210 : 300, at: null, list: [], queue: [], tick: 0 });
     const size = SIZE * this.k;
     const blank = document.createElement('canvas');
     blank.width = blank.height = size;
@@ -124,12 +140,13 @@ export class RoadSigns {
   }
 
   update(x, y, all = false) {
-    if (!this.at || Math.hypot(x - this.at[0], y - this.at[1]) > 30) {
+    if (!this.at || this.version !== this.props.version || Math.hypot(x - this.at[0], y - this.at[1]) > 30) {
+      this.version = this.props.version;
       this.at = [x, y];
       this.tick++;
       this.queue = this.queue.filter((q) => { if (!q.slot.ready) this.slots[q.kind].delete(q.text); return false; });
       const seen = new Set();
-      this.list = this.plan.around(x, y, this.reach).filter((s) => { const k = `${s.kind}${Math.round(s.x / 3)}_${Math.round(s.y / 3)}_${Math.round(s.facing)}`; if (seen.has(k)) return false; seen.add(k); return true; })
+      this.list = [...this.plan.around(x, y, this.reach), ...this.props.plaques(x, y, this.reach * 0.6)].filter((s) => { const k = `${s.kind}${Math.round(s.x / 3)}_${Math.round(s.y / 3)}_${Math.round(s.facing)}`; if (seen.has(k)) return false; seen.add(k); return true; })
         .map((s) => ({ s, d: Math.hypot(s.x - x, s.y - y) })).sort((a, b) => a.d - b.d).slice(0, MAX / 2).map(({ s }) => ({ s, slot: this.#slot(s.kind, s.text) })).filter((q) => q.slot);
       this.#place();
     }
@@ -177,10 +194,10 @@ export class RoadSigns {
       if (!slot.ready) continue;
       const u = [Math.cos(s.facing), Math.sin(s.facing)];
       const at = (ahead, left) => [s.x + u[0] * ahead - u[1] * left, s.y + u[1] * ahead + u[0] * left];
-      if (s.kind === 'name') {
+      if (s.kind === 'name' || s.kind === 'plaque') {
         const high = s.wide / 4;
         bar(s, ...at(0, 0), s.z, 0.04, s.wide, high);
-        face(s, ...at(-0.03, 0), s.z, s.wide, high, slot.n, 'name');
+        face(s, ...at(-0.03, 0), s.z, s.wide, high, slot.n, s.kind);
       } else if (s.kind === 'board') {
         // 立柱在路邊，橫臂把牌子伸到最外側車道上方
         const left = 0.95 + 1.95;

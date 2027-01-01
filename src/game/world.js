@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { canvasTexture, cut, Decals, Flat, lengths, shift, Skirt, to3 } from './geometry.js';
 import { STATION_ID } from './journey.js';
+import { heritageOf } from './heritage.js';
 import { addLandmarks } from './landmarks.js';
 import { addSignals } from './signal-models.js';
 import { FLOOR } from './houses.js';
@@ -170,8 +171,10 @@ export class World {
       const p = pairs(b.p);
       if (b.id === STATION_ID) { others.push(p); continue; }
       const { floors, height, color } = guessLook(b);
-      houses.push({ p, floors, height, color, style: styleOf(b, p) });
-      skirt.add(p);
+      const name = NO_SIGN.test(b.n ?? '') || b.id.includes('#') ? null : b.n ?? null;
+      const make = heritageOf(b);
+      houses.push({ p, id: b.id, floors, height, color, style: styleOf(b, p), name, make });
+      if (make !== 'onfort' && make !== 'lookout') skirt.add(p);
       if (n % 20 === 19) yield;
     }
     // 沒有建物資料的市區路段，補上示意的街屋
@@ -260,6 +263,8 @@ function styleOf(b, p) {
   if (!style || area < 14) return 'civic';
   return style === 'row' && area > 1200 ? 'tower' : style;
 }
+// 這些名稱掛成招牌沒有意義
+const NO_SIGN = /金爐|廁|涼亭|警衛|守衛|停車|車棚|機房|變電|水塔|倉庫|^[A-Za-z0-9\-]{1,3}[棟館樓]?$|^.$/;
 const PALETTE = [0xd9cfc0, 0xcfc8bd, 0xe3ded3, 0xc9b8a6, 0xbfc4c2, 0xd8c3b4, 0xb9aea0, 0xe6dcc6, 0xc7cdd0];
 const FLOORS = { apartments: [6, 4], hotel: [9, 3], office: [5, 3], commercial: [4, 3], retail: [3, 3], hospital: [6, 2], school: [3, 2], temple: [2, 1], residential: [3, 2], terrace: [3, 2] };
 const hash = (s) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);

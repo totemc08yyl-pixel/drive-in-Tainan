@@ -79,7 +79,7 @@ async function start() {
   const lamp = new Indicator();
   const world = new World(info, SIGHT_M, { small: phone });
   scene.add(world.object);
-  const roadSigns = new RoadSigns(net, renderer, scene, { small: phone });
+  const roadSigns = new RoadSigns(net, renderer, scene, world.props, { small: phone });
   const drawMinimap = createMinimap($('#minimap'), world.tiles);
   const fareScene = createFareScene(scene);
   const traffic = new Traffic(net, { count: phone ? 7 : 15 });

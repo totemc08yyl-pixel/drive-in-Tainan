@@ -41,6 +41,15 @@ export function corrugated() {
   });
 }
 
+// 筒瓦：一道一道直的瓦壟，顏色由各屋頂自己決定。一張 0.9 公尺見方
+export function rooftiles() {
+  return canvasTexture(128, 128, (g) => {
+    for (let x = 0; x < 128; x++) { const k = (x % 32) / 32; const v = Math.round(k < 0.62 ? 120 + Math.sin((k / 0.62) * Math.PI) * 130 : 92); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 1, 128); }
+    const random = seeded(65);
+    for (let y = 0; y < 128; y += 32) for (let x = 0; x < 128; x += 32) { g.fillStyle = 'rgba(20,16,12,.45)'; g.fillRect(x, y, 32, 3); g.fillStyle = `rgba(${random() < 0.5 ? '30,24,18' : '255,240,220'},${(random() * 0.16).toFixed(2)})`; g.fillRect(x, y, 32, 32); }
+  });
+}
+
 // ---------- 門窗：8 欄 2 列。第 0 列是一樓，第 1 列是樓上 ----------
 export const PANELS = { cols: 8, rows: 2, ground: { shutter: [0, 1, 2, 3], half: [4], shop: [5, 6], door: [7] }, upper: [0, 1, 2, 3, 4, 5], balcony: [6], small: [7] };
 const S = 256; // 每格用 256 的座標畫，再縮放
