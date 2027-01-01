@@ -3,6 +3,7 @@ import { createCarModel } from './car-model.js';
 import { createCockpit } from './cockpit.js';
 import { driveStep, STEP } from './drive.js';
 import { createFareScene } from './fare-scene.js';
+import { Tall } from './tall.js';
 import { to3 } from './geometry.js';
 import { Indicator } from './indicator.js';
 import { Glow } from './glow.js';
@@ -50,7 +51,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges, rural] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges', 'net/rural'].map(load));
+  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges, rural, tall] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges', 'net/rural', 'net/tall'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -104,6 +105,7 @@ async function start() {
   world.hills.set(hillTiles);
   const crowd = new Crowd(parks);
   world.freeways = freewayData.tiles;
+  world.tall = new Tall(world.object, tall, { small: phone, sight: SIGHT_M, hills: world.hills });
   // 海岸離市區遠，不必等它
   load('net/coast').then((c) => world.coast.set(c)).catch((err) => console.warn('海岸資料沒有載入', err));
   const busStops = world.stops = new BusStops(busData);

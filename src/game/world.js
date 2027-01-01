@@ -126,6 +126,7 @@ export class World {
     this.freeway?.update(x, y);
     this.coast.update(x, y);
     this.hills.update(x, y);
+    this.tall?.update(x, y);
     this.land.update(x, y, performance.now() / 1000);
   }
 
@@ -150,6 +151,7 @@ export class World {
       data.trees = park?.t;
       if (places || rails || walls || park) this.city.set(`${key}p`, placeObstacles(places ?? [], [...(rails ?? []), ...(walls ?? [])], parkObstacles(park)));
       this.city.set(`${key}h`, this.hills.walls(west, south, this.info.tile));
+      if (this.tall?.walls.has(key)) this.city.set(`${key}t`, this.tall.walls.get(key));
       entry.state = 'building';
       this.work.push({ key, entry, steps: this.#build(key, entry) });
     } catch (err) {
@@ -165,6 +167,7 @@ export class World {
     this.city.remove(key);
     this.city.remove(`${key}p`);
     this.city.remove(`${key}h`);
+    this.city.remove(`${key}t`);
     this.props.drop(key);
     this.land.drop(key);
     this.work = this.work.filter((w) => w.key !== key);
