@@ -6,6 +6,7 @@ import { to3 } from './geometry.js';
 import { build } from './heritage.js';
 import { dress, FRONT_M, gap2, Grid, Quads } from './houses.js';
 import { pairs, tileKey } from './tiles.js';
+import { civicShapes } from './civic-shapes.js';
 import { placeShapes } from './places-scene.js';
 import { at, fuse, rod, roundBox, scooterParts } from './shapes.js';
 import { finish, glowing, grounded, seeded } from './textures.js';
@@ -220,7 +221,7 @@ export class Props {
 
   prepare() {
     if (this.sets) return;
-    this.sets = [...shapes(), ...placeShapes(this.small)].map((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes()].map((s) => {
       const mesh = new THREE.InstancedMesh(s.geometry, s.material, s.cap);
       if (s.part === 'bulb') this.bulb = s.material;
       if (s.tint) mesh.setColorAt(0, new THREE.Color());

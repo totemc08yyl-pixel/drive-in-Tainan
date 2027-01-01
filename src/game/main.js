@@ -48,7 +48,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData, places, rails] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails'].map(load));
+  const [info, graph, { stops }, railData, busData, places, rails, civic] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -93,6 +93,7 @@ async function start() {
   const fareScene = createFareScene(scene);
   world.places = places;
   world.rails = rails;
+  world.civic = civic;
   // 海岸離市區遠，不必等它
   load('net/coast').then((c) => world.coast.set(c)).catch((err) => console.warn('海岸資料沒有載入', err));
   const busStops = world.stops = new BusStops(busData);

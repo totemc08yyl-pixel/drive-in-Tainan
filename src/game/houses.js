@@ -6,6 +6,8 @@ import { to3 } from './geometry.js';
 import { seeded } from './textures.js';
 import { WALL, wallColor } from './walls.js';
 
+const DUTY = Object.fromEntries(Object.entries({ police: 0x1d3c78, fire: 0xb0221c, post: 0x0e7448, hospital: 0xe8eeee, hall: 0x5b3d28, library: 0x3f5f58, market: 0xd06a1e, cross: 0xc5322d }).map(([k, c]) => [k, new THREE.Color(c)]));
+
 export const FLOOR = 3.3;
 const ARCADE_M = 2.8; // 騎樓深度
 const TILE = 1.2;
@@ -153,7 +155,33 @@ export function dress(b, { roads, homes, out, add, small }) {
   });
   // 有真實名稱的建物，在最長的臨路面掛名稱牌
   const main = b.name ? edges.filter((e) => e.street).sort((x, y) => y.len - x.len)[0] : null;
-  const plaque = (e, s, h, wide, d = -0.2) => add('plaque', e.P(s, d, h), Math.atan2(e.n[1], e.n[0]), { text: `plain${Math.floor(random() * 4)}:${b.name}`, wide, rank: 0 });
+  const plaque = (e, s, h, wide, d = -0.2) => add('plaque', e.P(s, d, h), Math.atan2(e.n[1], e.n[0]), { text: `${b.duty ?? `plain${Math.floor(random() * 4)}`}:${b.name}`, wide, rank: 0 });
+  // 公共機關：整條色帶和門口的設備
+  function duty(e, h, half) {
+    const color = DUTY[b.duty];
+    if (!color || !e.street) return;
+    const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const [s0, s1] = [0.05, e.len - 0.05];
+    const d = -0.1;
+    out.paint.add([e.P(s0, d, h - half), e.P(s1, d, h - half), e.P(s1, d, h + half), e.P(s0, d, h + half)], e.n, uv, color);
+    out.paint.add([e.P(s0, d, h + half), e.P(s1, d, h + half), e.P(s1, 0, h + half), e.P(s0, 0, h + half)], [0, 0, 1], uv, color);
+    out.paint.add([e.P(s0, 0, h - half), e.P(s1, 0, h - half), e.P(s1, d, h - half), e.P(s0, d, h - half)], [0, 0, -1], uv, color);
+    const heading = Math.atan2(e.n[1], e.n[0]);
+    const room = Math.max(0.5, Math.min(e.street.gap - 0.4, 2.4));
+    const mid = e.len / 2;
+    const put = (kind, s, back = room) => add(kind, e.P(Math.max(0.5, Math.min(e.len - 0.5, s)), -back, 0), heading, { rank: 0 });
+    if (b.duty === 'post') put('mailbox', mid + 2.9, 0.55);
+    if (b.duty === 'police') for (const k of [-1, 1]) add('beacon', e.P(Math.max(0.4, Math.min(e.len - 0.4, mid + k * 2.5)), -0.3, 2.65), heading, { rank: 0 });
+    if (b.duty === 'fire' && civic) for (const k of [-3, -2, -1, 1, 2, 3]) { const s = mid + k * 4.3; if (s > 2.3 && s < e.len - 2.3) panel(e, 0, PANELS.ground.shutter[0], s - 1.8, s + 1.8, -0.05, 0, Math.min(h - half - 0.05, 3.2)); }
+    if (b.duty === 'fire' && e.street.gap > 9.5 && e.len > 9) put('engine', mid + 4.4, Math.min(6.2, e.street.gap - 4.4));
+    if (['police', 'fire', 'hall'].includes(b.duty) && e.street.gap > 1.6) put('flag', mid - Math.min(4.5, e.len / 2 - 0.8));
+    // 醫院樓頂的紅十字
+    if (b.duty === 'hospital' && top > 6) {
+      const [x, y] = [mid, top - 0.2];
+      const plate = (w, t, back, c) => out.paint.add([e.P(x - w, back, y - t), e.P(x + w, back, y - t), e.P(x + w, back, y + t), e.P(x - w, back, y + t)], e.n, uv, c);
+      plate(1.5, 1.5, -0.2, WHITE); plate(1.05, 0.34, -0.25, DUTY.cross); plate(0.34, 1.05, -0.26, DUTY.cross);
+    }
+  }
   const turn = (i) => edges[(i + count - 1) % count].u[0] * edges[i].u[0] + edges[(i + count - 1) % count].u[1] * edges[i].u[1];
   const square = count === 4 && edges.every((_, i) => Math.abs(turn(i)) < 0.17);
   // 兩端都接近直角、旁邊的牆夠深，才挖得出騎樓
@@ -238,7 +266,7 @@ export function dress(b, { roads, homes, out, add, small }) {
   // 學校、醫院、廟這些：維持一般外牆，門口鋪面加上大門和雨遮
   function entrance(e) {
     apron(e, 0, e.len);
-    if (e === main) { const wide = Math.min(e.len * 0.6, 7); plaque(e, e.len / 2, Math.max(1.2, Math.min(top - wide / 8 - 0.15, 3.5 + wide / 8)), wide); }
+    if (e === main) { const wide = Math.min(e.len * 0.6, 7); const h = Math.max(1.2, Math.min(top - wide / 8 - 0.15, 3.5 + wide / 8)); plaque(e, e.len / 2, h, wide); duty(e, h, wide / 8 + 0.1); }
     if (e.len < 12) return;
     const mid = e.len / 2;
     panel(e, 0, PANELS.ground.shop[0], mid - 2, mid + 2, -0.05, 0, 2.9);
@@ -321,7 +349,7 @@ export function dress(b, { roads, homes, out, add, small }) {
       panel(e, 0, pick(PANELS.ground[kind]), mid - w / 2, mid + w / 2, back - 0.05, 0.12, kind === 'door' ? 2.4 : 2.85);
     }
     apron(e, s0, s1);
-    const banner = width > 3.4 && b.floors > 1 && (random() < 0.6 * busy || named) ? Math.min(width - 0.6, 4.6) : 0;
+    const banner = width > 3.4 && b.floors > 1 && (random() < 0.6 * busy || named) && (named || !b.duty) ? Math.min(width - 0.6, 4.6) : 0;
     const middle = (s0 + s1) / 2;
     // 樓上的窗戶、鐵窗、雨遮和冷氣
     if (!tall) {
@@ -350,9 +378,9 @@ export function dress(b, { roads, homes, out, add, small }) {
     if (b.floors > 1 && random() < 0.68 * busy) {
       const high = Math.min(top - FLOOR - 0.7, 2.6 + random() * 1.8);
       const s = random() < 0.5 ? s0 + 0.12 : s1 - 0.32;
-      if (high > 1.4) board(e, s, s + 0.2, -1.05, -0.12, FLOOR + 0.55, FLOOR + 0.55 + high, true, tallCell(Math.floor(random() * SIGNS.tall)));
+      if (high > 1.4 && !b.duty) board(e, s, s + 0.2, -1.05, -0.12, FLOOR + 0.55, FLOOR + 0.55 + high, true, tallCell(Math.floor(random() * SIGNS.tall)));
     }
-    if (named) plaque(e, middle, Math.min(top - 0.5, FLOOR + 0.2), banner || Math.min(width - 0.3, 3.4)); else if (banner) board(e, middle - banner / 2, middle + banner / 2, -0.16, 0, FLOOR - 0.35, FLOOR + 0.72, false, wideCell(Math.floor(random() * SIGNS.wide)));
+    if (named) { const h = Math.min(top - 0.5, FLOOR + 0.2); const wide = banner || Math.min(width - 0.3, 3.4); plaque(e, middle, h, wide); duty(e, h, wide / 8 + 0.06); } else if (banner) board(e, middle - banner / 2, middle + banner / 2, -0.16, 0, FLOOR - 0.35, FLOOR + 0.72, false, wideCell(Math.floor(random() * SIGNS.wide)));
     // 停放的機車：人行道夠寬就停在門口，否則停進騎樓
     const roomy = street.gap > 3.2;
     if (random() < 0.75 && (roomy || back)) {

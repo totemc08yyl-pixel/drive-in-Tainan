@@ -201,20 +201,22 @@ export class World {
     const skirt = new Skirt(origin, Y.paint + 0.004);
     const houses = []; // 做成街屋的建物
     const others = []; // 車站另外有模型，這裡只要避開
+    const civic = this.civic?.[key] ?? {};
     for (const [n, b] of data.buildings.entries()) {
       if (b.k === 'roof') continue;
       const p = pairs(b.p);
       if (b.id === STATION_ID) { others.push(p); continue; }
       const { floors, height, color } = guessLook(b);
-      const name = NO_SIGN.test(b.n ?? '') || b.id.includes('#') ? null : b.n ?? null;
+      const [duty, title] = civic[b.id] ?? [];
+      const name = title ?? (NO_SIGN.test(b.n ?? '') || b.id.includes('#') ? null : b.n ?? null);
       const make = heritageOf(b);
-      const style = styleOf(b, p);
-      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make });
+      const style = duty && styleOf(b, p) !== 'tower' ? 'civic' : styleOf(b, p);
+      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make, duty });
       if (make !== 'onfort' && make !== 'lookout') skirt.add(p);
       if (n % 20 === 19) yield;
     }
     // 沒有建物資料的市區路段，補上示意的街屋
-    for (const b of data.filler) { const p = pairs(b.p); houses.push({ p, floors: b.v, style: 'row', front: 0 }); skirt.add(p); }
+    for (const [n, b] of data.filler.entries()) { const p = pairs(b.p); const [duty, name] = civic[`f${n}`] ?? []; houses.push({ p, floors: b.v, style: 'row', front: 0, duty, name }); skirt.add(p); }
     yield;
     const m = skirt.mesh();
     if (m) group.add(m);
