@@ -18,8 +18,10 @@ export function* weeds(data, mask, [cx, cy], size, wild) {
   const keep = new Grid();
   const note = (grid, p, pad) => grid.add([[Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1]))], [Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1]))]], p, pad);
   for (const b of [...data.buildings, ...data.filler]) note(homes, pairs(b.p), YARD);
+  yield;
   for (const h of data.near?.h ?? []) note(homes, pairs(h), YARD);
   for (const a of data.areas) note(keep, pairs(a.p), 0);
+  yield;
   const random = seeded((Math.imul(cx | 0, 6007) ^ Math.imul(cy | 0, 90017)) >>> 1 || 1);
   const close = ([x, y], p) => { let [a, b, c, d] = [1e9, 1e9, -1e9, -1e9]; for (const q of p) { a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); } return Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - d)) < YARD; };
   const out = [];
@@ -45,7 +47,7 @@ export function* weeds(data, mask, [cx, cy], size, wild) {
         out.push([x, y, 0.5 + big * big * 0.95, tone]);
       }
     }
-    if (++n % 10 === 0) yield;
+    if (++n % 3 === 0) yield;
   }
   return out;
 }

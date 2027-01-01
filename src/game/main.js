@@ -659,6 +659,7 @@ async function start() {
     busScene.update(car.x, car.y, traffic.cars.filter((c) => c.bus), mode !== 'driving');
     trafficScene.update([...traffic.cars, ...world.freeway.cars(car.x, car.y, clock, phone ? 5 : 12)], clock, mode === 'driving' && !waiting ? dt : 0, weather === 'rain');
     lampMap.update(car.x, car.y);
+    world.animals.update(car, mode === 'driving' && !waiting ? dt : 0, { dark: mood.signs > 0.5, wet: weather === 'rain', town: (x, y) => world.isTown(x, y) });
     peopleScene.update([...walkers.list, ...(mood.signs > 0.2 ? crowd.around(car.x, car.y, clock, phone ? 12 : 34) : [])], { wet: weather === 'rain' });
     fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0, weather === 'rain');
     if (Math.hypot(car.x - treesAt[0], car.y - treesAt[1]) > 15) { treesAt = [car.x, car.y]; trees = world.props.trees(car.x, car.y); }

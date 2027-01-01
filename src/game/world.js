@@ -11,6 +11,8 @@ import { Coast, railMesh } from './coast.js';
 import { corridor, freewaySigns } from './freeway.js';
 import { parkGround, parkProps } from './parks.js';
 import { parkedAt, parkedObstacles, parkedProps, underCar } from './parked.js';
+import { dogSpots, egretSpots } from './animals.js';
+import { Animals } from './animals-scene.js';
 import { covers, parkObstacles, placeObstacles } from './places.js';
 import { placeGround, placeProps } from './places-scene.js';
 import { FLOOR } from './houses.js';
@@ -70,6 +72,7 @@ export class World {
     this.props = new Props(this.object, { small });
     this.hills = this.land.hills = new Hills(this.object, { small, load: async (name) => { const res = await fetch(`data/${name}.json`); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); } });
     this.coast = new Coast(this.object, this.look, { small, sight });
+    this.animals = new Animals(this.object, { small });
   }
 
   // 切換畫質：路面凹凸和窗戶反光。已經建好的分塊也一起換
@@ -172,6 +175,7 @@ export class World {
     this.city.remove(`${key}h`);
     this.city.remove(`${key}t`);
     this.props.drop(key);
+    this.animals.egrets.drop(key);
     this.land.drop(key);
     this.work = this.work.filter((w) => w.key !== key);
     if (!group) return;
@@ -267,13 +271,17 @@ export class World {
     if (this.tiles.get(key) !== entry) { this.land.drop(key); return; }
     const props = yield* buildStreet({ houses, others, data, origin, small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
     // 站牌旁邊不種樹、不停機車
+    yield;
     const open = props.filter((p) => !(SMALL.has(p.kind) && underCar(cars, p.p, 0.8)) && (p.kind !== 'tree' && p.kind !== 'scooter') || !this.stops?.around(p.p[0], p.p[1], p.kind === 'tree' ? 7 : 5).length && !covers(places, p.p));
-    open.push(...parkProps(this.parks?.[key]), ...placeProps(places), ...parkedProps(cars), ...freewaySigns(this.freeways?.[key]));
-    if (this.tiles.get(key) === entry) this.props.set(key, open);
+    open.push(...parkProps(this.parks?.[key]), ...placeProps(places), ...parkedProps(cars), ...dogSpots(data, (p) => underCar(cars, p, 1) || data.paved(...p) || props.some((q) => (q.kind === 'scooter' || q.kind === 'pots') && Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 1.5)).map(([x, y, a, color]) => ({ kind: 'dog', p: [x, y, -0.03], heading: a, rank: 0, color })), ...freewaySigns(this.freeways?.[key]));
+    yield;
+    if (this.tiles.get(key) === entry) { this.props.set(key, open); this.animals.egrets.set(key, egretSpots(data, origin, this.info.tile, (x, y) => track(x, y) || this.hills.height(x, y) > 0.05)); }
     if (this.rails?.[key]) group.add(railMesh(this.rails[key], origin, look.concrete));
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));
     entry.state = 'done';
   }
+
+  isTown(x, y) { const k = tileKey(x, y, this.info.tile); return this.known.has(k) && this.ruralAt(k) < 4; }
 
   // 這個分塊有多鄉下，0 到 9
   ruralAt(key) {

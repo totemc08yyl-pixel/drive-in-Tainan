@@ -9,6 +9,7 @@ import { cottage } from './old-houses.js';
 import { pairs, tileKey } from './tiles.js';
 import { civicShapes } from './civic-shapes.js';
 import { parkShapes } from './parks.js';
+import { dogShape } from './animals-scene.js';
 import { roadsideShapes } from './roadside-shapes.js';
 import { placeShapes } from './places-scene.js';
 import { at, fuse, rod, roundBox, scooterParts } from './shapes.js';
@@ -177,6 +178,7 @@ export function* buildStreet({ houses, others, data, origin, small, windows, sho
 
 // ---------- 重複的物件 ----------
 const SCOOTER = [0x9fb3bd, 0xd8d4c8, 0x2c3236, 0x7d1f22, 0x2f5a73, 0xc7b38a, 0x4d6b57, 0xb9c0c4].map((c) => new THREE.Color(c));
+const DOGS = [0xb98a55, 0x2a2624, 0xd9cdb8, 0x7a5638].map((c) => new THREE.Color(c));
 export function foliage(cards = 46, wide = 1.75) {
   const random = seeded(71);
   const parts = [];
@@ -221,6 +223,7 @@ function shapes() {
     { kind: 'lamp', part: 'bulb', cap: 120, near: FAR, cast: 0, material: new THREE.MeshBasicMaterial({ color: 0xd4d8d6, toneMapped: false }), geometry: new THREE.BoxGeometry(0.6, 0.03, 0.2).translate(2.1, 8.055, 0) },
     { kind: 'tree', part: 'trunk', cap: 60, cast: 1, material: vertex({ roughness: 0.95 }), geometry: fuse([[rod([0, -0.1, 0], [0.06, 2.6, 0.04], 0.13, 8), 0x6f6254], [rod([0.06, 2.5, 0.04], [0.9, 4.1, 0.3], 0.07, 6), 0x6f6254], [rod([0.06, 2.4, 0.04], [-0.7, 4.0, 0.6], 0.075, 6), 0x6f6254], [rod([0.06, 2.6, 0.04], [0, 4.4, -0.8], 0.07, 6), 0x6f6254], [at(roundBox(1.1, 0.12, 1.1, 0.04, 1), 0, 0.03, 0), 0x9b958a], [at(new THREE.BoxGeometry(0.9, 0.02, 0.9), 0, 0.1, 0), 0x5a4a38]]) },
     { kind: 'tree', part: 'crown', cap: 60, cast: 1, material: leaf, geometry: foliage() },
+    { kind: 'dog', cap: 10, near: 0.4, cast: 2, tint: true, tones: DOGS, material: vertex({ roughness: 0.95, metalness: 0 }), geometry: dogShape() },
     { kind: 'scooter', part: 'paint', cap: 60, near: 0.5, cast: 2, tint: true, material: finish.paint(0xffffff, { vertexColors: true }), geometry: fuse(scooter.paint) },
     { kind: 'scooter', part: 'rest', cap: 60, near: 0.5, cast: 0, material: finish.add(vertex({ roughness: 0.5, metalness: 0.25 }), 0.5), geometry: fuse(scooter.rest) },
   ];
@@ -302,7 +305,7 @@ export class Props {
         if (p.scale) pose.scale.set(...p.scale); else pose.scale.setScalar(p.size ?? 1);
         pose.updateMatrix();
         s.mesh.setMatrixAt(i, pose.matrix);
-        if (s.tint) s.mesh.setColorAt(i, SCOOTER[p.color]);
+        if (s.tint) s.mesh.setColorAt(i, (s.tones ?? SCOOTER)[p.color]);
       });
       s.mesh.count = list.length;
       s.mesh.castShadow = s.cast === 1 || (s.cast === 2 && this.rich);
