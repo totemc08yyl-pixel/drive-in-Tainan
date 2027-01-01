@@ -1,12 +1,13 @@
 // 把車流畫出來。同一種零件一次畫完所有車（InstancedMesh），15 台車只多幾十次繪製。
 import * as THREE from 'three';
-import { AXLES, carShape, WHEEL, wheelShape } from './car-shape.js';
+import { AXLES, carShape, driverShape, WHEEL, wheelShape } from './car-shape.js';
 import { BUS } from './buses.js';
 import { busParts } from './bus-shape.js';
 import { lineColor } from './bus-scene.js';
 import { to3 } from './geometry.js';
 import { light } from './mood.js';
 import { CAR, MOTO } from './physics.js';
+import { cellOf, plateMaterial, plateShape } from './plates.js';
 import { fuse, SCOOTER, scooterShape, wheelParts } from './shapes.js';
 import { canvasTexture } from './geometry.js';
 import { contactShadow, finish } from './textures.js';
@@ -18,13 +19,16 @@ const MAX = 20;
 const BUS_PAINTS = ['紅', '綠', '藍', '黃', '棕', '橘', '0'];
 const MOTO_PAINTS = [0x2f3b45, 0x9c2820, 0xdcd8cb, 0x1f5a50, 0x4a5a8a, 0x1a1d20];
 
+const SHIRTS = [0xe8e6df, 0x35506e, 0x7a2f2c, 0x2b2f33, 0xb7c4cc, 0x54684a, 0xd9b26a];
 const tint = (parts, c) => parts.map(([g]) => [g, c]);
 function carParts(style) {
   const s = carShape({ style, fine: false });
   const { tyre, rim } = wheelShape(false);
+  const driver = driverShape(false); // 第 1 個零件是上衣，4 和 6 是袖子，顏色每台車不同
+  const shirt = driver.filter((_, i) => [0, 3, 5].includes(i));
   return {
-    size: CAR, paint: s.paint, glass: s.glass,
-    rest: [...s.trim, ...s.plate, ...s.chrome, ...s.cabin, ...tint(s.carbon, 0x17191b), ...tint(s.lens, 0x2a3033), ...tint(s.reverse, 0xc9cccd)],
+    size: CAR, paint: s.paint, glass: s.glass, shirt: tint(shirt, 0xffffff),
+    rest: [...driver.filter((p) => !shirt.includes(p)), ...s.trim, ...s.plate, ...s.chrome, ...s.cabin, ...tint(s.carbon, 0x17191b), ...tint(s.lens, 0x2a3033), ...tint(s.reverse, 0xc9cccd)],
     head: s.head, tail: s.tail, left: s.left, right: s.right, wheel: [...tyre, ...rim],
     spots: AXLES.flatMap((x) => [-WHEEL.z, WHEEL.z].map((z) => [x, WHEEL.radius, z])),
   };
@@ -45,6 +49,7 @@ export function createTrafficScene(scene, { small = false, buses = 2 } = {}) {
   const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   const gloss = finish.add(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }), 0.5);
   const list = [['sedan', carParts('sedan')], ...(small ? [] : [['suv', carParts('suv')]]), ['truck', truckParts()], ['moto', motoParts()], ['bus', busParts()]];
+  const plated = plateMaterial();
   const kinds = list.map(([type, parts]) => {
     const max = parts.size === BUS ? buses : MAX;
     const make = (geometry, material, { shadow = false, count = max } = {}) => {
@@ -57,11 +62,13 @@ export function createTrafficScene(scene, { small = false, buses = 2 } = {}) {
       return m;
     };
     const { size, spots } = parts;
+    const plate = make(plateShape(type === 'moto' || type === 'truck' || type === 'bus' ? type : 'car'), plated);
+    plate.geometry.setAttribute('cell', new THREE.InstancedBufferAttribute(new Float32Array(max), 1));
     const shade = contactShadow(size.length + 0.8, size === MOTO ? 1.1 : size.width + 0.9);
     // 騎士的衣帽各有顏色，後座乘客、外送箱和雨衣只有一部分車有
     const wear = parts.rider ? Object.fromEntries(['coat', 'helmet', 'mateRest', 'mateCoat', 'cape', 'box'].map((name) => [name, make(fuse(parts.rider[name]), name === 'helmet' ? gloss : cloth, { shadow: !small || name === 'coat', count: name === 'helmet' || name === 'cape' ? max * 2 : max })])) : null;
     return {
-      wear, type, max, spots, radius: spots[0][1], shade: make(shade.geometry, shade.material), glass: parts.glass ? make(fuse(parts.glass), window) : null,
+      shirt: parts.shirt ? make(fuse(parts.shirt), cloth) : null, plate, wear, type, max, spots, radius: spots[0][1], shade: make(shade.geometry, shade.material), glass: parts.glass ? make(fuse(parts.glass), window) : null,
       paint: make(fuse(parts.paint), finish.paint(0xffffff, { vertexColors: true, metalness: 0.4, roughness: 0.32 }), { shadow: true }), rest: make(fuse(parts.rest), solid, { shadow: true }),
       wheel: make(fuse(parts.wheel), solid, { count: max * spots.length }), head: make(fuse(parts.head), glow), tail: make(fuse(parts.tail), glow), left: make(fuse(parts.left), glow), right: make(fuse(parts.right), glow), panes: parts.panes ? make(fuse(parts.panes), glow) : null,
       // 只有一部分車有的東西：廂式貨車的貨廂、計程車的車頂燈
@@ -113,6 +120,9 @@ export function createTrafficScene(scene, { small = false, buses = 2 } = {}) {
           k.shade.setMatrixAt(n, pose.matrix);
           if (lit < MAX) pool.setMatrixAt(lit++, pose.matrix);
           k.glass?.setMatrixAt(n, pose.matrix);
+          k.plate.setMatrixAt(n, pose.matrix);
+          k.plate.setColorAt(n, white);
+          k.plate.geometry.attributes.cell.setX(n, cellOf(c.bus ? 'bus' : look(c).taxi ? 'taxi' : 'own', c.id ?? Math.floor(c.color * 997)));
           const angle = ((rolled.get(c) ?? 0) - ((c.speed ?? 0) * dt) / k.radius) % (Math.PI * 2);
           rolled.set(c, angle);
           k.spots.forEach((s, w) => {
@@ -124,6 +134,7 @@ export function createTrafficScene(scene, { small = false, buses = 2 } = {}) {
           });
           if (k.panes) { k.panes.setMatrixAt(n, pose.matrix); k.panes.setColorAt(n, paneNow); }
           const { paint, box, taxi, rider } = look(c);
+          if (k.shirt) { k.shirt.setMatrixAt(n, pose.matrix); k.shirt.setColorAt(n, body.set(SHIRTS[Math.floor(((c.color * 173) % 1) * SHIRTS.length)])); }
           if (rider) {
             const { mate } = rider;
             dress('coat', rider.coat); dress('helmet', rider.helmet);
@@ -135,8 +146,9 @@ export function createTrafficScene(scene, { small = false, buses = 2 } = {}) {
           if (taxi) { k.lamp.setMatrixAt(lamps, pose.matrix); k.lamp.setColorAt(lamps++, lampNow); }
           for (const [name, color] of [['paint', body.set(paint)], ['rest', white], ['head', headNow], ['tail', c.braking ? tailOn : tailNow], ['left', c.side === 'left' && blink ? turnOn : turnOff], ['right', c.side === 'right' && blink ? turnOn : turnOff]]) { k[name].setMatrixAt(n, pose.matrix); k[name].setColorAt(n, color); }
         });
-        for (const m of [k.shade, k.glass]) if (m) { m.count = mine.length; m.instanceMatrix.needsUpdate = true; }
-        for (const [m, n] of [[k.cargo, boxes], [k.lamp, lamps]]) if (m) { m.count = n; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
+        k.plate.geometry.attributes.cell.needsUpdate = k.plate.instanceColor.needsUpdate = true;
+        for (const m of [k.shade, k.glass, k.plate]) if (m) { m.count = mine.length; m.instanceMatrix.needsUpdate = true; }
+        for (const [m, n] of [[k.shirt, mine.length], [k.cargo, boxes], [k.lamp, lamps]]) if (m) { m.count = n; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
         if (k.wear) for (const [name, m] of Object.entries(k.wear)) { m.count = worn[name]; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
         if (k.panes) { k.panes.count = mine.length; k.panes.instanceMatrix.needsUpdate = k.panes.instanceColor.needsUpdate = true; }
         for (const name of ['paint', 'rest', 'wheel', 'head', 'tail', 'left', 'right']) { k[name].count = mine.length * (name === 'wheel' ? k.spots.length : 1); k[name].instanceMatrix.needsUpdate = true; k[name].instanceColor.needsUpdate = true; }

@@ -1,5 +1,6 @@
 // 公共設施的樣子：地面上的色塊和線，以及要重複擺放的物件。都是通用款，沒有品牌。
 import * as THREE from 'three';
+import { plateMaterial, plateShape } from './plates.js';
 import { AXLES, carShape, WHEEL } from './car-shape.js';
 import { rect } from './collision.js';
 import { canvasTexture, to3, triangles } from './geometry.js';
@@ -151,6 +152,8 @@ export function placeShapes(small) {
     { kind: 'parked', part: 'rest', cap, cast: 0, near: 0.8, material: solid, geometry: fuse(rest) },
     { kind: 'parkedtruck', part: 'paint', cap: cap / 4, cast: 2, tint: true, near: 0.8, material: finish.paint(0xffffff, { vertexColors: true, metalness: 0.2, roughness: 0.4 }), geometry: fuse(t.paint) },
     { kind: 'parkedtruck', part: 'rest', cap: cap / 4, cast: 0, near: 0.8, material: solid, geometry: fuse(cargo) },
+    { kind: 'parked', part: 'plate', cap, cast: 0, near: 0.4, material: plateMaterial(true), geometry: plateShape('car') },
+    { kind: 'parkedtruck', part: 'plate', cap: cap / 4, cast: 0, near: 0.4, material: plateMaterial(true), geometry: plateShape('truck') },
     { kind: 'fuel', cap: 4, cast: 1, material: solid, geometry: fuse(fuel) },
     { kind: 'fuelsign', cap: 4, cast: 1, material: solid, geometry: fuse([[at(new THREE.BoxGeometry(0.2, 4.2, 0.12), 0, 2.1, -0.42), 0x8d9598], [at(new THREE.BoxGeometry(0.2, 4.2, 0.12), 0, 2.1, 0.42), 0x8d9598], [at(new THREE.BoxGeometry(0.24, 3.3, 1.14), 0, 3.35, 0), 0x1d6b57]]) },
     { kind: 'fuelsign', part: 'face', cap: 4, cast: 0, material: finish.add(new THREE.MeshStandardMaterial({ map: priceBoard(), roughness: 0.4 }), 0.3), geometry: (() => { const a = new THREE.PlaneGeometry(1.1, 3.25).rotateY(Math.PI / 2).translate(0.125, 3.35, 0); const b = new THREE.PlaneGeometry(1.1, 3.25).rotateY(-Math.PI / 2).translate(-0.125, 3.35, 0); return fuse([[a, 0xffffff], [b, 0xffffff]], { uv: true }); })() },

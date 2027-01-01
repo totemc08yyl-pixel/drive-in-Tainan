@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { LIT } from './car-model.js';
 import { MOTO } from './physics.js';
+import { ownPlate } from './plates.js';
 import { at, fuse, riderShape, roundBox, SCOOTER, scooterShape, wheelParts } from './shapes.js';
 import { light } from './mood.js';
 import { contactShadow, finish } from './textures.js';
@@ -27,6 +28,7 @@ export function createMotoModel() {
   add(shape.paint, paint);
   add(shape.front.paint, paint, front);
   add(shape.rest, trim);
+  lean.add(ownPlate('moto', 71));
   add(shape.front.rest, trim, front);
   const lamps = {
     head: finish.lamp(0xf0f0ea, { emissive: LIT.head, emissiveIntensity: 0.5 }), tail: finish.lamp(0x8c120d, { emissive: LIT.tail, emissiveIntensity: 0.1 }),

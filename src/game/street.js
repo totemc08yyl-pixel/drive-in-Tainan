@@ -15,6 +15,7 @@ import { BLUEPRINT, blueprint, oldShop } from './old-street.js';
 import { pairs, tileKey } from './tiles.js';
 import { civicShapes } from './civic-shapes.js';
 import { courtShapes } from './courts.js';
+import { plateMaterial, plateShape } from './plates.js';
 import { fortShapes } from './fort.js';
 import { parkShapes } from './parks.js';
 import { dogShape } from './animals-scene.js';
@@ -281,6 +282,7 @@ function shapes() {
     { kind: 'tree', part: 'crown', cap: 60, cast: 1, material: leaf, geometry: foliage() },
     { kind: 'dog', cap: 10, near: 0.4, cast: 2, tint: true, tones: DOGS, material: vertex({ roughness: 0.95, metalness: 0 }), geometry: dogShape() },
     { kind: 'scooter', part: 'paint', cap: 60, near: 0.5, cast: 2, tint: true, material: finish.paint(0xffffff, { vertexColors: true }), geometry: fuse(scooter.paint) },
+    { kind: 'scooter', part: 'plate', cap: 60, near: 0.3, cast: 0, material: plateMaterial(true), geometry: plateShape('moto') },
     { kind: 'scooter', part: 'rest', cap: 60, near: 0.5, cast: 0, material: finish.add(vertex({ roughness: 0.5, metalness: 0.25 }), 0.5), geometry: fuse(scooter.rest) },
   ];
 }

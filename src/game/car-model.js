@@ -5,6 +5,7 @@ import { canvasTexture } from './geometry.js';
 import { CAR } from './physics.js';
 import { fuse, roundBox } from './shapes.js';
 import { light } from './mood.js';
+import { ownPlate } from './plates.js';
 import { contactShadow, finish } from './textures.js';
 
 export const LIT = { head: 0xfff4dc, tail: 0xff2414, amber: 0xff6a00, reverse: 0xffffff };
@@ -19,6 +20,7 @@ export function createCarModel() {
   add(shape.paint, finish.metallic(0xeb9500), true);
   const glass = add(shape.glass, finish.window(), true);
   add([...shape.trim, ...shape.plate], trim, true);
+  body.add(ownPlate('car', 83));
   const seats = add(shape.cabin, trim);
   const driver = add(driverShape(), trim);
   add(shape.chrome, finish.metal(0xffffff, { vertexColors: true, roughness: 0.16, metalness: 1 }));

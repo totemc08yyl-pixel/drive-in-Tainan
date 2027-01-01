@@ -187,10 +187,11 @@ export function carShape({ style = 'sedan', fine = true } = {}) {
   out.cabin.push([at(round(0.14, 0.36, 1.16, 0.055), -1.2, 1.03, 0, { rz: 0.3 }), grey]);
   return out;
 }
-export function driverShape() {
+export function driverShape(fine = true) {
+  const ball = (r, ...a) => new THREE.SphereGeometry(r, fine ? 16 : 9, fine ? 12 : 6, ...a);
   return [
-    [at(roundBox(0.22, 0.42, 0.4, 0.1), -0.18, 1.0, -0.36, { rz: 0.12 }), 0x2f5673], [at(new THREE.SphereGeometry(0.105, 16, 12), -0.2, 1.3, -0.36, { s: [1, 1.2, 0.88] }), 0xd0a183],
-    [at(new THREE.SphereGeometry(0.115, 16, 10, 0, 7, 0, 1.45), -0.215, 1.32, -0.36, { s: [1, 1.12, 0.92], rz: 0.25 }), 0x1c1918],
+    [at(roundBox(0.22, 0.42, 0.4, 0.1), -0.18, 1.0, -0.36, { rz: 0.12 }), 0x2f5673], [at(ball(0.105), -0.2, 1.3, -0.36, { s: [1, 1.2, 0.88] }), 0xd0a183],
+    [at(ball(0.115, 0, 7, 0, 1.45), -0.215, 1.32, -0.36, { s: [1, 1.12, 0.92], rz: 0.25 }), 0x1c1918],
     ...[-1, 1].flatMap((s) => [[rod([-0.14, 1.12, -0.36 + s * 0.2], [0.1, 0.98, -0.36 + s * 0.23], 0.045), 0x2f5673], [rod([0.1, 0.98, -0.36 + s * 0.23], [0.33, 1.06, -0.36 + s * 0.15], 0.036), 0xd0a183]]),
   ];
 }
