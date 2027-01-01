@@ -34,6 +34,7 @@ import { buildStreet, Props, streetLooks } from './street.js';
 import { finish, grounded, groundMaterial, groundTextures } from './textures.js';
 import { WALL, WALL_LIGHTS, WALL_SWAPS, wallShine, wallTexture } from './walls.js';
 import { SCHOOL_WALLS } from './towers.js';
+import { byWayside, waysideObstacles, waysideProps, waysides } from './wayside.js';
 import { City, pairs, tileKey, tileObstacles, tilesAround } from './tiles.js';
 
 const LANE = 3;
@@ -352,12 +353,12 @@ export class World {
     const keep = [...stop, ...(this.stops?.around(...origin, this.info.tile).map((s) => ({ x: s.x, y: s.y, r: 8 })) ?? [])];
     const taken = (x, y) => lots?.(x, y) || onWalk(x, y) || track(x, y) || school.near([x, y], 0.8) || this.medians?.at(x, y, 0.8) || this.hills.height(x, y) > 0.05;
     // 空地的圍籬和看板，只在市區和城郊
-    const vacant = rural0 < 6 ? yield* vacantLots(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || school.inside([x, y]) }) : { fences: [], boards: [], stalls: [] };
-    const cars = yield* parkedAt(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || byFence(vacant, [x, y], 0.4) });
+    const vacant = rural0 < 6 ? yield* vacantLots(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || school.inside([x, y]) }) : yield* waysides(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || school.inside([x, y]) }); // 鄉下是另一套
+    const cars = yield* parkedAt(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || byFence(vacant, [x, y], 0.4) || byWayside(vacant, [x, y], 0.6) });
     if (this.tiles.get(key) !== entry) return;
     this.city.set(`${key}c`, parkedObstacles(cars));
-    this.city.set(`${key}v`, vacantObstacles(vacant));
-    data.paved = (x, y) => lots?.(x, y) || track(x, y) || underCar(cars, [x, y]) || byFence(vacant, [x, y], 0.3) || school.near([x, y], 0.35) || school.inside([x, y]) || Boolean(this.medians?.at(x, y, 0.2));
+    this.city.set(`${key}v`, waysideObstacles(vacantObstacles(vacant), vacant));
+    data.paved = (x, y) => lots?.(x, y) || track(x, y) || underCar(cars, [x, y]) || byFence(vacant, [x, y], 0.3) || byWayside(vacant, [x, y], 0.2) || school.near([x, y], 0.35) || school.inside([x, y]) || Boolean(this.medians?.at(x, y, 0.2));
     yield* this.land.build(key, data, origin, this.info.tile, group, rural0);
     if (this.tiles.get(key) !== entry) { this.land.drop(key); return; }
     const props = yield* buildStreet({ houses, others, data, origin, fences: vacant.fences, campus: this.campus?.[key], medians: this.medians, key, turf: look.turf, small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
@@ -368,7 +369,7 @@ export class World {
     yield;
     const near = props.filter((q) => q.kind === 'scooter' || q.kind === 'pots');
     const dogs = yield* dogSpots(data, (p) => underCar(cars, p, 1) || data.paved(...p) || near.some((q) => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 1.5));
-    open.push(...parkProps(this.parks?.[key]), ...placeProps(places), ...data.covered, ...fieldProps(this.fields?.parks[key]), ...parkedProps(cars), ...boardProps(vacant), ...dogs.map(([x, y, a, color]) => ({ kind: 'dog', p: [x, y, -0.03], heading: a, rank: 0, color })), ...freewaySigns(this.freeways?.[key]));
+    open.push(...parkProps(this.parks?.[key]), ...placeProps(places), ...data.covered, ...fieldProps(this.fields?.parks[key]), ...parkedProps(cars), ...boardProps(vacant), ...waysideProps(vacant), ...dogs.map(([x, y, a, color]) => ({ kind: 'dog', p: [x, y, -0.03], heading: a, rank: 0, color })), ...freewaySigns(this.freeways?.[key]));
     yield;
     if (this.tiles.get(key) === entry) { this.props.set(key, open); yield; const shaded = solarAt(data.solar?.rows, this.solar ?? {}); const busy = (x, y) => track(x, y) || shaded(x, y) || this.hills.height(x, y) > 0.05; this.animals.egrets.set(key, [...egretSpots(data, origin, this.info.tile, busy), ...spoonSpots(data, origin, this.info.tile, busy)]); }
     if (this.rails?.[key]) group.add(railMesh(this.rails[key], origin, look.concrete));

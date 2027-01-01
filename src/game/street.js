@@ -22,6 +22,7 @@ import { vacantShapes } from './vacant-shapes.js';
 import { roadsideShapes } from './roadside-shapes.js';
 import { placeShapes } from './places-scene.js';
 import { skinned } from './skins.js';
+import { waysideShapes } from './wayside-shapes.js';
 import { at, fuse, rod, roundBox, scooterParts, simplify } from './shapes.js';
 import { finish, glowing, grounded, seeded } from './textures.js';
 
@@ -271,7 +272,7 @@ const CELL_M = 64;
 const FAR_CELL = { scooter: 0.08, parked: 0.2, parkedtruck: 0.16, cooler: 0.12, tank: 0.2, pots: 0.12, ubike: 0.08 };
 // 每種物件全地圖只用一組 InstancedMesh，隨車子移動換成附近的那些，繪製次數固定
 // 遠一點就要看得到的高大物件
-const FAR_KINDS = new Set(['pole', 'lamp', 'floodlight', 'scoreboard', 'backstop', 'dugout', 'pin']);
+const FAR_KINDS = new Set(['tower0', 'tower1', 'tower2', 'tower3', 'pole', 'lamp', 'floodlight', 'scoreboard', 'backstop', 'dugout', 'pin']);
 
 export class Props {
   constructor(parent, { small = false } = {}) {
@@ -313,7 +314,7 @@ export class Props {
 
   prepare() {
     if (this.sets) return;
-    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes(), ...coverShapes(this.small), ...fieldShapes(this.small), ...medianShapes(), ...treeShapes(this.small, softLeaf)].flatMap((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes(), ...waysideShapes(this.small), ...coverShapes(this.small), ...fieldShapes(this.small), ...medianShapes(), ...treeShapes(this.small, softLeaf)].flatMap((s) => {
       const cell = FAR_CELL[s.kind];
       if (!cell) return [s];
       const split = this.small ? 24 : 50;

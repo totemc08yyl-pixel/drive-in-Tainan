@@ -474,7 +474,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'driving') openMenu('paused'); });
 
   function onHit(hit) {
-    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車', person: '行人', train: '火車', bus: '公車', hill: '山坡', fence: '圍籬', board: '看板', solar: '太陽能板', plane: '飛機', campus: '圍牆', stall: '攤子', bike: '公共自行車站', statue: '雕像', stele: '紀念碑', post: '郵筒', lighthouse: '燈塔' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
+    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車', person: '行人', train: '火車', bus: '公車', hill: '山坡', fence: '圍籬', board: '看板', solar: '太陽能板', plane: '飛機', campus: '圍牆', stall: '攤子', hut: '農舍小屋', tiller: '搬運車', bike: '公共自行車站', statue: '雕像', stele: '紀念碑', post: '郵筒', lighthouse: '燈塔' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
     if (hit.impactKmh > 6) particles.burst({ x: car.x + Math.cos(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, y: car.y + Math.sin(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, z: car.z }, hit.impactKmh);
     if (hit.person) walkers.bump(hit.person);
     if (hit.impactKmh > 2) sound.hit(hit.impactKmh);
