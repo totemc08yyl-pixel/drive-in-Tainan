@@ -9,6 +9,7 @@ import { fabs } from './fabs.js';
 import { shedOf, sheds } from './sheds.js';
 import { STORES, storeOf, stores } from './stores.js';
 import { HUBS, hubOf, hubs } from './hubs.js';
+import { OFFICES, offices } from './offices.js';
 import { PUBLICS, publicOf, publics } from './publics.js';
 import { seeded } from './textures.js';
 
@@ -383,8 +384,8 @@ export function build(b, { roads, out, add }) {
       plaque(f, 0, f.W / 2 + 0.2, 3.6, 6, 'plain0');
     },
   };
-  const kit = { b, p, whole, fill, out, block, quad, prism, cap, openings, inset, slopes, roof, turned, hall, P, plaque };
-  const plain = b.make === 'fab' ? fabs(kit).fab : STORES.includes(b.make) ? stores(kit)[b.make] : PUBLICS.includes(b.make) ? publics(kit)[b.make] : HUBS.includes(b.make) ? hubs(kit)[b.make] : sheds(kit)[b.make];
+  const kit = { b, p, whole, gap: side.gap, add, fill, out, block, quad, prism, cap, openings, inset, slopes, roof, turned, hall, P, plaque };
+  const plain = b.make === 'fab' ? fabs(kit).fab : STORES.includes(b.make) ? stores(kit)[b.make] : PUBLICS.includes(b.make) ? publics(kit)[b.make] : OFFICES.includes(b.make) ? offices(kit)[b.make] : HUBS.includes(b.make) ? hubs(kit)[b.make] : sheds(kit)[b.make];
   if (plain) return plain();
   (make[b.make] ?? museums(kit)[b.make] ?? heirlooms(kit)[b.make] ?? churches(kit)[b.make])();
   // 夜裡的投射燈：廟只照正面，地標四面都照

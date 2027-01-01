@@ -5,6 +5,7 @@ import { STATION_ID } from './journey.js';
 import { heritageOf } from './heritage.js';
 import { HUBS, hubHeight, hubOf } from './hubs.js';
 import { legObstacles } from './platforms.js';
+import { OFFICES, officeOf, officeSize } from './offices.js';
 import { PUBLICS, publicOf, publicSize } from './publics.js';
 import { shoulderMesh, shoulders } from './shoulders.js';
 import { floorsOf, STORES, storeHeight, storeOf } from './stores.js';
@@ -354,10 +355,11 @@ export class World {
       let { floors, height, color } = guessLook(b);
       const [duty, title] = civic[b.id] ?? [];
       const name = title ?? (canopy || NO_SIGN.test(b.n ?? '') || b.id.includes('#') ? null : b.n ?? null);
-      const make = this.covers?.[b.id] === 'fab' ? 'fab' : heritageOf(b);
+      const make = this.covers?.[b.id] === 'fab' ? 'fab' : heritageOf(b) ?? officeOf(duty, b);
       if (STORES.includes(make)) [floors, height] = [floorsOf(make, raw), storeHeight(make, raw)];
       else if (PUBLICS.includes(make)) [floors, height] = publicSize(make, raw);
       else if (HUBS.includes(make)) height = hubHeight(make, raw);
+      else if (OFFICES.includes(make)) [floors, height] = officeSize(make, b, floors);
       const style = duty && styleOf(b, p) !== 'tower' ? 'civic' : styleOf(b, p);
       houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name: make === 'hsr' ? '高鐵臺南站' : name, make, duty, shops: shops[b.id], v: b.v, k: b.k, posts: canopy ? canopyPosts(p, data.roads) : null, solar: canopy && this.solar?.roofs.includes(b.id), rural: style === 'row' && !name && !duty && !shops[b.id] && !(b.v > 1) && !(b.h > 5) ? rural : 0 });
       if (make !== 'onfort' && make !== 'lookout' && !canopy) skirt.add(p);
@@ -379,7 +381,7 @@ export class World {
     const keep = [...stop, ...(this.stops?.around(...origin, this.info.tile).map((s) => ({ x: s.x, y: s.y, r: 8 })) ?? [])];
     const taken = (x, y) => lots?.(x, y) || onWalk(x, y) || track(x, y) || school.near([x, y], 0.8) || this.medians?.at(x, y, 0.8) || this.hills.height(x, y) > 0.05;
     // 大賣場、展覽館、市場和體育館門口不圍圍籬
-    const doors = data.buildings.filter((b) => storeOf(b) || publicOf(b) || hubOf(b)).map((b) => { const p = pairs(b.p); return [0, 1].flatMap((c) => [Math.min(...p.map((q) => q[c])) - 22, Math.max(...p.map((q) => q[c])) + 22]); });
+    const doors = data.buildings.filter((b) => storeOf(b) || publicOf(b) || hubOf(b) || officeOf(civic[b.id]?.[0], b)).map((b) => { const p = pairs(b.p); return [0, 1].flatMap((c) => [Math.min(...p.map((q) => q[c])) - 22, Math.max(...p.map((q) => q[c])) + 22]); });
     const atDoor = (x, y) => doors.some((d) => x > d[0] && x < d[1] && y > d[2] && y < d[3]);
     // 空地的圍籬和看板，只在市區和城郊
     const vacant = rural0 < 6 ? yield* vacantLots(data, origin, this.info.tile, { keep, taken: (x, y) => atDoor(x, y) || taken(x, y) || school.inside([x, y]) }) : yield* waysides(data, origin, this.info.tile, { keep, taken: (x, y) => atDoor(x, y) || taken(x, y) || school.inside([x, y]) }); // 鄉下是另一套

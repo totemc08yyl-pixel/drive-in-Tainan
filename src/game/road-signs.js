@@ -49,7 +49,7 @@ const paint = {
   // 建物的真實名稱：廟是紅底金字，其他是素面的字。不仿製任何商標
   plaque(g, text, w, h) {
     const [tone, name] = [text.slice(0, text.indexOf(':')), text.slice(text.indexOf(':') + 1)];
-    const [paper, ink, edge] = { temple: ['#5f1512', '#f0c65a', '#d8a83c'], plain0: ['#f3f1ea', '#23394f', '#9aa5ab'], plain1: ['#1f4f6e', '#f6f8f8', '#e8eef0'], plain2: ['#f3f1ea', '#7a2018', '#b9a79a'], plain3: ['#245a45', '#f6f8f4', '#e4eee6'], police: ['#1d3c78', '#ffffff', '#d9b24a'], fire: ['#b0221c', '#ffffff', '#f2d27a'], post: ['#0e7448', '#ffffff', '#dfeee4'], hospital: ['#f7f9f9', '#14507a', '#c5322d'], hall: ['#5b3d28', '#f5e6c0', '#c9a050'], library: ['#3f5f58', '#f7f3e4', '#c9c2a4'], market: ['#d06a1e', '#ffffff', '#ffe2a8'] }[tone];
+    const [paper, ink, edge] = { temple: ['#5f1512', '#f0c65a', '#d8a83c'], plain0: ['#f3f1ea', '#23394f', '#9aa5ab'], plain1: ['#1f4f6e', '#f6f8f8', '#e8eef0'], plain2: ['#f3f1ea', '#7a2018', '#b9a79a'], plain3: ['#245a45', '#f6f8f4', '#e4eee6'], police: ['#1d3c78', '#ffffff', '#d9b24a'], fire: ['#b0221c', '#ffffff', '#f2d27a'], post: ['#0e7448', '#ffffff', '#dfeee4'], hospital: ['#f7f9f9', '#14507a', '#c5322d'], hall: ['#5b3d28', '#f5e6c0', '#c9a050'], library: ['#3f5f58', '#f7f3e4', '#c9c2a4'], market: ['#d06a1e', '#ffffff', '#ffe2a8'], led: ['#140d0b', '#ff6a30', '#2c2320'] }[tone];
     g.fillStyle = paper; g.fillRect(0, 0, w, h);
     g.strokeStyle = edge; g.lineWidth = tone === 'temple' ? 5 : 2; g.strokeRect(4, 4, w - 8, h - 8);
     g.fillStyle = ink;
@@ -146,7 +146,7 @@ export class RoadSigns {
       this.tick++;
       this.queue = this.queue.filter((q) => { if (!q.slot.ready) this.slots[q.kind].delete(q.text); return false; });
       const seen = new Set();
-      this.list = [...this.plan.around(x, y, this.reach), ...this.props.plaques(x, y, this.reach * 0.6)].filter((s) => { const k = `${s.kind}${Math.round(s.x / 3)}_${Math.round(s.y / 3)}_${Math.round(s.facing)}`; if (seen.has(k)) return false; seen.add(k); return true; })
+      this.list = [...this.plan.around(x, y, this.reach), ...this.props.plaques(x, y, this.reach * 0.6)].filter((s) => { const k = `${s.kind}${Math.round(s.x / 3)}_${Math.round(s.y / 3)}_${Math.round((s.z ?? 0) / 2)}_${Math.round(s.facing)}`; if (seen.has(k)) return false; seen.add(k); return true; })
         .map((s) => ({ s, d: Math.hypot(s.x - x, s.y - y) })).sort((a, b) => a.d - b.d).slice(0, MAX / 2).map(({ s }) => ({ s, slot: this.#slot(s.kind, s.text) })).filter((q) => q.slot);
       this.#place();
     }
