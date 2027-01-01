@@ -2,6 +2,9 @@
 const CAR_H = 1.5;
 const apart = (info, z) => info?.z0 !== undefined && (z + CAR_H <= info.z0 || z >= info.z1);
 
+// 長方形的四個角：中心、方向、長、寬
+export const rect = (x, y, a, l, w) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([u, v]) => [x + (Math.cos(a) * u * l - Math.sin(a) * v * w) / 2, y + (Math.sin(a) * u * l + Math.cos(a) * v * w) / 2]);
+
 export class Obstacles {
   #cells = new Map();
   #size = 12;

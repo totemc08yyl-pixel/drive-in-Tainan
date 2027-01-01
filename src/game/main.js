@@ -48,7 +48,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus'].map(load));
+  const [info, graph, { stops }, railData, busData, places] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -91,6 +91,7 @@ async function start() {
   const roadSigns = new RoadSigns(net, renderer, scene, world.props, { small: phone });
   const drawMinimap = createMinimap($('#minimap'), world.tiles);
   const fareScene = createFareScene(scene);
+  world.places = places;
   const busStops = world.stops = new BusStops(busData);
   const BUSES = phone ? 1 : 2;
   const traffic = new Traffic(net, { count: phone ? 7 : 15, stops: busStops, buses: BUSES });

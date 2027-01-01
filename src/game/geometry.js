@@ -150,7 +150,7 @@ export class Solid {
 }
 
 const signedArea = (pts) => pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);
-function triangles(points) {
+export function triangles(points) {
   return THREE.ShapeUtils.triangulateShape(points.map((p) => new THREE.Vector2(...p)), []).map((t) => (signedArea(t.map((i) => points[i])) > 0 ? t : [t[0], t[2], t[1]]));
 }
 

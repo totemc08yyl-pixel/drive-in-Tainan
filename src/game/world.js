@@ -6,6 +6,8 @@ import { heritageOf } from './heritage.js';
 import { addLandmarks } from './landmarks.js';
 import { CROPS, groundTile, Land, wildAt } from './land.js';
 import { addSignals } from './signal-models.js';
+import { covers, placeObstacles } from './places.js';
+import { placeGround, placeProps } from './places-scene.js';
 import { FLOOR } from './houses.js';
 import { buildStreet, Props, streetLooks } from './street.js';
 import { finish, grounded, groundMaterial, groundTextures, seeded } from './textures.js';
@@ -47,6 +49,8 @@ export class World {
       water: finish.add(ground(0x2f5563, 2, { grain: 0.1, stain: 0.2, period: 10, bump: 0.12, roughness: 0.12 }), 1),
       pan: finish.add(ground(0x8a9698, 2, { grain: 0.25, stain: 0.5, period: 9, bump: 0.2, roughness: 0.2 }), 0.8),
       pavement: ground(0xb3aba0, 3, { detail: paver, period: 2.5, grain: 0.62, stain: 0.35, bump: 0.9, roughness: 0.88 }),
+      court: ground(0xffffff, 3, { grain: 0.35, stain: 0.5, bump: 0.5, roughness: 0.85, vertexColors: true }),
+      courtTop: ground(0xffffff, 4, { grain: 0.35, stain: 0.5, bump: 0.5, roughness: 0.85, vertexColors: true }),
       asphalt: ground(0x565858, 4, { grain: 0.6, stain: 0.62, bump: 1.1, roughness: 0.9 }),
       white: ground(0xe9e9e2, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }), yellow: ground(0xe0a51d, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }),
       real: this.walls.simple,
@@ -59,7 +63,7 @@ export class World {
     addLandmarks(this.object, info);
     this.small = small;
     this.land = new Land(this.object, { small });
-    this.props = new Props(this.object);
+    this.props = new Props(this.object, { small });
   }
 
   // 切換畫質：路面凹凸和窗戶反光。已經建好的分塊也一起換
@@ -124,6 +128,8 @@ export class World {
       if (this.tiles.get(key) !== entry) return; // 載入途中已經開遠了
       entry.data = data;
       this.city.set(key, tileObstacles(data));
+      const places = this.places?.[key];
+      if (places) this.city.set(`${key}p`, placeObstacles(places));
       entry.state = 'building';
       this.work.push({ key, entry, steps: this.#build(key, entry) });
     } catch (err) {
@@ -137,6 +143,7 @@ export class World {
     const { group } = this.tiles.get(key);
     this.tiles.delete(key);
     this.city.remove(key);
+    this.city.remove(`${key}p`);
     this.props.drop(key);
     this.land.drop(key);
     this.work = this.work.filter((w) => w.key !== key);
@@ -181,6 +188,8 @@ export class World {
       for (const s of [-1.3, 1.3]) layers.white.ribbon([at(s, -1.42), at(s, 1.42)], 0.07);
       layers.text.add(g.box, u, 1.1, 1.1, 1);
     }
+    const places = this.places?.[key] ?? [];
+    for (const m of places.length ? placeGround(places, origin, layers, [look.court, look.courtTop]) : []) group.add(m);
     yield;
     for (const l of Object.values(layers)) { const m = l.mesh(); if (m) group.add(m); yield; }
 
@@ -208,7 +217,8 @@ export class World {
     if (this.tiles.get(key) !== entry) { this.land.drop(key); return; }
     const props = yield* buildStreet({ houses, others, data, origin, small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
     // 站牌旁邊不種樹、不停機車
-    const open = props.filter((p) => (p.kind !== 'tree' && p.kind !== 'scooter') || !this.stops?.around(p.p[0], p.p[1], p.kind === 'tree' ? 7 : 5).length);
+    const open = props.filter((p) => (p.kind !== 'tree' && p.kind !== 'scooter') || !this.stops?.around(p.p[0], p.p[1], p.kind === 'tree' ? 7 : 5).length && !covers(places, p.p));
+    open.push(...placeProps(places));
     if (this.tiles.get(key) === entry) this.props.set(key, open);
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));
     entry.state = 'done';

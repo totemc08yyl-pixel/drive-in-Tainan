@@ -6,6 +6,7 @@ import { to3 } from './geometry.js';
 import { build } from './heritage.js';
 import { dress, FRONT_M, gap2, Grid, Quads } from './houses.js';
 import { pairs, tileKey } from './tiles.js';
+import { placeShapes } from './places-scene.js';
 import { at, fuse, rod, roundBox, scooterParts } from './shapes.js';
 import { finish, glowing, grounded, seeded } from './textures.js';
 
@@ -182,8 +183,9 @@ function shapes() {
 const CELL_M = 64;
 // 每種物件全地圖只用一組 InstancedMesh，隨車子移動換成附近的那些，繪製次數固定
 export class Props {
-  constructor(parent) {
+  constructor(parent, { small = false } = {}) {
     this.parent = parent;
+    this.small = small;
     this.sets = null;
     this.lists = new Map(); // 分塊 → 依 64 公尺方格分開的物件，每次只看附近幾格
     this.at = null;
@@ -216,7 +218,7 @@ export class Props {
 
   prepare() {
     if (this.sets) return;
-    this.sets = shapes().map((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small)].map((s) => {
       const mesh = new THREE.InstancedMesh(s.geometry, s.material, s.cap);
       if (s.part === 'bulb') this.bulb = s.material;
       if (s.tint) mesh.setColorAt(0, new THREE.Color());
