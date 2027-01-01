@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { canvasTexture, cut, Decals, Flat, lengths, shift, Skirt, to3 } from './geometry.js';
 import { STATION_ID } from './journey.js';
 import { heritageOf } from './heritage.js';
+import { floorsOf, STORES, storeHeight, storeOf } from './stores.js';
 import { Hills } from './hills.js';
 import { addOldHouses, onWalk, walksAt } from './old-street.js';
 import { planeBoxes } from './airport.js';
@@ -191,6 +192,9 @@ export class World {
       this.offline = false;
       if (this.tiles.get(key) !== entry) return; // 載入途中已經開遠了
       addOldHouses(key, data);
+      // 大賣場和大廠房前面的示意街屋拿掉；n 是原本的編號，掛店名要用
+      const gone = new Set(this.clearings?.[key]);
+      if (gone.size) data.filler = data.filler.map((b, n) => ({ ...b, n })).filter((b) => !gone.has(b.n));
       if (key === '-26_51' || key === '-26_52') lowShops(data.buildings);
       entry.data = data;
       // 標成建物的碼頭其實是平的水泥地
@@ -333,10 +337,11 @@ export class World {
       const canopy = isCanopy(b);
       if (canopy && !shedOf(b)) continue;
       if (b.id === STATION_ID) { others.push(p); continue; }
-      const { floors, height, color } = guessLook(b);
+      let { floors, height, color } = guessLook(b);
       const [duty, title] = civic[b.id] ?? [];
       const name = title ?? (canopy || NO_SIGN.test(b.n ?? '') || b.id.includes('#') ? null : b.n ?? null);
       const make = this.covers?.[b.id] === 'fab' ? 'fab' : heritageOf(b);
+      if (STORES.includes(make)) [floors, height] = [floorsOf(make, raw), storeHeight(make, raw)];
       const style = duty && styleOf(b, p) !== 'tower' ? 'civic' : styleOf(b, p);
       houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make, duty, shops: shops[b.id], v: b.v, k: b.k, posts: canopy ? canopyPosts(p, data.roads) : null, solar: canopy && this.solar?.roofs.includes(b.id), rural: style === 'row' && !name && !duty && !shops[b.id] && !(b.v > 1) && !(b.h > 5) ? rural : 0 });
       if (make !== 'onfort' && make !== 'lookout' && !canopy) skirt.add(p);
@@ -344,7 +349,7 @@ export class World {
     }
     this.beacons.set(key, houses.flatMap((b) => roofLights(b.p, b.height)));
     // 沒有建物資料的市區路段，補上示意的街屋
-    for (const [n, b] of data.filler.entries()) { const p = pairs(b.p); const [duty, name] = civic[`f${n}`] ?? []; houses.push({ p, floors: b.v, style: 'row', front: 0, duty, name, shops: shops[`f${n}`], rural: duty || name || shops[`f${n}`] ? 0 : rural }); skirt.add(p); }
+    for (const [i, b] of data.filler.entries()) { const n = b.n ?? i; const p = pairs(b.p); const [duty, name] = civic[`f${n}`] ?? []; houses.push({ p, floors: b.v, style: 'row', front: 0, duty, name, shops: shops[`f${n}`], rural: duty || name || shops[`f${n}`] ? 0 : rural }); skirt.add(p); }
     yield;
     const m = skirt.mesh();
     if (m) group.add(m);
@@ -357,8 +362,11 @@ export class World {
     const track = (x, y) => this.tracks?.onTrack(x, y);
     const keep = [...stop, ...(this.stops?.around(...origin, this.info.tile).map((s) => ({ x: s.x, y: s.y, r: 8 })) ?? [])];
     const taken = (x, y) => lots?.(x, y) || onWalk(x, y) || track(x, y) || school.near([x, y], 0.8) || this.medians?.at(x, y, 0.8) || this.hills.height(x, y) > 0.05;
+    // 大賣場和展覽館門口不圍圍籬
+    const doors = data.buildings.filter(storeOf).map((b) => { const p = pairs(b.p); return [0, 1].flatMap((c) => [Math.min(...p.map((q) => q[c])) - 22, Math.max(...p.map((q) => q[c])) + 22]); });
+    const atDoor = (x, y) => doors.some((d) => x > d[0] && x < d[1] && y > d[2] && y < d[3]);
     // 空地的圍籬和看板，只在市區和城郊
-    const vacant = rural0 < 6 ? yield* vacantLots(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || school.inside([x, y]) }) : yield* waysides(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || school.inside([x, y]) }); // 鄉下是另一套
+    const vacant = rural0 < 6 ? yield* vacantLots(data, origin, this.info.tile, { keep, taken: (x, y) => atDoor(x, y) || taken(x, y) || school.inside([x, y]) }) : yield* waysides(data, origin, this.info.tile, { keep, taken: (x, y) => atDoor(x, y) || taken(x, y) || school.inside([x, y]) }); // 鄉下是另一套
     const cars = yield* parkedAt(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || byFence(vacant, [x, y], 0.4) || byWayside(vacant, [x, y], 0.6) });
     if (this.tiles.get(key) !== entry) return;
     this.city.set(`${key}c`, parkedObstacles(cars));
@@ -488,7 +496,15 @@ export function farmed(b, rural, duty) {
   if (area < BIG_M2) return b;
   return b.n ? { ...b, v: 1 + (hash(b.id) % 2) } : b.k === 'yes' ? { ...b, k: 'industrial', v: 1 + (hash(b.id) % 2) } : b;
 }
-function guessLook(b) {
+// 資料裡有些樓層和高度對不起來（24 層卻只有 16 公尺、10 層卻有 90 公尺），照比較合理的那一個
+export function sane(b) {
+  if (!b.v || !b.h || ['industrial', 'stadium'].includes(b.k)) return b;
+  const each = b.h / b.v;
+  if (each >= 2.2 && each <= 7) return b;
+  return each > 7 && b.v < 4 ? { ...b, v: undefined } : { ...b, h: undefined };
+}
+function guessLook(raw) {
+  const b = sane(raw);
   const h = hash(b.id);
   const [min, range] = FLOORS[b.k] ?? [2, 3];
   // 沒有高度資料時，用建物類型和編號推定樓層，每次載入結果都一樣
