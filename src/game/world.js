@@ -4,6 +4,7 @@ import { canvasTexture, cut, Decals, Flat, lengths, shift, Skirt, to3 } from './
 import { STATION_ID } from './journey.js';
 import { heritageOf } from './heritage.js';
 import { HUBS, hubHeight, hubOf } from './hubs.js';
+import { legObstacles } from './platforms.js';
 import { PUBLICS, publicOf, publicSize } from './publics.js';
 import { floorsOf, STORES, storeHeight, storeOf } from './stores.js';
 import { Hills } from './hills.js';
@@ -224,6 +225,8 @@ export class World {
       if (planes.length) { const o = new Obstacles(); for (const q of planeBoxes(planes)) o.add(q, { kind: 'plane' }); this.city.set(`${key}f`, o); }
       const island = this.medians?.tiles.get(key);
       if (island) this.city.set(`${key}m`, medianObstacles(island));
+      const legs = this.railLegs?.get(key);
+      if (legs) this.city.set(`${key}j`, legObstacles(legs));
       const posts = postBoxes(data);
       // 大棚底下的菜攤、機車和汽車
       data.covered = data.buildings.filter((b) => this.covers?.[b.id] && shedOf(b)).flatMap((b) => coverThings(pairs(b.p), this.covers[b.id], data.roads));
@@ -251,6 +254,7 @@ export class World {
     this.city.remove(`${key}f`);
     this.city.remove(`${key}b`);
     this.city.remove(`${key}m`);
+    this.city.remove(`${key}j`);
     this.city.remove(`${key}u`);
     this.city.remove(`${key}v`);
     this.city.remove(`${key}h`);
@@ -347,7 +351,7 @@ export class World {
       else if (PUBLICS.includes(make)) [floors, height] = publicSize(make, raw);
       else if (HUBS.includes(make)) height = hubHeight(make, raw);
       const style = duty && styleOf(b, p) !== 'tower' ? 'civic' : styleOf(b, p);
-      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make, duty, shops: shops[b.id], v: b.v, k: b.k, posts: canopy ? canopyPosts(p, data.roads) : null, solar: canopy && this.solar?.roofs.includes(b.id), rural: style === 'row' && !name && !duty && !shops[b.id] && !(b.v > 1) && !(b.h > 5) ? rural : 0 });
+      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name: make === 'hsr' ? '高鐵臺南站' : name, make, duty, shops: shops[b.id], v: b.v, k: b.k, posts: canopy ? canopyPosts(p, data.roads) : null, solar: canopy && this.solar?.roofs.includes(b.id), rural: style === 'row' && !name && !duty && !shops[b.id] && !(b.v > 1) && !(b.h > 5) ? rural : 0 });
       if (make !== 'onfort' && make !== 'lookout' && !canopy) skirt.add(p);
       if (n % 20 === 19) yield;
     }

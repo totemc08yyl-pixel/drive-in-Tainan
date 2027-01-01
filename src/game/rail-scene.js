@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { canvasTexture, Flat, to3 } from './geometry.js';
 import { at, fuse, rod, roundBox } from './shapes.js';
+import { platformMesh } from './platforms.js';
 import { pairs } from './tiles.js';
 import { TRAINS } from './trains.js';
 
@@ -203,6 +204,19 @@ export class RailScene {
       const top = flat.mesh();
       if (top) group.add(top);
       q.forEach((a, k) => { const b = q[(k + 1) % q.length]; quad(deck, v(...a, p.z + 0.95), v(...a, p.z), v(...b, p.z), v(...b, p.z + 0.95)); });
+    }
+    // 雨棚、座椅、警示線和高架月台的柱子
+    const extra = { pos: [], color: [] };
+    for (const p of part.platforms) { const m = platformMesh(p, v); for (const a of m.pos) extra.pos.push(a); for (const a of m.color) extra.color.push(a); }
+    if (extra.pos.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(extra.pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(extra.color, 3));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, (this.fittings ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 })));
+      m.castShadow = !this.small;
+      m.receiveShadow = true;
+      group.add(m);
     }
     for (const [x, y, a] of part.portals) {
       // 隧道口：水泥框和黑色的洞

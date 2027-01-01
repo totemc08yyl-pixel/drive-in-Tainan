@@ -24,6 +24,7 @@ import { fetchPack } from './pack.js';
 import { PACKED } from './packed.js';
 import { Crowd } from './parks.js';
 import { RailScene } from './rail-scene.js';
+import { legsByTile } from './platforms.js';
 import { Pedestrians } from './pedestrians.js';
 import { createPeopleScene } from './people-scene.js';
 import { Particles } from './particles.js';
@@ -122,6 +123,7 @@ async function start() {
   world.solar = solar;
   world.covers = covers;
   world.clearings = clearings;
+  world.railLegs = legsByTile(railData, info.tile);
   world.airport = airport;
   world.fields = fields;
   world.medians = new Medians(islands);

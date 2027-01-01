@@ -1,5 +1,5 @@
 // 車站、轉運站、航廈和遊客中心，還有臺灣鹽博物館、史前館南科考古館。位置、外框和名稱是 OpenStreetMap 的資料。
-// 鹽博物館照公開介紹做成兩座白色金字塔；考古館做成方格交錯的立面（地上 4 層）；車站的玻璃、屋頂和柱子是這類建築常見樣子的示意。
+// 鹽博物館照公開介紹做成兩座白色金字塔；考古館做成方格交錯的立面（地上 4 層）；高鐵臺南站照公開介紹做成由西往東升高的斜屋頂和樹枝狀的柱子；車站的玻璃、屋頂和柱子是這類建築常見樣子的示意。
 import * as THREE from 'three';
 import { tradeCell } from './facades.js';
 import { masonry } from './museums.js';
@@ -10,10 +10,10 @@ const WALLS = [0xe4e2da, 0xd9dbd9, 0xe0d6c4].map(c);
 const T = { glass: c(0x35525e), pale: c(0x5e828f), steel: c(0xc6cbcb), white: c(0xf2f1ec), salt: c(0xf4f3ee), salt2: c(0xe6e8e7), roof: c(0xb4b8b5), under: c(0xe3ddd0), base: c(0x8e9290), blue: c(0x1f5f93), dark: c(0x3d4143), stone: [c(0x6e675c), c(0x7c7468), c(0x8b8273)], gold: c(0xc79a4a), frame: c(0x4a5052) };
 const UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const LIT = { r: 1, g: 1, b: 1, a: 0.3 };
-const NAMED = { 'way/307133096': 'salt', 'way/782263341': 'cube' };
+const NAMED = { 'way/307133096': 'salt', 'way/782263341': 'cube', 'relation/9351022#1': 'hsr' };
 const areaOf = (p) => Math.abs(p.reduce((s, a, i) => { const e = p[(i + 1) % p.length]; return s + a[0] * e[1] - e[0] * a[1]; }, 0)) / 2;
 
-export const HUBS = ['hub', 'salt', 'cube'];
+export const HUBS = ['hub', 'salt', 'cube', 'hsr'];
 export function hubOf(b) {
   if (NAMED[b.id]) return NAMED[b.id];
   const n = b.n ?? '';
@@ -23,7 +23,7 @@ export function hubOf(b) {
   if (b.k === 'train_station' && size > 380 && size < 5000 && !/原|出入口|^\d/.test(n)) return 'hub';
   return size > 380 && !/(原|停車|倉庫|碼頭|服務區|派出所|社會課|臨時)/.test(n) && /(車站|轉運站|客運.*站|航廈|遊客中心|旅客服務中心)$/.test(n) ? 'hub' : null;
 }
-export const hubHeight = (make, b) => (make === 'salt' ? 21 : make === 'cube' ? 21 : b.h ?? (b.v ? b.v * 4.4 + 1 : areaOf(pairs(b.p)) > 1400 ? 11 : 7.6));
+export const hubHeight = (make, b) => (make === 'salt' ? 21 : make === 'cube' ? 21 : make === 'hsr' ? 15 : b.h ?? (b.v ? b.v * 4.4 + 1 : areaOf(pairs(b.p)) > 1400 ? 11 : 7.6));
 
 export function hubs(kit) {
   const { b, p, whole, out, block, quad, prism, cap, inset, P, plaque } = kit;
@@ -67,6 +67,52 @@ export function hubs(kit) {
       // 屋頂高起來的採光天窗
       const [L, W] = [f.L * 0.5, Math.min(f.W * 0.3, 7)];
       if (L > 7 && f.W > 9) { block(f, 0, 0, H + 0.6, L, W, 1.5, T.pale); block(f, 0, 0, H + 2.1, L + 1.2, W + 1.2, 0.25, T.white); }
+    },
+    // 高鐵臺南站：整片斜屋頂從西邊往東升高，屋簷挑得很遠，外面一排樹枝狀的柱子，牆面是玻璃和百葉
+    hsr() {
+      // 軌道在東邊：沿著短邊量，越往東屋頂越高
+      const f = lengthwise(whole);
+      const east = f.v[0] > 0 ? f.v : f.v.map((v) => -v);
+      const along = (q) => (q[0] - f.c[0]) * east[0] + (q[1] - f.c[1]) * east[1];
+      const top = (q) => 7.4 + ((along(q) + f.W / 2) / f.W) * (b.height - 7.4);
+      for (const [w, len] of walls) {
+        const k = Math.max(1, Math.round(len / 3));
+        const at = (i) => -len / 2 + (i * len) / k;
+        for (let i = 0; i < k; i++) {
+          const [s0, s1] = [at(i), at(i + 1)];
+          const [h0, h1] = [s0, s1].map((s) => top(P(w, s, 0, 0)));
+          const tone = luck(i * 3.3 + len) > 0.7 ? T.pale : T.glass;
+          quad(out.paint, [P(w, s0, 0, -0.3), P(w, s1, 0, -0.3), P(w, s1, 0, h1), P(w, s0, 0, h0)], tone, UV, [...w.v, 0]);
+          if (luck(i + 11) > 0.25) scene(w, s0 + 0.1, s1 - 0.1, 0.1, 3.3, luck(i * 2.7) > 0.5 ? 'store' : 'show');
+          block(w, s0, 0.08, 0, 0.14, 0.16, h0 - 0.1, T.steel);
+          // 上段的百葉
+          for (let z = 7.6; z < Math.min(h0, h1) - 0.5; z += 0.7) panel(w, s0, s1, z, z + 0.12, T.steel, 0.14);
+        }
+        for (const z of [3.5, 6.6]) panel(w, -len / 2, len / 2, z, z + 0.3, T.steel, 0.12);
+      }
+      const q = inset(p, -5);
+      const z = (a, o) => top(a) + o;
+      for (const [o, tone, up] of [[0.9, T.roof, 1], [0, T.under, -1]]) for (const t of THREE.ShapeUtils.triangulateShape(q.map((a) => new THREE.Vector2(...a)), [])) { const r = [...t, t[2]].map((i) => q[i]); quad(out.paint, r.map((a) => [...a, z(a, o)]), tone, UV, [0, 0, up]); }
+      q.forEach((a, i) => { const e = q[(i + 1) % q.length]; quad(out.paint, [[...a, z(a, 0)], [...e, z(e, 0)], [...e, z(e, 0.9)], [...a, z(a, 0.9)]], T.white, UV, [e[1] - a[1], a[0] - e[0], 0]); });
+      // 樹枝狀的柱子：一根主幹，上面分四枝撐住屋簷
+      for (const [w, len] of walls) {
+        if (len < 9) continue;
+        const k = Math.max(1, Math.round(len / 11));
+        for (let i = 0; i < k; i++) {
+          const s = -len / 2 + ((i + 0.5) * len) / k;
+          const foot = P(w, s, 2.6, 0);
+          const fork = top(foot) * 0.58;
+          block(w, s, 2.6, -0.1, 0.36, 0.36, fork + 0.1, T.white);
+          for (const [x, y] of [[-2.4, -1.5], [2.4, -1.5], [-2.4, 1.7], [2.4, 1.7]]) {
+            const tip = P(w, s + x, 2.6 + y, 0);
+            const h = top(tip) + 0.02;
+            for (const [dx, dy] of [[0.13, 0], [0, 0.13]]) { const off = (o, e, hh) => { const g = P(w, s + o[0] + dx * e, 2.6 + o[1] + dy * e, hh); return g; }; for (const n of [1, -1]) quad(out.paint, [off([0, 0], -1, fork - 0.1), off([0, 0], 1, fork - 0.1), off([x, y], 1, h), off([x, y], -1, h)], T.white, UV, dx ? [w.v[0] * n, w.v[1] * n, 0.2 * n] : [w.u[0] * n, w.u[1] * n, 0.2 * n]); }
+          }
+        }
+      }
+      // 站名掛在比較長的西面和北面
+      const side = walls.filter(([, len]) => len > 14).map(([w, len]) => [w, len, -(w.v[0] * east[0] + w.v[1] * east[1]) + len / 200]).sort((a, e) => e[2] - a[2])[0];
+      plaque(side[0], 0, 0.35, 5.3, 10, 'plain1', turnOf(side[0]));
     },
     // 鹽博物館：兩座白色金字塔，斜面上有玻璃縫
     salt() {
