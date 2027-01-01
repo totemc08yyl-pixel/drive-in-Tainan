@@ -3,14 +3,20 @@
 import * as THREE from 'three';
 
 const c = (v) => new THREE.Color(v);
-const T = { pale: c(0xd9d3c4), sand: c(0xc2b193), glass: c(0x27404f), cell: [c(0x1d3658), c(0x24436b), c(0x2b4f7c), c(0x3b6288)], steel: c(0xc9cdce), wood: c(0x9a6b42), plank: c(0xb08a5e), roof: c(0x6b7478), clay: c(0x84503f), green: c(0x3f7a5a), white: c(0xf0ece2), brick: c(0x9b5b48), dark: c(0x23292c) };
+const T = { pale: c(0xd9d3c4), sand: c(0xc2b193), glass: c(0x27404f), cell: [c(0x1d3658), c(0x24436b), c(0x2b4f7c), c(0x3b6288)], steel: c(0xc9cdce), wood: c(0x9a6b42), plank: c(0xb08a5e), roof: c(0x6b7478), clay: c(0x84503f), green: c(0x3f7a5a), white: c(0xf0ece2), brick: c(0x9b5b48), dark: c(0x23292c), raw: c(0xb4b1a9), seam: c(0x8d8a83), mango: c(0xe0a23c) };
+const UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
 export const MUSEUMS = {
   'way/306827116': 'history', // 國立臺灣歷史博物館
   'way/1547924419': 'works', 'way/1547924417': 'works', 'way/1547924414': 'works', 'way/1547924416': 'works', 'way/1547924420': 'works', 'way/1547924421': 'works', 'way/1547924422': 'works', // 水道博物館：快濾筒室、快濾池室、送出唧筒室、唧筒井
   'way/490410484': 'stilts', // 黑面琵鷺展示館
   'way/490343368': 'wharf', // 四草綠色隧道候船室
+  'way/777895617': 'fossil', 'way/777895616': 'fossil', 'way/777895618': 'fossil', 'way/777895619': 'fossil', 'way/777895620': 'fossil', // 左鎮化石園區五個館
+  'way/1053491727': 'grove', 'way/1053491726': 'grove', // 芒果故事館和旁邊的餐廳
 };
+// 資料沒有高度的展示館：樓高（公尺）
+const TALL = { 'way/777895617': 9.2, 'way/777895619': 7.4, 'way/777895618': 7, 'way/777895620': 7.4, 'way/777895616': 5.6, 'way/1053491727': 5.4, 'way/1053491726': 5.4 };
+export const museumHeight = (id) => TALL[id] ?? null;
 // 廠房分成幾段長方形，各有自己的斜屋頂：[中心 x, y, 方向, 長, 寬, 牆高, 屋頂高]
 const S = -0.457; // 廠房長邊的方向
 const PARTS = {
@@ -38,7 +44,7 @@ export function masonry({ out, block, quad, P }) {
 
 export function museums(kit) {
   const { b, p, whole, out, block, quad, prism, cap, openings, inset, roof, P, plaque } = kit;
-  const { post, arched, faces, lengthwise } = masonry(kit);
+  const { post, arched, faces, edges, lengthwise } = masonry(kit);
   return {
     history() {
       prism(p, -0.3, 13.3, T.pale, out.cement, T.roof);
@@ -78,10 +84,64 @@ export function museums(kit) {
       const f = parts[0];
       if (b.name) plaque(f, 0, f.W / 2 + 0.2, f.H - 0.9, Math.min(5, f.L * 0.5), 'plain0', Math.atan2(f.v[1], f.v[0]));
     },
+    // 化石園區：清水模牆、直條木格柵、大片玻璃，上面一片薄薄的挑簷
+    fossil() {
+      const H = b.height;
+      const turn = (b.id.charCodeAt(b.id.length - 1) % 3);
+      prism(p, -0.3, H, T.raw, out.cement, null);
+      const walls = edges(p).filter(([, len]) => len > 5);
+      for (const [i, [f, len]] of walls.entries()) {
+        const pane = (s0, s1, z0, z1, o, color) => quad(out.paint, [P(f, s0, o, z0), P(f, s1, o, z0), P(f, s1, o, z1), P(f, s0, o, z1)], color, UV, [...f.v, 0]);
+        const n = Math.max(1, Math.round(len / 7));
+        for (let k = 0; k < n; k++) {
+          const [s0, s1] = [-len / 2 + (k * len) / n + 0.5, -len / 2 + ((k + 1) * len) / n - 0.5];
+          const sort = (k + i + turn) % 3;
+          if (sort === 0) { // 整面玻璃
+            pane(s0, s1, 0.3, H - 1, 0.05, T.glass);
+            for (let m = 0; m <= 3; m++) { const s = s0 + ((s1 - s0) * m) / 3; pane(s - 0.04, s + 0.04, 0.3, H - 1, 0.09, T.steel); }
+            pane(s0, s1, H * 0.52, H * 0.52 + 0.1, 0.09, T.steel);
+          } else if (sort === 1) { // 木格柵，後面透一點光
+            pane(s0, s1, 0.6, H - 0.8, 0.05, T.dark);
+            const m = Math.round((s1 - s0) / 0.42);
+            for (let q = 0; q < m; q++) block(f, s0 + ((q + 0.5) * (s1 - s0)) / m, 0.2, 0.5, 0.13, 0.22, H - 1.2, q % 4 ? T.wood : T.plank);
+          } else { // 清水模：模板縫，高處一條長窗
+            for (let z = 1.2; z < H - 1.4; z += 1.2) pane(s0 - 0.4, s1 + 0.4, z, z + 0.035, 0.03, T.seam);
+            pane((s0 + s1) / 2 - 0.02, (s0 + s1) / 2 + 0.02, 0, H - 1, 0.03, T.seam);
+            pane(s0 + 0.3, s1 - 0.3, H - 2, H - 1.2, 0.05, T.glass);
+          }
+        }
+      }
+      prism(inset(p, -1.3), H, 0.32, T.pale, out.paint, T.raw); cap(inset(p, -1.3), H, T.plank, -1);
+      prism(inset(p, 2.2), H + 0.3, 1.1, T.raw, out.cement, T.roof); // 採光的高窗
+      prism(inset(p, 2.12), H + 0.55, 0.6, T.glass, out.paint, null);
+      const [f, len] = walls.map(([g, l]) => [g, l, (g.v[0] * whole.v[0] + g.v[1] * whole.v[1]) * 30 + l]).sort((m, n) => n[2] - m[2])[0];
+      block(f, 0, 1.6, 3, Math.min(6, len * 0.5), 3.2, 0.25, T.pale);
+      for (const s of [-1, 1]) post(f, s * Math.min(2.6, len * 0.22), 2.9, 0, 3, 0.18, T.wood);
+      quad(out.paint, [P(f, -2, 0.24, 0), P(f, 2, 0.24, 0), P(f, 2, 0.24, 2.8), P(f, -2, 0.24, 2.8)], T.glass, UV, [...f.v, 0]);
+      if (b.name) plaque(f, 0, 3.3, 3.9, Math.min(5, len * 0.6), 'plain0', Math.atan2(f.v[1], f.v[0]));
+    },
+    // 果園裡的長屋：綠色斜屋頂、一整排木框玻璃門、前面有木頭遮棚
+    grove() {
+      const f = lengthwise(whole);
+      const H = b.height - 1;
+      block(f, 0, 0, -0.3, f.L, f.W, H + 0.3, T.white);
+      for (const [g, wide, deep] of faces(f)) {
+        block(g, 0, deep / 2, -0.3, wide + 0.1, 0.12, 1.1, T.sand);
+        const n = Math.floor(wide / 3.6);
+        for (let i = 0; i < n; i++) { const s = ((i + 0.5) / n - 0.5) * wide; block(g, s, deep / 2, 0.1, 2.7, 0.18, H - 1, T.wood); block(g, s, deep / 2 + 0.06, 0.25, 2.4, 0.14, H - 1.3, T.glass); block(g, s, deep / 2 + 0.1, 0.25, 0.08, 0.14, H - 1.3, T.wood); }
+      }
+      roof(f, { L: f.L + 1.6, W: f.W + 1.8, z: H, h: Math.min(4.2, f.W * 0.2), ridge: f.L + 1.6, lift: 0, color: T.green, gable: T.white });
+      const side = f.v[0] * whole.v[0] + f.v[1] * whole.v[1];
+      const g = side > -0.5 ? f : { ...f, u: f.u.map((v) => -v), v: f.v.map((v) => -v) };
+      const n = Math.round(f.L / 5);
+      for (let i = 0; i <= n; i++) post(g, (i / n - 0.5) * (f.L - 0.6), f.W / 2 + 2.6, -0.1, 2.9, 0.18, T.wood);
+      block(g, 0, f.W / 2 + 1.5, 2.8, f.L, 2.9, 0.14, T.mango);
+      if (b.name) plaque(g, 0, f.W / 2 + 3.05, 3.5, 5, 'plain3', Math.atan2(g.v[1], g.v[0]));
+    },
     // 架高在魚塭上的木頭展示館
     stilts() {
       prism(p, 2.2, 0.4, T.plank, out.paint, T.plank);
-      cap([...p].reverse(), 2.2, T.wood);
+      cap(p, 2.2, T.wood, -1);
       p.forEach((a, i) => { const e = p[(i + 1) % p.length]; const len = Math.hypot(e[0] - a[0], e[1] - a[1]); const n = Math.max(1, Math.round(len / 5)); const u = [(e[0] - a[0]) / len, (e[1] - a[1]) / len]; for (let k = 0; k < n; k++) post({ c: [a[0] + (e[0] - a[0]) * (k / n) - u[1] * 0.3, a[1] + (e[1] - a[1]) * (k / n) + u[0] * 0.3], u, v: [u[1], -u[0]] }, 0, 0, -0.5, 2.8, 0.34, T.steel); });
       const q = inset(p, 0.7);
       prism(q, 2.6, 4.2, T.wood, out.paint, null);

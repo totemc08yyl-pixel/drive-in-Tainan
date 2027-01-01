@@ -339,7 +339,7 @@ export class Land {
     for (const k of PARK_SORTS) caps[k] = k === 'royal' ? (small ? 14 : 50) : small ? 45 : 170;
     for (const k of GARDEN) caps[k] = k === 'areca' ? (small ? 40 : 130) : small ? 14 : 50;
     Object.assign(caps, small ? { bamboo: 70, bush: 360, mangrove: 260, reed: 260, tomb: 260 } : { bamboo: 300, bush: 1800, mangrove: 1100, reed: 1100, tomb: 1000 });
-    for (const k of FRUITS) caps[k] = small ? 26 : 110;
+    for (const k of FRUITS) caps[k] = small ? 48 : 130;
     this.sets = Object.entries(caps).map(([make, cap]) => {
       const leafy = make === 'round' || make === 'far' || make === 'palm' || make === 'tuft' || make === 'reed' || SORTS.includes(make);
       const mesh = new THREE.InstancedMesh(shapes[make]?.() ?? parkTree(make), SORTS.includes(make) ? grown(petalMaterial(), make) : make === 'tuft' || make === 'reed' ? grown(new THREE.MeshLambertMaterial({ map: make === 'reed' ? reedBlades() : grassBlades(), side: THREE.DoubleSide, alphaTest: 0.4 }), make) : make === 'round' || make === 'far' ? grown(leafMaterial(), make) : grown(new THREE.MeshLambertMaterial({ vertexColors: true, side: make === 'palm' ? THREE.DoubleSide : THREE.FrontSide }), make), cap);

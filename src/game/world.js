@@ -5,6 +5,7 @@ import { STATION_ID } from './journey.js';
 import { heritageOf } from './heritage.js';
 import { HUBS, hubHeight, hubOf } from './hubs.js';
 import { legObstacles } from './platforms.js';
+import { museumHeight } from './museums.js';
 import { OFFICES, officeOf, officeSize } from './offices.js';
 import { PUBLICS, publicOf, publicSize } from './publics.js';
 import { shoulderMesh, shoulders } from './shoulders.js';
@@ -360,6 +361,7 @@ export class World {
       else if (PUBLICS.includes(make)) [floors, height] = publicSize(make, raw);
       else if (HUBS.includes(make)) height = hubHeight(make, raw);
       else if (OFFICES.includes(make)) [floors, height] = officeSize(make, b, floors);
+      else height = museumHeight(b.id) ?? height;
       const style = duty && styleOf(b, p) !== 'tower' ? 'civic' : styleOf(b, p);
       const look = lookOf(b, style, floors);
       if (look === WALL.office) color = officeColor(p); else if (look === WALL.balcony) color = homesColor(p);

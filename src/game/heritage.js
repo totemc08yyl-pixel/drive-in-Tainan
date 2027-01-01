@@ -121,7 +121,7 @@ export function build(b, { roads, out, add }) {
     });
     if (top) cap(q, z + H, top);
   };
-  const cap = (q, z, color) => { for (const t of THREE.ShapeUtils.triangulateShape(q.map((a) => new THREE.Vector2(...a)), [])) (color === C.stone ? out.cement : out.paint).add(t.map((k) => [...q[k], z]), [0, 0, 1], t.map((k) => [(q[k][0] - q[0][0]) / 6, (q[k][1] - q[0][1]) / 6]), color); };
+  const cap = (q, z, color, up = 1) => { for (const t of THREE.ShapeUtils.triangulateShape(q.map((a) => new THREE.Vector2(...a)), [])) (color === C.stone ? out.cement : out.paint).add(t.map((k) => [...q[k], z]), [0, 0, up], t.map((k) => [(q[k][0] - q[0][0]) / 6, (q[k][1] - q[0][1]) / 6]), color); };
   const ring = (c, r, n, turn = 0) => Array.from({ length: n }, (_, i) => { const a = turn + (i / n) * Math.PI * 2; return [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r]; });
   // 圓錐或圓頂：profile 是 [半徑, 高度] 由下往上
   const turned = (c, profile, n, color, list = out.paint) => {
