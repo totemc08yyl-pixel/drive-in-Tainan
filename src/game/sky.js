@@ -138,14 +138,14 @@ export function createSky(scene, renderer = null) {
 
 // 反射圖：天空加上簡化的街道輪廓，開場時算一次。車漆和玻璃映出的是它，不是旁邊真實的建築。
 // dim 是街道的明暗，夜晚比較暗
-export function createReflection(renderer, sky, dim = 1) {
+let stage = null; // 布景和產生器只做一次，天色變化時才能很快重算
+function reflectionStage(renderer, sky) {
   const scene = new THREE.Scene();
-  const { uniforms } = sky.material;
-  uniforms.hdr.value = 1;
   const dome = new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16), sky.material);
   dome.frustumCulled = false;
   scene.add(dome);
-  const flat = (color) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(dim), side: THREE.DoubleSide });
+  const tones = [];
+  const flat = (color) => { const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); tones.push([m, new THREE.Color(color)]); return m; };
   const road = new THREE.Mesh(new THREE.CircleGeometry(80, 24).rotateX(-Math.PI / 2), flat(0x3d4142));
   road.position.y = -1.5;
   scene.add(road);
@@ -167,11 +167,14 @@ export function createReflection(renderer, sky, dim = 1) {
       scene.add(band);
     }
   }
-  const maker = new THREE.PMREMGenerator(renderer);
-  const { texture } = maker.fromScene(scene, 0.015, 0.1, 200);
-  maker.dispose();
+  return { scene, tones, maker: new THREE.PMREMGenerator(renderer) };
+}
+export function createReflection(renderer, sky, dim = 1) {
+  stage ??= reflectionStage(renderer, sky);
+  const { uniforms } = sky.material;
+  uniforms.hdr.value = 1;
+  for (const [m, c] of stage.tones) m.color.copy(c).multiplyScalar(dim);
+  const target = stage.maker.fromScene(stage.scene, 0.015, 0.1, 200);
   uniforms.hdr.value = 0;
-  scene.traverse((m) => { if (m !== dome) { m.geometry?.dispose(); m.material?.dispose(); } });
-  dome.geometry.dispose();
-  return texture;
+  return target;
 }

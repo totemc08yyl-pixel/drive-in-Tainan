@@ -269,7 +269,8 @@ export const finish = {
   // 燈亮起來的強度。高畫質超過 1，才會產生泛光
   glow: () => (rich ? 3.2 : 1),
   add: register,
-  setReflection(texture) { reflection = texture; for (const m of shiny) { m.envMap = texture; m.needsUpdate = true; } },
+  // 已經有反射圖時只換圖，材質不用重新準備
+  setReflection(texture) { reflection = texture; for (const m of shiny) { if (!m.envMap) m.needsUpdate = true; m.envMap = texture; } },
   setRich(on) { rich = on; for (const m of shiny) if (m.userData.coat) m.clearcoat = on ? m.userData.coat : 0; },
 };
 

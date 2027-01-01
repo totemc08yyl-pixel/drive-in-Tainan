@@ -12,7 +12,7 @@ import { blockZoom, createInput } from './input.js';
 import { Journal, SIGHTS } from './journal.js';
 import { FINISH_BEFORE_M } from './journey.js';
 import { createMinimap } from './minimap.js';
-import { LampMap, light, moodOf, MOODS, rainy, savedTime, saveTime, savedWeather, saveWeather } from './mood.js';
+import { clockText, FLOW, LampMap, light, moodAt, moodOf, MOODS, rainy, savedTime, saveTime, savedWeather, saveWeather } from './mood.js';
 import { createMotoModel } from './moto-model.js';
 import { distanceText } from './navigator.js';
 import { BusScene } from './bus-scene.js';
@@ -184,10 +184,28 @@ async function start() {
   let time = savedTime();
   let mood = MOODS.day;
   let weather = savedWeather();
+  let hour = FLOW.from; // 「時間會走」時現在幾點
+  const flow = { age: 0, street: -1, lit: null };
   function setTime(choice, sort = weather) {
+    if (choice === 'flow' && time !== 'flow') hour = FLOW.from;
     time = choice;
     weather = sort;
-    mood = MOODS[moodOf(choice)];
+    applyMood(true);
+    $('#time').value = time;
+    $('#weather').value = weather;
+  }
+  // 時間往前走，每半秒更新一次光線；反射圖比較花時間，變化夠多才重算
+  function passTime(dt) {
+    if (time !== 'flow') return;
+    hour = (hour + (dt * FLOW.minutesPerS) / 60) % 24;
+    flow.age += dt;
+    if (flow.age < 0.5) return;
+    flow.age = 0;
+    applyMood(false);
+    session.shift?.setNight(isNightFare('flow', hour));
+  }
+  function applyMood(full) {
+    mood = time === 'flow' ? moodAt(hour) : MOODS[moodOf(time)];
     const dark = mood.lamps;
     if (weather === 'rain') mood = rainy(mood);
     light.wetness.value = mood.wet ?? 0;
@@ -204,17 +222,17 @@ async function start() {
     sunUp.copy(SUN).cross(sunRight);
     light.nightAmount.value = mood.lamps; light.signGlow.value = mood.signs; light.bounceLight.value = mood.bounce;
     roadSigns.face.emissiveIntensity = 0.06 + mood.lamps * 0.34;
-    world.props.setNight(mood.lamps > 0);
+    if (full || flow.lit !== mood.lamps > 0) { flow.lit = mood.lamps > 0; world.props.setNight(flow.lit); lampMap.at = null; }
     world.rail.setNight(mood.signs);
     fareScene.setNight(mood.lamps);
     particles.setBright(mood.street);
-    lampMap.at = null;
-    reflection?.dispose();
+    if (!full && Math.abs(mood.street - flow.street) < 0.07) return;
+    flow.street = mood.street;
+    const old = reflection;
     reflection = createReflection(renderer, sky, mood.street);
-    finish.setReflection(reflection);
+    finish.setReflection(reflection.texture);
+    old?.dispose();
     if (probe) probe.ready = false;
-    $('#time').value = time;
-    $('#weather').value = weather;
   }
   $('#time').onchange = () => { setTime($('#time').value); saveTime(time); };
   $('#weather').onchange = () => { setTime(time, $('#weather').value); saveWeather(weather); };
@@ -229,7 +247,7 @@ async function start() {
     taxi: () => ({}), practice: () => ({ goal, prefer: new Set(practice.via) }),
     tour: () => ({ goal: sightStops.find((s) => s.name === $('#to').value), eager: 1.5 }),
   };
-  const newSession = () => new Session({ net, stops, moto: ride === 'moto', night: isNightFare($('#time').value, new Date().getHours()), trips: Number($('#quota').value), ...goalOf[$('#play').value]() });
+  const newSession = () => new Session({ net, stops, moto: ride === 'moto', night: isNightFare($('#time').value, time === 'flow' ? hour : new Date().getHours()), trips: Number($('#quota').value), ...goalOf[$('#play').value]() });
   function fillStarts() {
     const list = STARTS[$('#play').value];
     $('#from').replaceChildren(...($('#play').value === 'tour' && here ? [new Option(`${here.name}（現在的位置）`, 'here')] : []), ...list.map(([label, i]) => new Option(label, String(i))));
@@ -700,6 +718,7 @@ async function start() {
         if (hit) onHit(hit);
       }
       clock += dt;
+      passTime(dt);
       passing = journal.drive(car, Math.abs(car.speed) * dt) ?? passing;
       traffic.update(car, clock, dt, { path: session.leg.track.lanePath(), side: lamp.side, people: walkers.onRoad, gates: (c) => rail.barriers(c) });
       rail.update(car, dt, traffic.cars);
@@ -726,7 +745,8 @@ async function start() {
       }
       showNav();
       if (!finished && !taxi && here.s >= session.leg.targetM - FINISH_BEFORE_M && here.d < 14) { finished = true; if (session.way.eager > 1) arrived(); openMenu('finished'); }
-      const road = here.d < 12 ? session.leg.track.segmentAt(here.s).name.replace('無名道路', '') : '';
+      const street = here.d < 12 ? session.leg.track.segmentAt(here.s).name.replace('無名道路', '') : '';
+      const road = time === 'flow' ? `${clockText(hour)}${street && '　'}${street}` : street;
       if (road !== shownRoad) { shownRoad = road; $('#road').textContent = road; }
       $('#road').hidden = !road;
       $('#speed strong').textContent = Math.round(Math.abs(car.speed) * 3.6);
@@ -766,7 +786,7 @@ async function start() {
   // 自動試駕檢查用，只有網址加 ?debug 時才有
   if (debug) {
     window.game = {
-      net, world, traffic, trafficScene, walkers, rail, busStops, busScene, renderer, scene, camera, roadSigns, sound, setTime, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
+      net, world, traffic, trafficScene, walkers, rail, busStops, busScene, renderer, scene, camera, roadSigns, sound, setTime, advance, lamp, get hour() { return hour; }, set hour(h) { hour = h; applyMood(true); }, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
       get clock() { return clock; }, set clock(t) { clock = t; }, get nav() { return nav; }, get car() { return car; }, get mode() { return mode; }, place: (p) => place(spawn(p), null), get frames() { return frames; },
       get fps() { return ((frames.length - 1) * 1000) / (frames.at(-1) - frames[0]); },
     };

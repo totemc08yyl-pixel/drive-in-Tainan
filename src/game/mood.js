@@ -25,7 +25,7 @@ export function rainy(m) {
 const WEATHER_KEY = 'tainan-taxi-weather';
 export function savedWeather() { try { return localStorage.getItem(WEATHER_KEY) === 'rain' ? 'rain' : 'clear'; } catch { return 'clear'; } }
 export function saveWeather(v) { try { localStorage.setItem(WEATHER_KEY, v); } catch { /* 存不了就只在這次有效 */ } }
-export function savedTime() { try { const v = localStorage.getItem(KEY); return v === 'now' || v in MOODS ? v : 'day'; } catch { return 'day'; } }
+export function savedTime() { try { const v = localStorage.getItem(KEY); return v === 'now' || v === 'flow' || v in MOODS ? v : 'day'; } catch { return 'day'; } }
 export function saveTime(v) { try { localStorage.setItem(KEY, v); } catch { /* 存不了就只在這次有效 */ } }
 // 依現在的時間挑一種
 export function moodOf(choice, date = new Date()) {
@@ -33,6 +33,32 @@ export function moodOf(choice, date = new Date()) {
   const h = date.getHours() + date.getMinutes() / 60;
   return h >= 6.2 && h < 17 ? 'day' : (h >= 5.3 && h < 6.2) || (h >= 17 && h < 18.7) ? 'dusk' : 'night';
 }
+
+// 時間會走：從下午三點開始，實際一秒是遊戲裡的半分鐘，天色照鐘點在三種光線之間慢慢換
+export const FLOW = { from: 15, minutesPerS: 0.5 };
+const HOURS = [[0, 'night'], [5.3, 'night'], [6.4, 'dusk'], [7.8, 'day'], [16.2, 'day'], [17.8, 'dusk'], [19.1, 'night'], [24, 'night']];
+// 太陽從東邊出來、中午偏南、西邊下山。x 往東，z 往南
+const SUNS = [[5.6, [98, 6, 30]], [6.4, [95, 21, 34]], [9, [72, 78, 38]], [12, [6, 100, 42]], [14.5, [-45, 92, 40]], [16.2, [-80, 55, 37]], [17.8, [-95, 21, 34]], [18.6, [-98, 6, 30]]];
+const [RISE, SET] = [5.6, 18.6];
+const between = (list, h) => { const i = Math.max(1, list.findIndex(([t]) => t >= h)); const [[t0, a], [t1, b]] = [list[i - 1], list[i]]; return [a, b, Math.min(1, Math.max(0, (h - t0) / (t1 - t0)))]; };
+const [c0, c1] = [new THREE.Color(), new THREE.Color()];
+const TINTS = new Set(['horizon', 'middle', 'zenith', 'sunColor', 'sky', 'ground']);
+export function moodAt(hour) {
+  const h = ((hour % 24) + 24) % 24;
+  const [from, to, k] = between(HOURS, h);
+  const [a, b] = [MOODS[from], MOODS[to]];
+  const mix = (x, y) => x + (y - x) * k;
+  const m = {};
+  for (const key of Object.keys(a)) m[key] = TINTS.has(key) ? c0.setHex(a[key]).lerp(c1.setHex(b[key]), k).getHex() : Array.isArray(a[key]) ? a[key].map((v, i) => mix(v, b[key][i])) : mix(a[key], b[key]);
+  const up = h > RISE && h < SET;
+  if (up) { const [p, q, t] = between(SUNS, h); m.sun = p.map((v, i) => v + (q[i] - v) * t); } else m.sun = MOODS.night.sun;
+  // 太陽和月亮交班的時候光線降到零，影子才不會突然換邊
+  m.sunPower *= Math.min(1, Math.abs(h - RISE) / 0.4, Math.abs(h - SET) / 0.4);
+  // 路燈是同時亮、同時關的，招牌早一點
+  m.lamps = h > 6.2 && h < 17.5 ? 0 : Math.max(0.45, m.lamps);
+  return m;
+}
+export const clockText = (hour) => { const m = Math.floor((((hour % 24) + 24) % 24) * 60); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 
 const blank = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat);
 blank.needsUpdate = true;

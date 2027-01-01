@@ -32,6 +32,9 @@ export class Shift {
     Object.assign(this, { stops, plan, quota: trips, random, job, rate: night && job === TAXI ? NIGHT_FARE : job.fare });
   }
 
+  // 時間會走的時候，車資看乘客上車那一刻是不是夜間
+  setNight(on) { if (this.job === TAXI && this.state !== 'ride') this.rate = on ? NIGHT_FARE : TAXI.fare; }
+
   start(car) {
     Object.assign(this, { trips: [], missed: 0, visited: new Set(), state: 'idle', from: null, to: null, leg: null, faults: [] });
     this.#call(car);
