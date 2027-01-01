@@ -13,7 +13,7 @@ import { Coast, railMesh } from './coast.js';
 import { corridor, freewaySigns } from './freeway.js';
 import { parkGround, parkProps } from './parks.js';
 import { parkedAt, parkedObstacles, parkedProps, underCar } from './parked.js';
-import { dogSpots, egretSpots } from './animals.js';
+import { dogSpots, egretSpots, spoonSpots } from './animals.js';
 import { Animals } from './animals-scene.js';
 import { Beacons, roofLights } from './beacons.js';
 import { Campus, campusObstacles } from './campus.js';
@@ -280,7 +280,8 @@ export class World {
     const shops = this.shops?.[key] ?? {};
     // 村子裡沒有名稱、沒有店、也沒標樓高的矮房子，有一部分會做成紅瓦老房子
     const rural = this.ruralAt(key);
-    for (const [n, b] of data.buildings.entries()) {
+    for (const [n, raw] of data.buildings.entries()) {
+      const b = farmed(raw, rural, civic[raw.id]);
       if (b.k === 'roof') continue;
       const p = pairs(b.p);
       if (b.id === STATION_ID) { others.push(p); continue; }
@@ -327,7 +328,7 @@ export class World {
     const dogs = yield* dogSpots(data, (p) => underCar(cars, p, 1) || data.paved(...p) || near.some((q) => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 1.5));
     open.push(...parkProps(this.parks?.[key]), ...placeProps(places), ...parkedProps(cars), ...boardProps(vacant), ...dogs.map(([x, y, a, color]) => ({ kind: 'dog', p: [x, y, -0.03], heading: a, rank: 0, color })), ...freewaySigns(this.freeways?.[key]));
     yield;
-    if (this.tiles.get(key) === entry) { this.props.set(key, open); yield; this.animals.egrets.set(key, egretSpots(data, origin, this.info.tile, (x, y) => track(x, y) || this.hills.height(x, y) > 0.05)); }
+    if (this.tiles.get(key) === entry) { this.props.set(key, open); yield; const busy = (x, y) => track(x, y) || this.hills.height(x, y) > 0.05; this.animals.egrets.set(key, [...egretSpots(data, origin, this.info.tile, busy), ...spoonSpots(data, origin, this.info.tile, busy)]); }
     if (this.rails?.[key]) group.add(railMesh(this.rails[key], origin, look.concrete));
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));
     entry.state = 'done';
@@ -431,6 +432,14 @@ const NO_SIGN = /金爐|廁|涼亭|警衛|守衛|停車|車棚|機房|變電|水
 const PALETTE = [0xd9cfc0, 0xcfc8bd, 0xe3ded3, 0xc9b8a6, 0xbfc4c2, 0xd8c3b4, 0xb9aea0, 0xe6dcc6, 0xc7cdd0];
 const FLOORS = { apartments: [6, 4], hotel: [9, 3], office: [5, 3], commercial: [4, 3], retail: [3, 3], hospital: [6, 2], school: [3, 2], temple: [2, 1], residential: [3, 2], terrace: [3, 2] };
 const hash = (s) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+// 鄉下沒有樓高資料的大房子：沒有名字的多半是鐵皮廠房、雞舍或倉庫，有名字的（展示館、活動中心）多半只有一兩層
+const BIG_M2 = 420;
+export function farmed(b, rural, duty) {
+  if (rural < 6 || b.v || b.h || duty || !['yes', 'retail', 'commercial', 'public', 'civic'].includes(b.k)) return b;
+  const area = Math.abs(b.p.reduce((s, v, i, p) => (i % 2 ? s : s + v * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1]), 0)) / 2;
+  if (area < BIG_M2) return b;
+  return b.n ? { ...b, v: 1 + (hash(b.id) % 2) } : b.k === 'yes' ? { ...b, k: 'industrial', v: 1 + (hash(b.id) % 2) } : b;
+}
 function guessLook(b) {
   const h = hash(b.id);
   const [min, range] = FLOORS[b.k] ?? [2, 3];

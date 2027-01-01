@@ -18,6 +18,18 @@ export function standingEgret() {
   for (const z of [-0.035, 0.035]) parts.push([rod([-0.02, 0.44, z], [0, 0.22, z], 0.009, 4), LEG], [rod([0, 0.22, z], [-0.02, 0, z], 0.008, 4), LEG]);
   return fuse(parts);
 }
+// 黑面琵鷺：黑臉、黑色像湯匙的長嘴、黑腳，比白鷺鷥壯。一半低頭在水裡掃來掃去找魚
+const BLACK = 0x17181a;
+const spoonBill = (x, y, lean) => [at(new THREE.BoxGeometry(0.15, 0.014, 0.022), x + Math.cos(lean) * 0.1, y + Math.sin(lean) * 0.1, 0, { rz: lean }), BLACK];
+const spoonTip = (x, y, lean) => [egg(0.036, 0.008, 0.028, x + Math.cos(lean) * 0.2, y + Math.sin(lean) * 0.2, 0, { rz: lean }), BLACK];
+export function standingSpoonbill(feeding = false) {
+  const parts = [[egg(0.25, 0.135, 0.12, -0.03, 0.47, 0, { rz: feeding ? 0.02 : 0.28 }), WHITE], [egg(0.15, 0.05, 0.075, -0.27, feeding ? 0.45 : 0.39, 0, { rz: feeding ? 0.1 : 0.4 }), WHITE]];
+  const [x, y, lean] = feeding ? [0.4, 0.3, -1.05] : [0.27, 0.78, -0.5];
+  parts.push([tube(feeding ? [[0.14, 0.5, 0], [0.25, 0.5, 0], [0.34, 0.42, 0], [0.39, 0.32, 0]] : [[0.12, 0.53, 0], [0.22, 0.6, 0], [0.2, 0.7, 0], [0.26, 0.78, 0]], 0.036), WHITE]);
+  parts.push([egg(0.058, 0.045, 0.042, x, y, 0, { rz: lean }), WHITE], [egg(0.036, 0.036, 0.036, x + Math.cos(lean) * 0.035, y + Math.sin(lean) * 0.035), BLACK], spoonBill(x, y, lean), spoonTip(x, y, lean));
+  for (const z of [-0.045, 0.045]) parts.push([rod([-0.02, 0.38, z], [0, 0.18, z], 0.012, 4), BLACK], [rod([0, 0.18, z], [-0.02, -0.02, z], 0.011, 4), BLACK]);
+  return fuse(parts);
+}
 // 翅膀：左右各一片，往 z 方向張開
 function wings(span, chord, sweep, color, tip = color) {
   const out = [];
@@ -60,6 +72,7 @@ export class Animals {
     const make = (geometry, material, cap) => { const m = new THREE.InstancedMesh(geometry, material, cap); m.frustumCulled = false; m.count = 1; m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, -60, 0)); parent.add(m); return { mesh: m, cap }; };
     const plain = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.stand = make(standingEgret(), plain, small ? 20 : 60);
+    this.spoons = [false, true].map((feeding) => make(standingSpoonbill(feeding), plain, small ? 14 : 40));
     this.fly = make(flyingEgret(), flapping(13, 0.75), small ? 12 : 30);
     this.flock = make(pigeonShape(), flapping(27, 0.8), small ? 30 : 64);
     this.flock.mesh.setColorAt(0, PIGEONS[0]);
@@ -81,10 +94,12 @@ export class Animals {
     };
     const birds = dark ? [] : this.egrets.update(car, dt, this.reach);
     const near = (b) => Math.hypot(b.x - car.x, b.y - car.y);
-    const still = birds.filter((b) => b.state === 'stand');
+    const still = birds.filter((b) => b.state === 'stand' && b.kind === 'egret');
+    const size = (b) => Math.min(1, (this.reach - near(b)) / 15);
+    for (const [k, set] of this.spoons.entries()) fill(set, birds.filter((b) => b.state === 'stand' && b.kind === 'spoon' && b.n % 2 === k), (b) => { pose.position.set(...to3(b.x, b.y, b.z)); pose.rotation.y = b.facing + Math.sin(this.t * 1.7 + b.n * 2.1) * (k ? 0.35 : 0.05); pose.scale.setScalar(size(b) * (0.95 + (b.n % 7) * 0.03)); });
     if (still.length > this.stand.cap) still.sort((a, b) => near(a) - near(b));
     // 遠一點的慢慢變小，才不會突然冒出來
-    fill(this.stand, still, (b) => { pose.position.set(...to3(b.x, b.y, b.z)); pose.rotation.y = b.facing; pose.scale.setScalar(Math.min(1, (this.reach - near(b)) / 15) * (0.9 + (b.n % 5) * 0.06)); });
+    fill(this.stand, still, (b) => { pose.position.set(...to3(b.x, b.y, b.z)); pose.rotation.y = b.facing; pose.scale.setScalar(size(b) * (0.9 + (b.n % 5) * 0.06)); });
     fill(this.fly, birds.filter((b) => b.state === 'fly'), (b) => { pose.position.set(...to3(b.x, b.y, b.z + 0.5)); pose.rotation.set(0, b.facing, Math.max(0, 0.5 - b.t * 0.15)); });
     fill(this.flock, dark || wet ? [] : flocks(car.x, car.y, this.t, town), (b, i) => { pose.position.set(...to3(b.x, b.y, b.z)); pose.rotation.set(-b.bank, b.heading, 0); this.flock.mesh.setColorAt(i, PIGEONS[Math.floor(b.own * 4)]); });
     this.flock.mesh.instanceColor.needsUpdate = true;

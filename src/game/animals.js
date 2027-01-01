@@ -43,6 +43,49 @@ export function egretSpots(data, [cx, cy], size, taken = () => false) {
   return out;
 }
 
+// 黑面琵鷺：只在七股曾文溪口一帶的魚塭和潟湖，一群一群站在靠岸的淺水裡
+const SPOON = { x: [-19500, -11500], y: [11500, 24500] };
+const SHALLOW = new Set(['fish', 'pond', 'water', 'salt']);
+export function spoonSpots(data, [cx, cy], size, taken = () => false) {
+  if (cx < SPOON.x[0] || cx > SPOON.x[1] || cy < SPOON.y[0] || cy > SPOON.y[1]) return [];
+  const random = seeded((Math.imul(cx | 0, 7919) ^ Math.imul(cy | 0, 5231)) >>> 1 || 1);
+  const roads = data.roads.flatMap((r) => { const p = pairs(r.p); return p.slice(1).map((b, i) => ({ a: p[i], b, half: r.l * 1.5 + 0.5 })); });
+  const solid = [...data.buildings, ...data.filler].map((b) => pairs(b.p));
+  const gap = (q) => roads.reduce((m, s) => Math.min(m, Math.sqrt(gap2(q, s.a, s.b)) - s.half), Infinity);
+  const out = [];
+  for (const a of data.areas) {
+    if (!SHALLOW.has(a.t) && !a.k) continue;
+    const p = pairs(a.p);
+    if (area(p) < 900) continue;
+    // 挑一段離馬路近、開車經過看得到的岸邊，往水裡走幾公尺當這一群的中心
+    let best = null;
+    for (let tries = 0; tries < 14; tries++) {
+      const i = Math.floor(random() * p.length);
+      const [q, r] = [p[i], p[(i + 1) % p.length]];
+      const len = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1;
+      const t = random();
+      const n = [(r[1] - q[1]) / len, -(r[0] - q[0]) / len];
+      const at = [q[0] + (r[0] - q[0]) * t, q[1] + (r[1] - q[1]) * t];
+      const k = within([at[0] + n[0] * 3, at[1] + n[1] * 3], p) ? 1 : -1;
+      const c = [at[0] + n[0] * k * 9, at[1] + n[1] * k * 9];
+      if (!within(c, p)) continue;
+      const g = gap(c);
+      if (g > 16 && g < 70 && (!best || g < best.g)) best = { g, c };
+    }
+    if (!best || random() < 0.35) continue;
+    const facing = random() * Math.PI * 2; // 同一群大致朝同一個方向
+    const want = 7 + Math.floor(random() * 11);
+    for (let n = 0, tries = 0; n < want && tries < want * 5; tries++) {
+      const [d, t] = [Math.sqrt(random()) * 8, random() * Math.PI * 2];
+      const q = [best.c[0] + Math.cos(t) * d, best.c[1] + Math.sin(t) * d * 0.6];
+      if (Math.abs(q[0] - cx) > size / 2 || Math.abs(q[1] - cy) > size / 2 || !within(q, p) || taken(...q) || gap(q) < 6 || solid.some((h) => within(q, h)) || out.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) < 0.9)) continue;
+      out.push([...q, -0.06, facing + (random() - 0.5) * 1.6, 'spoon']);
+      n++;
+    }
+  }
+  return out;
+}
+
 // 趴在門口的狗：[x, y, 面向, 毛色]。貼著店面的角落，不在人行道中間
 export function* dogSpots(data, blocked = () => false) {
   const segs = new Grid();
@@ -73,7 +116,7 @@ export function* dogSpots(data, blocked = () => false) {
 // 白鷺鷥的狀態：站著、飛走、不在。車子靠近才飛
 export class Egrets {
   constructor({ random = Math.random } = {}) { Object.assign(this, { tiles: new Map(), random }); }
-  set(key, spots) { if (spots.length) this.tiles.set(key, spots.map(([x, y, z, facing], n) => ({ x, y, z, facing, home: [x, y, z, facing], n, state: 'stand', t: 0 }))); }
+  set(key, spots) { if (spots.length) this.tiles.set(key, spots.map(([x, y, z, facing, kind = 'egret'], n) => ({ x, y, z, facing, kind, home: [x, y, z, facing], n, state: 'stand', t: 0 }))); }
   drop(key) { this.tiles.delete(key); }
 
   // 回傳附近看得到的鳥
