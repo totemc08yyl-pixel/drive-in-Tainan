@@ -32,6 +32,7 @@ const GROVES = {
   palm: { step: 6, size: [0.85, 1.15], make: 'palm', neat: true },
 };
 const Y = { crop: -0.03, bank: -0.06 };
+export const LOT = [96, 27]; // 一塊田的長寬（公尺），照農地重劃區常見的大小
 const SORTS = [...PARK_SORTS, ...GARDEN, ...THICKET]; // 樹幹和葉子合成一個模型的種類
 const MASK = 256;
 const CELL = 60;
@@ -82,24 +83,45 @@ function* maskOf(data, [cx, cy], size) {
 }
 
 // ---------- 作物：疊好幾層，每層只留下長得到那個高度的部分 ----------
-function cropMaterial(layers) {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+export function cropMaterial(layers) {
+  // 圖層在草地（1）上面、水面（2）和馬路下面
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -6 });
   m.userData.mask = { value: null };
+  m.userData.home = { value: new THREE.Vector2() };
   m.onBeforeCompile = (s) => {
     s.uniforms.mask = m.userData.mask;
+    s.uniforms.home = m.userData.home;
     s.uniforms.sway = light.rainTime;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 soil;\nattribute vec4 crop;\nattribute float tall;\nattribute float level;\nvarying vec3 vSoil;\nvarying vec4 vCrop;\nvarying vec3 vField;')
-      .replace('#include <begin_vertex>', 'vec3 transformed = position;\ntransformed.y += tall * level;\nvSoil = soil; vCrop = crop; vField = vec3(position.xz, level);');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 soil;\nattribute vec4 crop;\nattribute float tall;\nattribute float level;\nvarying vec3 vSoil;\nvarying vec4 vCrop;\nvarying vec3 vField;\nvarying float vTall;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = position;\ntransformed.y += tall * level;\nvSoil = soil; vCrop = crop; vField = vec3(position.xz, level); vTall = tall;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vSoil; varying vec4 vCrop; varying vec3 vField; uniform sampler2D mask;
+      varying vec3 vSoil; varying vec4 vCrop; varying vec3 vField; varying float vTall; uniform sampler2D mask; uniform vec2 home;
       float dice(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
       .replace('#include <color_fragment>', `
       float level = vField.z;
       float taken = texture2D(mask, vec2(vField.x, -vField.y) / 500.0 + 0.5).r;
       float edge = 1.0 - smoothstep(0.1, 0.55, taken);
-      if (level > 0.0 && level > edge) discard;
       vec2 run = vCrop.xy, pace = vCrop.zw;
       vec2 f = vec2(dot(vField.xy, run), dot(vField.xy, vec2(-run.y, run.x)));
+      // 一塊一塊的田：長 ${LOT[0]} 公尺、寬 ${LOT[1]} 公尺，中間是田埂，田頭是水圳。用全地圖的座標算，隔壁分塊才接得起來
+      vec2 w = f + vec2(dot(home, run), dot(home, vec2(-run.y, run.x)));
+      float fine = max(length(vec2(dFdx(f.x), dFdy(f.x))), length(vec2(dFdx(f.y), dFdy(f.y))));
+      const vec2 LOT = vec2(${LOT[0].toFixed(1)}, ${LOT[1].toFixed(1)});
+      w.y += dice(vec2(floor(w.x / LOT.x), 3.0)) * LOT.y;
+      vec2 lot = floor(w / LOT), at_ = w - lot * LOT;
+      vec2 side = min(at_, LOT - at_);
+      float ridge = (1.0 - smoothstep(0.38 - fine, 0.5 + fine, side.y)) * min(1.0, 0.5 / fine);
+      float ditch = (1.0 - smoothstep(1.15 - fine, 1.3 + fine, side.x)) * min(1.0, 1.3 / fine);
+      float bund = max(ridge, ditch);
+      edge = min(edge, 1.0 - bund);
+      if (level > 0.0 ? level > edge : taken > 0.5) discard;
+      // 每塊田的長勢、顏色都不同；有的剛插秧灌著水，有的收割了，菜園有的鋪銀色塑膠布
+      float a_ = dice(lot + run * 7.0), b_ = fract(a_ * 57.3), c_ = fract(a_ * 131.7);
+      bool paddy = vTall > 0.45 && vTall < 0.7, garden = vTall > 0.2 && vTall < 0.4;
+      float grow = mix(paddy ? 0.55 : 0.62, 1.0, b_);
+      vec3 hue = vec3(1.0), earth = vSoil;
+      if (paddy) { hue = mix(vec3(0.84, 1.1, 0.7), vec3(1.26, 1.1, 0.8), c_); if (a_ < 0.1) { grow = 0.3; earth = vec3(0.3, 0.37, 0.4); } else if (a_ > 0.9) { grow = 0.0; earth = vec3(0.34, 0.27, 0.14) * (0.85 + 0.3 * abs(fract(f.y / pace.y) - 0.5) * (1.0 - min(1.0, fine * 3.0))); } }
+      else if (garden) { hue = mix(vec3(0.72, 1.0, 0.86), vec3(1.35, 1.16, 0.66), c_); if (a_ < 0.24) earth = mix(vec3(0.4, 0.42, 0.44), vSoil, smoothstep(0.34, 0.42, abs(fract(f.y / pace.y) - 0.5))); else if (a_ > 0.82) grow = 0.0; }
       // 大片的深淺不同，才不像一整塊地毯
       float patch_ = sin(f.x * 0.11 + sin(f.y * 0.07) * 2.0) * sin(f.y * 0.13 + 1.7) * 0.5 + 0.5;
       vec2 cellAt = f / pace, id = floor(cellAt), q = fract(cellAt) - 0.5;
@@ -109,11 +131,18 @@ function cropMaterial(layers) {
       float leaf = 0.62 + 0.38 * cos(ang * 5.0 + r * 40.0);
       float h = (0.72 + 0.28 * fract(r * 37.3)) * (1.0 - smoothstep(0.1, 0.62, length(q) * (1.55 - leaf * 0.75)));
       float blur = smoothstep(0.22, 0.75, max(fwidth(cellAt.x), fwidth(cellAt.y)));
-      h = mix(h, 0.74, blur);
+      h = mix(h, 0.74, blur) * grow;
       if (level > 0.0 && h < level) discard;
-      float shade_ = level > 0.0 ? 0.5 + level * 0.62 : mix(0.0, 0.92, blur);
-      vec3 plant = vColor.rgb * (0.84 + patch_ * 0.24 + (fract(r * 17.1) - 0.5) * 0.3 * (1.0 - blur));
-      diffuseColor.rgb = level > 0.0 ? plant * shade_ : mix(vSoil * (0.72 + patch_ * 0.3), plant * 0.9, blur * step(0.15, edge));
+      float shade_ = level > 0.0 ? 0.5 + min(1.0, level / max(0.2, grow)) * 0.62 : mix(0.0, 0.92, blur);
+      vec3 plant = vColor.rgb * hue * (0.84 + patch_ * 0.24 + (fract(r * 17.1) - 0.5) * 0.3 * (1.0 - blur));
+      diffuseColor.rgb = level > 0.0 ? plant * shade_ : mix(earth * (0.72 + patch_ * 0.3), plant * 0.9, blur * edge * smoothstep(0.1, 0.55, grow));
+      if (level == 0.0) {
+        // 田埂長草；水圳兩邊是水泥，中間是水
+        vec3 bank = vec3(0.19, 0.235, 0.075) * (0.75 + dice(floor(w * 3.0)) * 0.4 * (1.0 - blur));
+        vec3 canal = mix(vec3(0.035, 0.055, 0.05), vec3(0.4, 0.385, 0.335), smoothstep(0.3, 0.36 + fine, side.x));
+        canal = mix(canal, bank, smoothstep(0.56, 0.62 + fine, side.x));
+        diffuseColor.rgb = mix(diffuseColor.rgb, ditch > ridge ? canal : bank, bund);
+      }
       diffuseColor.rgb *= 1.0 - wetness * 0.25;`);
   };
   m.customProgramCacheKey = () => `crop${layers}`;
@@ -148,6 +177,7 @@ function cropMesh(list, [cx, cy], layers, mask) {
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   material.userData.mask.value = tex;
+  material.userData.home.value.set(cx, -cy);
   const mesh = new THREE.Mesh(g, material);
   mesh.position.set(...to3(cx, cy));
   mesh.receiveShadow = true;
