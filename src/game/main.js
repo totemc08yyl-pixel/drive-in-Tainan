@@ -48,7 +48,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData, places] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places'].map(load));
+  const [info, graph, { stops }, railData, busData, places, rails] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -92,6 +92,9 @@ async function start() {
   const drawMinimap = createMinimap($('#minimap'), world.tiles);
   const fareScene = createFareScene(scene);
   world.places = places;
+  world.rails = rails;
+  // 海岸離市區遠，不必等它
+  load('net/coast').then((c) => world.coast.set(c)).catch((err) => console.warn('海岸資料沒有載入', err));
   const busStops = world.stops = new BusStops(busData);
   const BUSES = phone ? 1 : 2;
   const traffic = new Traffic(net, { count: phone ? 7 : 15, stops: busStops, buses: BUSES });

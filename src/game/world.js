@@ -6,6 +6,7 @@ import { heritageOf } from './heritage.js';
 import { addLandmarks } from './landmarks.js';
 import { CROPS, groundTile, Land, wildAt } from './land.js';
 import { addSignals } from './signal-models.js';
+import { Coast, railMesh } from './coast.js';
 import { covers, placeObstacles } from './places.js';
 import { placeGround, placeProps } from './places-scene.js';
 import { FLOOR } from './houses.js';
@@ -28,8 +29,10 @@ export class World {
     this.city = new City();
     this.tiles = new Map(); // key → { data, group, updateSignals, state }
     this.work = [];
-    const { asphalt, paver, wear } = groundTextures(small);
+    const { asphalt, paver, wear, soil } = groundTextures(small);
     const ground = (color, layer, options) => groundMaterial({ color, layer, detail: asphalt, wear, ...options });
+    // 泥土、草地、沙和水面沒有補丁和人孔蓋
+    const natural = (color, layer, options) => ground(color, layer, { wear: soil, ...options });
     const size = small ? 1024 : 2048;
     // 同一種牆有兩個版本：rich 的窗戶會反光，simple 給低畫質
     this.walls = {
@@ -37,10 +40,13 @@ export class World {
       simple: grounded(new THREE.MeshLambertMaterial({ map: wallTexture(size, false), vertexColors: true }), 'window', WALL_LIGHTS, WALL_SWAPS),
     };
     this.look = {
-      open: ground(0xffffff, 0.5, { grain: 0.8, stain: 0.7, bump: 1.4, vertexColors: true }),
-      green: ground(0x71874f, 1, { grain: 0.95, stain: 0.7, bump: 2 }),
-      water: finish.add(ground(0x2f5563, 2, { grain: 0.1, stain: 0.2, period: 10, bump: 0.12, roughness: 0.12 }), 1),
-      pan: finish.add(ground(0x8a9698, 2, { grain: 0.25, stain: 0.5, period: 9, bump: 0.2, roughness: 0.2 }), 0.8),
+      open: natural(0xffffff, 0.5, { grain: 0.8, stain: 0.7, bump: 1.4, vertexColors: true }),
+      green: natural(0x71874f, 1, { grain: 0.95, stain: 0.7, bump: 2 }),
+      water: finish.add(natural(0x2f5563, 2, { grain: 0.1, stain: 0.2, period: 10, bump: 0.12, roughness: 0.12 }), 1),
+      pan: finish.add(natural(0x8a9698, 2, { grain: 0.25, stain: 0.5, period: 9, bump: 0.2, roughness: 0.2 }), 0.8),
+      sea: finish.add(natural(0x2a5b6c, 2, { grain: 0.1, stain: 0.25, period: 14, bump: 0.2, roughness: 0.1 }), 1),
+      sand: natural(0xcdb98f, 3, { grain: 0.5, stain: 0.4, bump: 0.9 }),
+      foam: natural(0xe6eeec, 4, { grain: 0.5, stain: 0.5, bump: 0.3, roughness: 0.6, transparent: true, opacity: 0.6, depthWrite: false }),
       pavement: ground(0xb3aba0, 3, { detail: paver, period: 2.5, grain: 0.62, stain: 0.35, bump: 0.9, roughness: 0.88 }),
       court: ground(0xffffff, 3, { grain: 0.35, stain: 0.5, bump: 0.5, roughness: 0.85, vertexColors: true }),
       courtTop: ground(0xffffff, 4, { grain: 0.35, stain: 0.5, bump: 0.5, roughness: 0.85, vertexColors: true }),
@@ -50,13 +56,14 @@ export class World {
       text: ground(0xffffff, 6, { map: roadText(), transparent: true, depthWrite: false, grain: 0.2, stain: 0.3, bump: 0.3, roughness: 0.7 }),
       concrete: new THREE.MeshStandardMaterial({ color: 0xa9aaa4, roughness: 0.9, side: THREE.DoubleSide }),
     };
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), ground(0xa39d8b, 0, { grain: 0.7, stain: 0.7, bump: 1.4 }));
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), natural(0xa39d8b, 0, { grain: 0.7, stain: 0.7, bump: 1.4 }));
     this.ground.receiveShadow = true;
     this.object.add(this.ground);
     addLandmarks(this.object, info);
     this.small = small;
     this.land = new Land(this.object, { small });
     this.props = new Props(this.object, { small });
+    this.coast = new Coast(this.object, this.look, { small, sight });
   }
 
   // 切換畫質：路面凹凸和窗戶反光。已經建好的分塊也一起換
@@ -74,7 +81,7 @@ export class World {
     addSignals(below, [at], [0, 0], { ribbon() {} });
     const skirt = new Skirt([0, 0], 0);
     skirt.add([[0, 0], [1, 0], [1, 1], [0, 1]]);
-    below.add(skirt.mesh());
+    below.add(skirt.mesh(), railMesh([[0, 0, 1, 0]], [0, 0], this.look.concrete));
     samples.add(below);
     const free = this.land.sample(samples);
     this.object.add(samples);
@@ -107,6 +114,7 @@ export class World {
     for (const key of this.tiles.keys()) if (!keep.has(key)) this.#drop(key);
     this.props.update(x, y);
     this.rail?.update(x, y, performance.now() / 1000);
+    this.coast.update(x, y);
     this.land.update(x, y, performance.now() / 1000);
   }
 
@@ -122,7 +130,8 @@ export class World {
       entry.data = data;
       this.city.set(key, tileObstacles(data));
       const places = this.places?.[key];
-      if (places) this.city.set(`${key}p`, placeObstacles(places));
+      const rails = this.rails?.[key];
+      if (places || rails) this.city.set(`${key}p`, placeObstacles(places ?? [], rails));
       entry.state = 'building';
       this.work.push({ key, entry, steps: this.#build(key, entry) });
     } catch (err) {
@@ -170,6 +179,9 @@ export class World {
     for (const a of data.areas) if (a.t === 'salt') layers.pan.polygon(pairs(a.p)); else if (!(a.t in CROPS)) (a.k ? layers.water : layers.green).polygon(pairs(a.p));
     yield;
     for (const [n, r] of data.roads.entries()) { const k = Math.floor(r.p.length / 4) * 2; this.#road(r, wildAt(data, origin, this.info.tile, r.p[k], r.p[k + 1]) > 0.6 ? { ...layers, pavement: layers.verge } : layers); if (n % 25 === 24) yield; }
+    // 過河橋護欄到車道之間鋪橋面。第五個數字是寬度，正值在右手邊
+    data.rails = this.rails?.[key];
+    for (const [x1, y1, x2, y2, w] of data.rails ?? []) { const len = Math.hypot(x2 - x1, y2 - y1) || 1; const n = [((y2 - y1) / len) * w, (-(x2 - x1) / len) * w]; layers.pavement.polygon([[x1, y1], [x2, y2], [x2 + n[0], y2 + n[1]], [x1 + n[0], y1 + n[1]]]); }
     entry.updateSignals = addSignals(group, data.signals, origin, layers.white);
     // 機車待轉格
     for (const g of data.signals) {
@@ -214,6 +226,7 @@ export class World {
     const open = props.filter((p) => (p.kind !== 'tree' && p.kind !== 'scooter') || !this.stops?.around(p.p[0], p.p[1], p.kind === 'tree' ? 7 : 5).length && !covers(places, p.p));
     open.push(...placeProps(places));
     if (this.tiles.get(key) === entry) this.props.set(key, open);
+    if (this.rails?.[key]) group.add(railMesh(this.rails[key], origin, look.concrete));
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));
     entry.state = 'done';
   }

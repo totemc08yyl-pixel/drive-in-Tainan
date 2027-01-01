@@ -21,8 +21,10 @@ const off = (p, u, v) => [p.x + Math.cos(p.a) * u - Math.sin(p.a) * v, p.y + Mat
 export const FUEL = { size: [12, 8], columns: [[-3.6, 0], [3.6, 0]], island: [7.6, 1.1] };
 export const fuelScale = (p) => [p.l / FUEL.size[0], p.w / FUEL.size[1]];
 
-export function placeObstacles(list) {
+// rails 是過河橋的護欄，[x1, y1, x2, y2]
+export function placeObstacles(list, rails = []) {
   const out = new Obstacles();
+  for (const [x1, y1, x2, y2] of rails) out.add([[x1, y1], [x2, y2]], { kind: 'bridge', z0: 0, z1: 0.9 });
   for (const p of list) {
     if (p.k === 'lot') for (const c of parkedCars(p)) out.add(rect(c.x, c.y, c.a, ...CAR_BOX), { kind: 'car' });
     else if (p.k === 'fuel') { const [sl] = fuelScale(p); out.add(rect(p.x, p.y, p.a, FUEL.island[0] * sl, FUEL.island[1]), { kind: 'pole' }); if (p.s) out.add(rect(...p.s, 0.3, 1.2), { kind: 'pole' }); }

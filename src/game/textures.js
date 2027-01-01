@@ -97,7 +97,8 @@ function paverDetail(size) {
 }
 // 大範圍的變化：深淺、修補方塊、管線回填、裂縫、人孔蓋和油漬。一張 50 公尺見方
 const MACRO_M = 50;
-function wearTexture(size) {
+// bare 是沒有補丁、裂縫和人孔蓋，只有大片的深淺
+function wearTexture(size, bare = false) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d', { willReadFrequently: true });
@@ -113,6 +114,7 @@ function wearTexture(size) {
     const v = Math.round(random() < 0.7 ? between(78, 104) : between(146, 162));
     wrapped(x, y, turn, () => { g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, 0, long * m, wide * m); g.strokeStyle = 'rgba(48,48,48,.85)'; g.lineWidth = Math.max(1, 0.05 * m); g.strokeRect(0, 0, long * m, wide * m); });
   };
+  if (!bare) {
   for (let i = 0; i < 12; i++) patch(between(1.4, 5), between(1, 2.4), (i % 2) * (Math.PI / 2) + between(-0.05, 0.05));
   for (let i = 0; i < 3; i++) patch(between(12, 24), 0.7, (i % 2) * (Math.PI / 2) + between(-0.02, 0.02));
   g.lineCap = 'round';
@@ -132,6 +134,7 @@ function wearTexture(size) {
     const [x, y] = spot();
     wrapped(x, y, 0, () => { g.fillStyle = 'rgb(84,84,84)'; g.beginPath(); g.arc(0, 0, 0.36 * m, 0, 7); g.fill(); g.strokeStyle = 'rgb(166,166,166)'; g.lineWidth = Math.max(1, 0.06 * m); g.stroke(); });
   }
+  }
   const image = g.getImageData(0, 0, size, size);
   const broad = noise(size, 5, 6, 42);
   for (let i = 0; i < broad.length; i++) { const v = image.data[i * 4] + (broad[i] - 0.5) * 100; image.data[i * 4] = image.data[i * 4 + 1] = image.data[i * 4 + 2] = Math.max(0, Math.min(255, v)); }
@@ -144,7 +147,7 @@ function wearTexture(size) {
 
 let shared = null;
 export function groundTextures(small) {
-  shared ??= { asphalt: asphaltDetail(512), paver: paverDetail(512), wear: wearTexture(small ? 1024 : 2048) };
+  shared ??= { asphalt: asphaltDetail(512), paver: paverDetail(512), wear: wearTexture(small ? 1024 : 2048), soil: wearTexture(512, true) };
   return shared;
 }
 

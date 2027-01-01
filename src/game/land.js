@@ -138,7 +138,9 @@ function cropMesh(list, [cx, cy], layers, mask) {
 
 // ---------- 魚塭和鹽田的土堤 ----------
 const BANK = [[-1.25, 0], [-0.5, 0.5], [0.5, 0.5], [1.15, 0]];
-const TONES = { grass: [0x6f7d48, 0x8d8a63, 0x8f9088], salt: [0x8d8878, 0xa39d8c, 0x8d8b84] };
+// 河岸：靠陸地是草坡，靠水是水泥護坡
+const LEVEE = [[-3.4, 0], [-1, 0.95], [0.5, 0.95], [2.4, 0]];
+const TONES = { river: [0xa9a79c, 0xb6b2a5, 0x74824e], grass: [0x6f7d48, 0x8d8a63, 0x8f9088], salt: [0x8d8878, 0xa39d8c, 0x8d8b84] };
 function* banks(list, origin, mask, size) {
   const [pos, normal, color] = [[], [], []];
   const seen = new Set();
@@ -149,6 +151,8 @@ function* banks(list, origin, mask, size) {
   for (const { p, t } of list) {
     const turn = p.reduce((s, q, i) => { const r = p[(i + 1) % p.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0) > 0 ? 1 : -1;
     const tall = t === 'salt' ? 0.5 : 1;
+    const river = t === 'river';
+    const shape = river ? LEVEE : BANK;
     for (let i = 0; i < p.length; i++) {
       const [a, b] = [p[i], p[(i + 1) % p.length]];
       const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -161,14 +165,14 @@ function* banks(list, origin, mask, size) {
         const [s0, s1] = [(d * k) / parts, (d * (k + 1)) / parts];
         const mid = spot((s0 + s1) / 2);
         // 馬路邊不做；兩池共用的堤只做一次
-        if ([spot(s0), mid, spot(s1)].some(([x, y]) => mask.busy(x, y))) continue;
+        if ([spot(s0), mid, spot(s1)].some(([x, y]) => mask.busy(x, y) || (river && (mask.busy(x + out[0] * 3.6, y + out[1] * 3.6) || mask.busy(x - out[0] * 2.4, y - out[1] * 2.4))))) continue;
         const key = (dx, dy) => `${Math.floor(mid[0] / 3) + dx},${Math.floor(mid[1] / 3) + dy},${Math.round(((Math.atan2(u[1], u[0]) + Math.PI * 2) % Math.PI) / 0.6) % 5}`;
         if ([-1, 0, 1].some((x) => [-1, 0, 1].some((y) => seen.has(key(x, y))))) continue;
         fresh.push(key(0, 0));
-        const row = (s) => BANK.map(([w, h]) => { const q = spot(s); return to3(q[0] - out[0] * w - origin[0], q[1] - out[1] * w - origin[1], Y.bank + h * tall); });
+        const row = (s) => shape.map(([w, h]) => { const q = spot(s); return to3(q[0] - out[0] * w - origin[0], q[1] - out[1] * w - origin[1], Y.bank + h * tall); });
         const [r0, r1] = [row(s0 - 0.3), row(s1 + 0.3)];
         for (let m = 0; m < 3; m++) {
-          const c = tone[t === 'salt' ? 'salt' : 'grass'][m];
+          const c = tone[t === 'salt' || river ? t : 'grass'][m];
           const up = m === 1 ? [0, 1, 0] : (() => { const w = m === 0 ? 1 : -1; const v = to3(out[0] * w * 0.55, out[1] * w * 0.55, 0.83); return v; })();
           const [A, B, D] = [r0[m], r1[m], r1[m + 1]];
           const [e, f] = [[0, 1, 2].map((q) => B[q] - A[q]), [0, 1, 2].map((q) => D[q] - A[q])];
@@ -265,14 +269,14 @@ export class Land {
 
   // 依分塊資料排出作物、土堤和樹。分好幾步做，開車時才不會停頓
   * build(key, data, origin, size, group) {
-    const list = data.areas.filter((a) => a.t);
+    const list = data.areas.filter((a) => a.t).concat(data.areas.filter((a) => a.k === 1 && !a.t && a.p.length > 6).map((a) => ({ t: 'river', p: a.p })));
     if (!list.length) return;
     const mask = maskOf(data, origin, size);
     yield;
     const areas = list.map((a) => ({ t: a.t, p: pairs(a.p) }));
     const crops = areas.filter((a) => CROPS[a.t] && area(a.p) > 30);
     if (crops.length) { const m = cropMesh(crops, origin, this.layers, mask); m.userData.layers = this.layers; group.add(m); yield; }
-    const g = yield* banks(areas.filter((a) => (a.t === 'fish' || a.t === 'pond' || a.t === 'salt') && area(a.p) > 60), origin, mask, size);
+    const g = yield* banks(areas.filter((a) => ((a.t === 'fish' || a.t === 'pond' || a.t === 'salt') && area(a.p) > 60) || (a.t === 'river' && area(a.p) > 900)), origin, mask, size);
     if (g) { const m = new THREE.Mesh(g, this.bank); m.position.set(...to3(...origin)); m.receiveShadow = true; group.add(m); }
     yield;
     const cells = new Map();
