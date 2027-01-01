@@ -8,7 +8,7 @@ import { courtPosts, FUEL, fuelScale, parkedCars, sizeOf } from './places.js';
 import { pointProps, pointShapes } from './point-shapes.js';
 import { at, fuse, rod, roundBox, wheelParts } from './shapes.js';
 import { finish } from './textures.js';
-import { truckParts } from './truck-shape.js';
+import { truckParts, vanParts } from './truck-shape.js';
 
 const FONT = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
 const COLORS = { basketball: [0x3f7a5c, 0xa8523c], volleyball: [0x3f7a5c, 0xb5683e], tennis: [0x3c6f8c, 0x4f8a5f], badminton: [0x3f7a5c, 0x3f7a5c], pickleball: [0x3c6f8c, 0x4f8a5f], soccer: [0x5f8a48, 0x5f8a48] };
@@ -146,7 +146,8 @@ export function placeShapes(small) {
   for (const x of AXLES) for (const z of [-WHEEL.z, WHEEL.z]) for (const [g, c] of wheel) rest.push([at(g.clone(), x, WHEEL.radius, z), c]);
   const cap = small ? 16 : 48;
   const t = truckParts();
-  const cargo = [...t.rest, ...tint(t.head, 0xd9dcd8), ...tint(t.tail, 0x7a1812), ...t.spots.flatMap(([x, y, z]) => wheelParts(0.3, 0.18, { spokes: 0, seg: 12 }).map(([g, c]) => [at(g.clone(), x, y, z), c]))];
+  const still = (t) => [...t.rest, ...tint(t.head, 0xd9dcd8), ...tint(t.tail, 0x7a1812), ...t.spots.flatMap(([x, y, z]) => wheelParts(0.3, 0.18, { spokes: 0, seg: 12 }).map(([g, c]) => [at(g.clone(), x, y, z), c]))];
+  const [cargo, van] = [still(t), vanParts()];
   return [
     { kind: 'parked', part: 'paint', cap, cast: 2, tint: true, near: 0.8, material: finish.paint(0xffffff, { vertexColors: true, metalness: 0.4, roughness: 0.32 }), geometry: fuse(s.paint) },
     { kind: 'parked', part: 'rest', cap, cast: 0, near: 0.8, material: solid, geometry: fuse(rest) },
@@ -154,6 +155,9 @@ export function placeShapes(small) {
     { kind: 'parkedtruck', part: 'rest', cap: cap / 4, cast: 0, near: 0.8, material: solid, geometry: fuse(cargo) },
     { kind: 'parked', part: 'plate', cap, cast: 0, near: 0.4, material: plateMaterial(true), geometry: plateShape('car') },
     { kind: 'parkedtruck', part: 'plate', cap: cap / 4, cast: 0, near: 0.4, material: plateMaterial(true), geometry: plateShape('truck') },
+    { kind: 'parkedvan', part: 'paint', cap: cap / 4, cast: 2, tint: true, near: 0.8, material: finish.paint(0xffffff, { vertexColors: true, metalness: 0.3, roughness: 0.35 }), geometry: fuse(van.paint) },
+    { kind: 'parkedvan', part: 'rest', cap: cap / 4, cast: 0, near: 0.8, material: solid, geometry: fuse(still(van)) },
+    { kind: 'parkedvan', part: 'plate', cap: cap / 4, cast: 0, near: 0.4, material: plateMaterial(true), geometry: plateShape('truck') },
     { kind: 'fuel', cap: 4, cast: 1, material: solid, geometry: fuse(fuel) },
     { kind: 'fuelsign', cap: 4, cast: 1, material: solid, geometry: fuse([[at(new THREE.BoxGeometry(0.2, 4.2, 0.12), 0, 2.1, -0.42), 0x8d9598], [at(new THREE.BoxGeometry(0.2, 4.2, 0.12), 0, 2.1, 0.42), 0x8d9598], [at(new THREE.BoxGeometry(0.24, 3.3, 1.14), 0, 3.35, 0), 0x1d6b57]]) },
     { kind: 'fuelsign', part: 'face', cap: 4, cast: 0, material: finish.add(new THREE.MeshStandardMaterial({ map: priceBoard(), roughness: 0.4 }), 0.3), geometry: (() => { const a = new THREE.PlaneGeometry(1.1, 3.25).rotateY(Math.PI / 2).translate(0.125, 3.35, 0); const b = new THREE.PlaneGeometry(1.1, 3.25).rotateY(-Math.PI / 2).translate(-0.125, 3.35, 0); return fuse([[a, 0xffffff], [b, 0xffffff]], { uv: true }); })() },

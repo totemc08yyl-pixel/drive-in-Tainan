@@ -4,6 +4,7 @@ import { LIT } from './car-model.js';
 import { MOTO } from './physics.js';
 import { ownPlate } from './plates.js';
 import { at, fuse, riderShape, roundBox, SCOOTER, scooterShape, wheelParts } from './shapes.js';
+import { riderLayers } from './rider-look.js';
 import { light } from './mood.js';
 import { contactShadow, finish } from './textures.js';
 
@@ -41,7 +42,14 @@ export function createMotoModel() {
   add([[roundBox(0.44, 0.42, 0.44, 0.05).translate(-0.74, 1.09, 0), 0xd8701f], [at(roundBox(0.012, 0.035, 0.34, 0.005, 1), -0.965, 1.14, 0), 0xe9ebe6], [at(roundBox(0.3, 0.05, 0.3, 0.015, 1), -0.72, 0.87, 0), 0x1b1d1f]], cloth);
   add([[roundBox(0.47, 0.06, 0.47, 0.025).translate(-0.74, 1.32, 0), 0xffffff]], finish.carbon());
 
-  add(rider.arms, cloth);
+  const arms = add(rider.arms, cloth);
+  // 下雨時穿黃色雨衣；車內視角看得到黃色的袖子
+  const RAIN = 0xe2b81c;
+  const cape = add(riderLayers(0.8).cape.map(([g]) => [g, RAIN]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }));
+  const sleeves = add(rider.arms.map(([g, c], i) => [g, i % 3 < 2 ? RAIN : c]), cloth);
+  let [wet, inside] = [false, false];
+  const dress = () => { cape.visible = wet && !inside; arms.visible = !wet; sleeves.visible = wet; };
+  dress();
   const hidden = [add(rider.body, cloth), add(rider.helmet, finish.paint(0xeeede6)), add(rider.visor, finish.glass(0x1a2226))];
 
   const [tyre, ...rim] = wheelParts(SCOOTER.radius, SCOOTER.width, { spokes: 5, seg: 34, rim: 0x8f9699, bar: 0.17 });
@@ -66,7 +74,8 @@ export function createMotoModel() {
     body: lean,
     front,
     eye: new THREE.Vector3(-0.2, 1.52, 0),
-    inside(on) { for (const m of hidden) m.visible = !on; },
+    inside(on) { inside = on; for (const m of hidden) m.visible = !on; dress(); },
+    rain(on) { wet = on; dress(); },
     update(car, dt, lit) {
       for (const w of wheels) w.rotation.z -= (car.speed * dt) / SCOOTER.radius;
       front.rotation.y = car.steer;

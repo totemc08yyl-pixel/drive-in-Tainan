@@ -289,7 +289,7 @@ function shapes() {
 
 const CELL_M = 64;
 // 數量多又細緻的物件，遠處換成簡化版。數字是併點的格子大小（公尺）
-const FAR_CELL = { scooter: 0.08, parked: 0.2, parkedtruck: 0.16, cooler: 0.12, tank: 0.2, pots: 0.12, ubike: 0.08 };
+const FAR_CELL = { scooter: 0.08, parked: 0.2, parkedtruck: 0.16, parkedvan: 0.16, cooler: 0.12, tank: 0.2, pots: 0.12, ubike: 0.08 };
 // 每種物件全地圖只用一組 InstancedMesh，隨車子移動換成附近的那些，繪製次數固定
 // 遠一點就要看得到的高大物件
 const FAR_KINDS = new Set(['tower0', 'tower1', 'tower2', 'tower3', 'pole', 'lamp', 'floodlight', 'scoreboard', 'backstop', 'dugout', 'pin']);

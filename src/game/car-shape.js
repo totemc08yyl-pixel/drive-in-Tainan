@@ -96,6 +96,7 @@ function shell(fine) {
 // 車室：一圈圈往上縮的圓角矩形。前後左右各有幾欄，欄位決定是玻璃還是車柱
 export const STYLES = {
   sedan: { low: { y: 0.9, f: 1.08, r: -1.8, b: 0.795 }, top: { y: 1.4, f: 0.2, r: -1.02, b: 0.61 }, crown: 0.075 },
+  hatch: { low: { y: 0.9, f: 1.1, r: -2.02, b: 0.798 }, top: { y: 1.46, f: 0.27, r: -1.55, b: 0.63 }, crown: 0.075 },
   suv: { low: { y: 0.9, f: 1.04, r: -2.1, b: 0.8 }, top: { y: 1.56, f: 0.22, r: -1.78, b: 0.65 }, crown: 0.08 },
 };
 export function cabinRing({ y, f, r, b }, fine = true) {

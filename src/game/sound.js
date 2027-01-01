@@ -45,6 +45,12 @@ const ENGINES = {
   moto: { ref: 5, wave: { fires: 42, perSecond: 5000 / 60 / 2, tones: [[150, 1, 42], [310, 0.7, 60], [720, 0.35, 90]], hiss: 0.45, uneven: 0.2 }, gain: 0.45, cut: [900, 2800] },
 };
 
+// 垃圾車的音樂：貝多芬〈給愛麗絲〉開頭，[頻率, 幾個十六分音符]。曲子早已是公共財
+const NOTE = { C: -9, D: -7, 'D#': -6, E: -5, 'G#': -1, A: 0, B: 2 };
+const pitch = (name) => 440 * 2 ** ((NOTE[name.slice(0, -1)] + (name.at(-1) - 4) * 12) / 12);
+const TURN = 'E5 D#5 E5 D#5 E5 B4 D5 C5 A4:2 - C4 E4 A4 B4:2 - E4';
+export const TUNE = `${TURN} G#4 B4 C5:2 - E4 ${TURN} C5 B4 A4:4 -:6`.split(' ').map((w) => { const [name, beats = 1] = w.split(':'); return [name === '-' ? 0 : pitch(name), Number(beats)]; });
+
 export class Sound {
   constructor() {
     this.choice = savedSound();
@@ -134,7 +140,7 @@ export class Sound {
   }
 
   // ---------- 每一幀 ----------
-  update(dt, { car, ride, rpm, lit, inside, others, wet, train = 0, bell = 0 }) {
+  update(dt, { car, ride, rpm, lit, inside, others, wet, train = 0, bell = 0, tune = 0 }) {
     if (!this.on || !dt) return;
     if (ride !== this.ride) this.horn(false);
     this.ride = ride;
@@ -166,6 +172,14 @@ export class Sound {
     to(this.train.cut.frequency, 180 + train * 420, 0.2);
     // 平交道的噹噹聲
     if (bell > 0.02 && (this.bellAt = (this.bellAt ?? 0) - dt) <= 0) { this.bellAt = 0.42; this.bellHigh = !this.bellHigh; this.#tone(this.bellHigh ? 720 : 620, 0, 0.38, 0.12 * bell, 'triangle'); this.#tone(this.bellHigh ? 1830 : 1570, 0, 0.2, 0.05 * bell); }
+    // 垃圾車的音樂：照著譜一個音一個音放，越近越大聲
+    if (tune > 0.02 && (this.tuneAt = (this.tuneAt ?? 0) - dt) <= 0) {
+      const [hz, beats] = TUNE[this.note = ((this.note ?? -1) + 1) % TUNE.length];
+      this.tuneAt += beats * 0.17;
+      if (this.tuneAt < -0.3) this.tuneAt = 0;
+      const loud = tune ** 1.6 * (inside && ride === 'car' ? 0.55 : 1);
+      if (hz) { this.#tone(hz, 0, 0.16 + beats * 0.16, 0.05 * loud, 'square'); this.#tone(hz * 2, 0, 0.12 + beats * 0.1, 0.035 * loud, 'triangle'); }
+    }
     const near = others.map((o) => ({ o, d: Math.hypot(o.x - car.x, o.y - car.y) })).sort((a, b) => a.d - b.d);
     this.others.forEach((voice, i) => {
       const it = near[i];

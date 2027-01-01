@@ -230,6 +230,7 @@ async function start() {
     light.wetness.value = mood.wet ?? 0;
     light.wetLow.value.setHex(mood.horizon); light.wetHigh.value.setHex(mood.middle);
     rain.set(weather === 'rain', dark);
+    models.moto.rain(weather === 'rain');
     scene.fog.near = SIGHT_M * (mood.wet ? 0.1 : 0.22);
     scene.fog.far = SIGHT_M * (mood.wet ? 0.86 : 1);
     sky.setMood(mood);
@@ -792,7 +793,7 @@ async function start() {
     if (Math.hypot(car.x - treesAt[0], car.y - treesAt[1]) > 15) { treesAt = [car.x, car.y]; trees = world.props.trees(car.x, car.y); }
     particles.update(mode === 'driving' && !waiting ? dt : 0, { car, z: car.z, moto: ride === 'moto', off: nav.off, trees, height: renderer.domElement.height, wet: weather === 'rain' });
     if (mode !== 'paused' && !waiting) { light.rainTime.value = (light.rainTime.value + dt) % 600; rain.update(dt, { car, z: car.z, inside: first && mode === 'driving', moto: ride === 'moto', height: renderer.domElement.height }); }
-    if (mode === 'driving' && !waiting) sound.update(dt, { train: Math.max(0, ...rail.trains.map((t) => (t.near < 160 ? (1 - t.near / 160) ** 1.5 * Math.min(1, t.speed / 20) : 0))), bell: Math.max(0, ...rail.gates.map((g) => (g.closed ? 1 - Math.hypot(g.x - car.x, g.y - car.y) / 110 : 0))), car, ride, rpm: ride === 'moto' ? scooterRpm() : engineRpm(), lit: lamp.lit, inside: first, others: traffic.cars, wet: weather === 'rain' });
+    if (mode === 'driving' && !waiting) sound.update(dt, { train: Math.max(0, ...rail.trains.map((t) => (t.near < 160 ? (1 - t.near / 160) ** 1.5 * Math.min(1, t.speed / 20) : 0))), bell: Math.max(0, ...rail.gates.map((g) => (g.closed ? 1 - Math.hypot(g.x - car.x, g.y - car.y) / 110 : 0))), tune: Math.max(0, ...traffic.cars.map((c) => (trafficScene.bin(c) ? 1 - Math.hypot(c.x - car.x, c.y - car.y) / 130 : 0))), car, ride, rpm: ride === 'moto' ? scooterRpm() : engineRpm(), lit: lamp.lit, inside: first, others: traffic.cars, wet: weather === 'rain' });
     const t = owed / STEP;
     if (!$('#hud').hidden) drawMinimap(car, session.leg, dt, session.shift?.target?.atM);
     render({

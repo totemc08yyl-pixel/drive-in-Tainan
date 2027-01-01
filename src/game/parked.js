@@ -55,7 +55,7 @@ export function* parkedAt(data, [cx, cy], size, { keep = [], taken = () => false
           for (let m = 0; m < (nose ? many : 1); m++) {
             const [color, flip, slip, kind] = [random(), random(), random(), random()];
             const along = s + m * 2.7;
-            const c = { x: a[0] + u[0] * along - u[1] * off, y: a[1] + u[1] * along + u[0] * off, a: road + (nose ? Math.PI / 2 : 0) + (flip < 0.5 ? Math.PI : 0) + (slip - 0.5) * 0.07, color: Math.floor(color * 8), truck: kind < 0.16, row: nose ? `${k}_${i}_${side}` : null };
+            const c = { x: a[0] + u[0] * along - u[1] * off, y: a[1] + u[1] * along + u[0] * off, a: road + (nose ? Math.PI / 2 : 0) + (flip < 0.5 ? Math.PI : 0) + (slip - 0.5) * 0.07, color: Math.floor(color * 8), truck: kind < 0.16, van: kind >= 0.16 && kind < 0.3, row: nose ? `${k}_${i}_${side}` : null };
             if (what < 0.8 && fits(c)) out.push(c);
           }
           s += (nose ? many * 2.7 : 5) + 3 + gap * 14;
@@ -72,4 +72,4 @@ export function parkedObstacles(cars) {
   for (const c of cars) out.add(rect(c.x, c.y, c.a, ...CAR_BOX), { kind: 'car' });
   return out;
 }
-export const parkedProps = (cars) => cars.map((c) => ({ kind: c.truck ? 'parkedtruck' : 'parked', p: [c.x, c.y, 0], heading: c.a, rank: 0, color: c.color }));
+export const parkedProps = (cars) => cars.map((c) => ({ kind: c.truck ? 'parkedtruck' : c.van ? 'parkedvan' : 'parked', p: [c.x, c.y, 0], heading: c.a, rank: 0, color: c.color }));
