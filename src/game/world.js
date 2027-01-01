@@ -39,7 +39,7 @@ import { curbs, slows } from './road-paint.js';
 import { buildStreet, Props, streetLooks } from './street.js';
 import { finish, grounded, groundMaterial, groundTextures } from './textures.js';
 import { WALL, WALL_LIGHTS, WALL_SWAPS, wallShine, wallTexture } from './walls.js';
-import { SCHOOL_WALLS } from './towers.js';
+import { officeColor, SCHOOL_WALLS } from './towers.js';
 import { byWayside, waysideObstacles, waysideProps, waysides } from './wayside.js';
 import { City, pairs, tileKey, tileObstacles, tilesAround } from './tiles.js';
 
@@ -361,7 +361,9 @@ export class World {
       else if (HUBS.includes(make)) height = hubHeight(make, raw);
       else if (OFFICES.includes(make)) [floors, height] = officeSize(make, b, floors);
       const style = duty && styleOf(b, p) !== 'tower' ? 'civic' : styleOf(b, p);
-      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name: make === 'hsr' ? '高鐵臺南站' : name, make, duty, shops: shops[b.id], v: b.v, k: b.k, posts: canopy ? canopyPosts(p, data.roads) : null, solar: canopy && this.solar?.roofs.includes(b.id), rural: style === 'row' && !name && !duty && !shops[b.id] && !(b.v > 1) && !(b.h > 5) ? rural : 0 });
+      const look = lookOf(b, style, floors);
+      if (look === WALL.office) color = officeColor(p);
+      houses.push({ p, id: b.id, floors, height, color, style, look, name: make === 'hsr' ? '高鐵臺南站' : name, make, duty, shops: shops[b.id], v: b.v, k: b.k, posts: canopy ? canopyPosts(p, data.roads) : null, solar: canopy && this.solar?.roofs.includes(b.id), rural: style === 'row' && !name && !duty && !shops[b.id] && !(b.v > 1) && !(b.h > 5) ? rural : 0 });
       if (make !== 'onfort' && make !== 'lookout' && !canopy) skirt.add(p);
       if (n % 20 === 19) yield;
     }

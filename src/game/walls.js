@@ -108,7 +108,12 @@ export const WALL_SWAPS = [
   ['#include <map_fragment>', `float wallKind = floor((1.0 - vColor.a) * 3.0 + 0.5);
     vec2 wallUv = (fract(vMapUv) + vec2(mod(wallKind, 2.0), 1.0 - floor(wallKind * 0.5))) * 0.5;
     vec2 wallDx = dFdx(vMapUv) * 0.5, wallDy = dFdy(vMapUv) * 0.5;
-    diffuseColor *= textureGrad(map, wallUv, wallDx, wallDy);`],
+    vec4 wallPick = textureGrad(map, wallUv, wallDx, wallDy);
+    diffuseColor *= wallPick;
+    // 玻璃不跟著牆色走，磚紅色的樓才不會變成咖啡色玻璃。偏藍的就是玻璃；辦公大樓的整排窗連窗簾一起算
+    float wallPane = smoothstep(0.84, 0.7, wallPick.r / max(wallPick.b, 0.001));
+    if (wallKind > 0.5 && wallKind < 1.5) { vec2 wallCell = vMapUv * ${CELLS.toFixed(1)}; float wallY = fract(wallCell.y); wallPane = mix(step(0.23, wallY) * step(wallY, 0.865), wallPane, smoothstep(0.35, 1.0, max(fwidth(wallCell.x), fwidth(wallCell.y)))); }
+    diffuseColor.rgb /= mix(vec3(1.0), max(vColor.rgb, vec3(0.08)), wallPane * 0.85);`],
   ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * textureGrad(roughnessMap, wallUv, wallDx, wallDy).g;'],
   ['#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * textureGrad(metalnessMap, wallUv, wallDx, wallDy).b;'],
 ];

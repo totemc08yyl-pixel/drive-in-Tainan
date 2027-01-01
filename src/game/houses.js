@@ -261,7 +261,7 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
   const flatCap = (poly) => cap[0].add(poly.map((p) => [...p, top]), [0, 0, 1], poly.map((p) => [(p[0] - pts[0][0]) / cap[2], (p[1] - pts[0][1]) / cap[2]]), cap[1]);
   if (plant && square && area * area > 120 ** 2) ridges(); else if (square) flatCap(pts); else for (const t of THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(...p)), [])) flatCap(t.map((k) => pts[k]));
 
-  if (big) { relief({ b, pts, edges, out, top, small }); topside({ b, pts, edges, out, add, top, small, within }); }
+  if (big) { relief({ b, pts, edges, out, top, small, FLOOR }); topside({ b, pts, edges, out, add, top, small, within }); }
 
   // 鐵皮廠房的斜屋頂：太寬就好幾棟並排，有的是一邊採光的鋸齒屋頂；屋脊上有通風球，坡面有透光的長條
   function ridges() {
@@ -431,7 +431,7 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
     const s1 = s0 + width;
     const heading = Math.atan2(e.n[1], e.n[0]);
     const prop = (kind, s, d, h, options) => add(kind, e.P(s, d, h), heading, { rank: random(), ...options });
-    const tall = b.floors > 6;
+    const tall = b.floors > 6 || (b.look === WALL.office && b.floors > 3); // 辦公大樓從四樓起就不用透天厝的窗戶
     if (tall) { windows(e, s0, s1, FLOOR, top, b.floors - 1); balconies(e, s0, s1); } else wall(out.tile, e, s0, s1, 0, FLOOR, top, color, TILE);
     const strip = (d0, d1, h, up, c, unit) => out.cement.add([e.P(s0, d0, h), e.P(s1, d0, h), e.P(s1, d1, h), e.P(s0, d1, h)], [0, 0, up], [[s0 / unit, d0 / unit], [s1 / unit, d0 / unit], [s1 / unit, d1 / unit], [s0 / unit, d1 / unit]], c);
     // 騎樓：柱子、天花板、墊高的地坪
@@ -533,7 +533,7 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
   }
   // 屋頂的鐵皮加蓋和水塔。只有方正的房子才加蓋
   function roof(e, s0, width) {
-    if (!square || b.floors > 6 || edges.find((x) => x.street) !== e) return;
+    if (!square || b.floors > 6 || (b.look === WALL.office && b.floors > 3) || edges.find((x) => x.street) !== e) return;
     const depth = edges[(edges.indexOf(e) + 1) % 4].len;
     const { P } = e;
     if (random() < 0.55 && depth > 7 && width > 3.2 && width < 15) {

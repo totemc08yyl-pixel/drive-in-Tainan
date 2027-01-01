@@ -14,13 +14,69 @@ const DECKS = [0xb9b5aa, 0xa9a79f, 0x86a08c, 0xb08672, 0xc4beb0].map(c);
 const ACCENTS = [0xa4553f, 0x4f7a66, 0x5b7fa0, 0xc39a4a, 0x8a8f91].map(c);
 // 校舍的牆色：白、米黃、二丁掛磚色、淺灰
 export const SCHOOL_WALLS = [0xe9e5da, 0xe2d5bb, 0xd0a48e, 0xd9dcda, 0xe6ddca, 0xc4937c];
+// 辦公和商業大樓的牆色：白、淺灰、米色磚、紅磚、藍灰、深灰
+const OFFICE_WALLS = [0xece9e1, 0xc3c6c6, 0xd6c2a2, 0xb78a72, 0x9fb0ba, 0x8b9294, 0xe2d9c6].map(c);
+const PANE = [0x54788a, 0x4b7f86, 0x5b6f86, 0x6d7f80].map(c);
+export const officeColor = (pts) => OFFICE_WALLS[Math.floor(diceOf(pts, 59)() * OFFICE_WALLS.length)];
+// 立面：0 直條柱、1 外框格子、2 玻璃帷幕、3 橫條遮陽板
+export const officeFace = (pts) => Math.floor(diceOf(pts, 61)() * 4);
 const spanOf = (pts) => pts.reduce((s, a, i) => { const e = pts[(i + 1) % pts.length]; return s + a[0] * e[1] - e[0] * a[1]; }, 0) / 2;
 const diceOf = (pts, n) => seeded(Math.round(Math.abs(pts[0][0] * 23 + pts[0][1] * 71)) + n);
 
 export const deckOf = (b, pts) => DECKS[Math.floor(diceOf(pts, 41)() * DECKS.length)];
 
+// 辦公、商業大樓：二樓以上加上立面，窗戶對齊貼圖的格子
+function offices({ b, pts, edges, out, top, small, FLOOR }) {
+  if (b.floors < 4 || pts.length > 60) return;
+  const kind = officeFace(pts);
+  const dice = diceOf(pts, 67);
+  const own = b.color ?? T.white;
+  const trim = dice() < 0.5 ? T.white : own.clone().lerp(new THREE.Color(0xffffff), 0.35);
+  const glass = PANE[Math.floor(dice() * PANE.length)];
+  for (const e of edges) {
+    if (e.len < 5 || e.party) continue;
+    // 臨路那一面的一樓是店面，樓層線從一樓頂算起；其他面從地面算起，和貼圖一致
+    const z0 = e.street ? FLOOR : (top + 0.3) / b.floors - 0.3;
+    const step = (top - z0) / (b.floors - 1);
+    const level = (f) => z0 + (f - 1) * step; // 第 f 層的頂、第 f+1 層的地板
+    const bar = (lo, hi, deep, tone, under = true) => {
+      out.paint.add([e.P(0, -deep, lo), e.P(e.len, -deep, lo), e.P(e.len, -deep, hi), e.P(0, -deep, hi)], e.n, UV, tone);
+      if (deep < 0.1) return;
+      out.paint.add([e.P(0, 0, hi), e.P(e.len, 0, hi), e.P(e.len, -deep, hi), e.P(0, -deep, hi)].reverse(), [0, 0, 1], UV, tone);
+      if (under) out.paint.add([e.P(0, 0, lo), e.P(e.len, 0, lo), e.P(e.len, -deep, lo), e.P(0, -deep, lo)], [0, 0, -1], UV, tone);
+    };
+    const post = (s, w, deep, tone, lo = z0, hi = top) => {
+      const [a, z] = [Math.max(0, s - w / 2), Math.min(e.len, s + w / 2)];
+      out.paint.add([e.P(a, -deep, lo), e.P(z, -deep, lo), e.P(z, -deep, hi), e.P(a, -deep, hi)], e.n, UV, tone);
+      if (deep < 0.1) return;
+      out.paint.add([e.P(a, 0, lo), e.P(a, -deep, lo), e.P(a, -deep, hi), e.P(a, 0, hi)], e.left, UV, tone);
+      out.paint.add([e.P(z, -deep, lo), e.P(z, 0, lo), e.P(z, 0, hi), e.P(z, -deep, hi)], e.right, UV, tone);
+    };
+    const cells = Math.max(1, Math.round(e.len / 3.2));
+    const at = (i) => (i * e.len) / cells;
+    if (kind === 0) {
+      for (let i = 0; i <= cells * (small ? 1 : 2); i++) post(at(small ? i : i / 2), i % 2 && !small ? 0.22 : 0.42, 0.34, trim);
+      bar(z0 - 0.1, z0 + 0.35, 0.4, trim); bar(top - 0.5, top, 0.4, trim);
+    } else if (kind === 1) {
+      for (let i = 0; i <= cells; i += 2) post(Math.min(at(i), e.len), 0.7, 0.4, trim);
+      for (let f = 1; f <= b.floors; f++) bar(level(f) - (f === b.floors ? 0.5 : 0.28), level(f) + (f === b.floors ? 0 : 0.28), 0.36, trim);
+    } else if (kind === 2) {
+      // 樓板的位置也包上玻璃，再加細的金屬框
+      for (let f = 1; f <= b.floors; f++) bar(f === 1 ? z0 : level(f) - step * 0.16, Math.min(top, level(f) + step * 0.26), 0.05, glass, false);
+      for (let i = 0; i <= cells; i++) post(at(i), 0.12, 0.13, T.leg);
+      for (let f = 1; f < b.floors; f++) bar(level(f) - 0.04, level(f) + 0.04, 0.11, T.leg, false);
+      post(0.45, 0.9, 0.16, trim); post(e.len - 0.45, 0.9, 0.16, trim);
+    } else {
+      for (let f = 1; f < b.floors; f++) { const z = level(f) + step * 0.86; bar(z, z + 0.16, 0.75, trim); }
+      post(0.9, 1.8, 0.2, own); post(e.len - 0.9, 1.8, 0.2, own);
+      if (e.len > 24) post(e.len * 0.5, 2.4, 0.24, trim);
+    }
+  }
+}
+
 // 校舍：每層樓板和柱子凸出來，沒有臨路的也有一個入口
-export function relief({ b, pts, edges, out, top, small }) {
+export function relief({ b, pts, edges, out, top, small, FLOOR }) {
+  if (b.look === WALL.office) { offices({ b, pts, edges, out, top, small, FLOOR }); return; }
   if (b.look !== WALL.corridor || b.floors > 12 || pts.length > 70) return;
   const dice = diceOf(pts, 43);
   // 同一個校園用同一個顏色
