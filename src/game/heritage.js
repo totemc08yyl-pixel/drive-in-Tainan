@@ -13,6 +13,7 @@ import { shedOf, sheds } from './sheds.js';
 import { STORES, storeOf, stores } from './stores.js';
 import { HUBS, hubOf, hubs } from './hubs.js';
 import { OFFICES, offices } from './offices.js';
+import { prefecture } from './prefecture.js';
 import { PUBLICS, publicOf, publics } from './publics.js';
 import { seeded } from './textures.js';
 import { zeelandia } from './zeelandia.js';
@@ -373,20 +374,7 @@ export function build(b, { roads, out, add }) {
       turned(c, [[2, 17.3], [2, 19.6]], 16, C.white); turned(c, [[2.5, 19.5], [1.3, 21.1], [0.05, 23]], 16, ROOFS[2]);
     },
     fort: () => fort({ ...kit, C }),
-    // 磚紅色的兩層洋樓，斜屋頂加圓頂塔樓
-    mansard() {
-      prism(p, -0.3, 9.3, C.brick, out.tile, null);
-      for (const z of [0.5, 4.3, 8.5]) { const q = inset(p, -0.08); prism(q, z, 0.45, C.white, out.paint, null); }
-      openings(p, 1.4, 1.4, 2.3, 3.4, null, C.white); openings(p, 5.3, 1.4, 2.3, 3.4, null, C.white);
-      slopes(inset(p, -0.5), 9, 2.6, 3.8, C.slate);
-      const town = [-2086, 7932]; // 塔樓朝圓環
-      const near = [...p].sort((a, e) => Math.hypot(a[0] - town[0], a[1] - town[1]) - Math.hypot(e[0] - town[0], e[1] - town[1]));
-      const spots = [near[0], near.find((a) => Math.hypot(a[0] - near[0][0], a[1] - near[0][1]) > 9)].filter(Boolean);
-      for (const s of spots) { turned(s, [[3, -0.3], [3, 11.5]], 16, C.brick, out.tile); for (const z of [4.3, 8.6, 11.2]) turned(s, [[3.15, z], [3.15, z + 0.5]], 16, C.white); turned(s, [[3.5, 11.6], [3.2, 13.2], [2.3, 14.8], [1, 15.8], [0.35, 16], [0.3, 17.4], [0.02, 18.2]], 16, C.slate); }
-      const m = spots.length > 1 ? [(spots[0][0] + spots[1][0]) / 2, (spots[0][1] + spots[1][1]) / 2] : spots[0];
-      const d = [town[0] - m[0], town[1] - m[1]]; const l = Math.hypot(...d);
-      if (b.name) add('plaque', [m[0] + (d[0] / l) * 3.4, m[1] + (d[1] / l) * 3.4, 7.6], Math.atan2(d[1], d[0]), { text: `plain0:${b.name}`, wide: 5, rank: 0 });
-    },
+    mansard: () => prefecture(kit),
     // 白色古典外觀：柱廊、山牆和圓頂
     museum: () => palace(kit),
     // 原臺南測候所：十八角形的平房，中間一支白色圓塔
