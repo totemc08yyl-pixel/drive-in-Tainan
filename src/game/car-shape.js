@@ -188,6 +188,33 @@ export function carShape({ style = 'sedan', fine = true } = {}) {
   out.cabin.push([at(round(0.14, 0.36, 1.16, 0.055), -1.2, 1.03, 0, { rz: 0.3 }), grey]);
   return out;
 }
+// 右後車門，上下車時才換上：打開的門板、門框、玻璃，以及門後面的深色門洞。門的座標以鉸鏈為原點
+export const HINGE = [-0.365, 0.86];
+export function rearDoor() {
+  const [grey, black] = [0x4a4d50, 0x0b0c0d];
+  const back = curve([[0.24, -0.885], [0.42, -0.9], [0.66, -1.05], [0.78, -1.22], [0.87, -1.285]]);
+  const rows = (lift, flip) => Array.from({ length: 9 }, (_, i) => {
+    const y = 0.245 + (0.62 * i) / 8;
+    const line = Array.from({ length: 8 }, (_, j) => { const x = HINGE[0] + ((back(y) - HINGE[0]) * j) / 7; return [x, y, side(x, y) + lift]; });
+    return flip ? line.reverse() : line;
+  });
+  const local = (r) => r.map((line) => line.map(([x, y, z]) => [x - HINGE[0], y, z - HINGE[1]]));
+  const sheet = (r) => loft(r, { close: false, caps: false });
+  const z = (y) => 0.8 - ((y - 0.9) / 0.5) * 0.185 - HINGE[1];
+  const frame = [[-0.01, 0.88], [-0.01, 1.35], [-0.56, 1.35], [-0.66, 1.29], [-0.91, 0.9]];
+  const bar = frame.slice(1).map((b, i) => [rod([frame[i][0], frame[i][1], z(frame[i][1])], [b[0], b[1], z(b[1])], 0.018, 6), black]);
+  const pane = [frame[0], frame[1], frame[2], frame[3], frame[4]].map(([x, y]) => [x, y, z(y)]);
+  const glass = new THREE.BufferGeometry();
+  glass.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3, 0, 3, 4, 2, 1, 0, 3, 2, 0, 4, 3, 0].flatMap((i) => pane[i]), 3));
+  glass.computeVertexNormals();
+  const edge = rows(-0.02).map((l) => l.at(-1)).map(([x, y, w]) => [x - HINGE[0], y, w - HINGE[1]]);
+  return {
+    paint: [[sheet(local(rows(0.004))), 0xffffff], [sheet(local(rows(0.004, true))), 0xffffff]],
+    trim: [[sheet(local(rows(-0.055))), grey], [sheet(local(rows(-0.055, true))), grey], [tube(edge, 0.03), black], ...bar, [at(roundBox(0.34, 0.05, 0.05, 0.02), -0.42, 0.66, -0.06), black]],
+    glass: [[glass, 0xffffff]],
+    hole: [[sheet(rows(0.007)), black], [sheet(rows(0.007, true)), black]],
+  };
+}
 export function driverShape(fine = true) {
   const ball = (r, ...a) => new THREE.SphereGeometry(r, fine ? 16 : 9, fine ? 12 : 6, ...a);
   return [

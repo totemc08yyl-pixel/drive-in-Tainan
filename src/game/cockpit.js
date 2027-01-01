@@ -10,7 +10,8 @@ const V = (...p) => new THREE.Vector3(...p);
 // 後照鏡：在鏡子的位置往後拍一張，左右相反貼到鏡面上。每次只更新一面，負擔才小
 class Mirror {
   // eye 是拍攝位置（車身座標），turn 是往外側偏的角度
-  constructor({ geometry, eye, turn = 0, tilt = -0.03, fov, aspect, size, parent, frame }) {
+  constructor({ geometry, eye, turn = 0, tilt = -0.03, fov, aspect, size, parent, frame, cabin = false }) {
+    this.cabin = cabin; // 從車內往後看，拍得到後座
     this.target = new THREE.WebGLRenderTarget(Math.round(size * aspect), size, { type: THREE.HalfFloatType, samples: 2 });
     this.camera = new THREE.PerspectiveCamera(fov, aspect, 0.25, 420);
     this.camera.position.copy(eye);
@@ -134,7 +135,7 @@ function carCockpit(body) {
   body.add(group);
 
   const mirrors = [
-    new Mirror({ geometry: at(pane(0.245, 0.062, 0.018), 0.2485, 1.28, -0.0035, { rz: -0.1, ry: -0.17 }), eye: V(-1.9, 1.24, 0), fov: 15, aspect: 3.95, size: 144, tilt: -0.035, parent: body, frame: group }),
+    new Mirror({ geometry: at(pane(0.245, 0.062, 0.018), 0.2485, 1.28, -0.0035, { rz: -0.1, ry: -0.17 }), eye: V(0.3, 1.35, 0), fov: 15, aspect: 3.95, size: 160, tilt: -0.05, parent: body, frame: group, cabin: true }),
     new Mirror({ geometry: at(pane(0.18, 0.098, 0.03), 0.763, 1.02, -0.985), eye: V(0.72, 1.02, -1.02), turn: -0.14, fov: 24, aspect: 1.84, size: 160, tilt: -0.06, parent: body }),
     new Mirror({ geometry: at(pane(0.18, 0.098, 0.03), 0.763, 1.02, 0.985), eye: V(0.72, 1.02, 1.02), turn: 0.14, fov: 24, aspect: 1.84, size: 160, tilt: -0.06, parent: body }),
   ];
@@ -198,7 +199,7 @@ export function createCockpit(kind, model) {
       const pick = list[(rich ? turn : turn / 3) % list.length];
       const auto = renderer.shadowMap.autoUpdate;
       renderer.shadowMap.autoUpdate = false;
-      model.inside(false);
+      model.inside(false, pick.cabin);
       group.visible = false;
       const mine = model.hideInMirror ?? [];
       for (const m of mine) m.visible = false;

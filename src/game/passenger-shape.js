@@ -22,7 +22,7 @@ function bent(g, side) {
 }
 
 // 回傳五個幾何：身體、左右腿（原點在髖關節）、左右手（原點在肩膀）
-export function passengerParts({ kind, look }) {
+function pieces({ kind, look }, sit = false) {
   const pick = (list, k) => list[(look >>> k) % list.length];
   const [skin, top, pants, shoe] = [pick(SKIN, 1), pick(TOPS[kind], 3), pick(PANTS[kind], 6), SHOE[kind] ?? 0x3a332e];
   const woman = kind === 'shopper' || (look >>> 9) % 2 === 0;
@@ -51,6 +51,7 @@ export function passengerParts({ kind, look }) {
   const sleeve = kind === 'office' || kind === 'elder';
   const arm = () => [[ball(0.058, 0, -0.005, 0, [1, 0.95, 0.95]), top], [limb(0.058, sleeve ? 0.05 : 0.061, 0, sleeve ? -0.25 : -0.21), top], ...(sleeve ? [[ball(0.05, 0, -0.25, 0), top], [limb(0.05, 0.036, -0.25, -0.51), top]] : [[limb(0.041, 0.038, -0.2, -0.28), skin], [ball(0.038, 0, -0.28, 0), skin], [limb(0.038, 0.027, -0.28, -0.53), skin]]), [ball(0.042, 0.01, -0.55, 0, [1, 1.2, 0.7]), skin]];
   const [left, right] = [arm(), arm()];
+  if (sit) { if (kind === 'office' && !woman) body.push([block(0.012, 0.26, 0.05, 0.005, 0.122, 1.24, 0), pick([0x8c2f33, 0x2c4470, 0x3c5a48], 7)]); return { body, left, right }; }
 
   if (kind === 'student') { // 書包背在背後
     body.push([block(0.15, 0.4, 0.3, 0.05, -0.2, 1.2, 0), pick([0x2f4a6b, 0x23272b, 0x8c3a35, 0x3f6a50], 5)], [block(0.05, 0.2, 0.22, 0.02, -0.285, 1.12, 0), 0x1f2428]);
@@ -71,7 +72,18 @@ export function passengerParts({ kind, look }) {
     body.push([block(0.07, 0.075, 0.12, 0.015, 0.15, 1.16, 0), 0x1c1e20], [at(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 12), 0.2, 1.16, 0, { rz: Math.PI / 2 }), 0x2c3034]);
     for (const z of [0.06, -0.06]) body.push([rod([0.13, 1.19, z], [0.04, 1.42, z * 1.4], 0.008, 5), 0x1c1e20]);
   }
-  return [body, leg(0), leg(0), left, right].map((g) => fuse(g)).map((g, i) => (i < 3 ? g : bent(g, i === 3 ? -1 : 1)));
+  return { body, legs: [leg(0), leg(0)], left, right };
+}
+export function passengerParts(who) {
+  const { body, legs, left, right } = pieces(who);
+  return [body, ...legs, left, right].map((g) => fuse(g)).map((g, i) => (i < 3 ? g : bent(g, i === 3 ? -1 : 1)));
+}
+// 坐在右後座的樣子：只有上半身，腿被座椅擋住。座標是車身座標
+export const SEAT = [-0.79, -0.31, 0.35];
+export function seated(who) {
+  const { body, left, right } = pieces(who, true);
+  const arms = [[left, -1], [right, 1]].flatMap(([list, s]) => list.map(([g, c]) => [g.rotateZ(0.75).translate(0, 1.37, s * 0.174), c]));
+  return fuse([...body, ...arms]).scale(0.96, 0.99, 0.96).translate(...SEAT);
 }
 
 // 行李箱單獨一個，立在腳邊，不跟著手擺動

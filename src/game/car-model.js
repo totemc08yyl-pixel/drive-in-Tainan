@@ -1,7 +1,8 @@
 // 玩家的計程車：把造型配上金屬漆、碳纖維、橡膠和玻璃材質，並讓輪胎、車燈和車身動起來。
 import * as THREE from 'three';
-import { AXLES, carShape, driverShape, WHEEL, wheelShape } from './car-shape.js';
+import { AXLES, carShape, driverShape, HINGE, rearDoor, WHEEL, wheelShape } from './car-shape.js';
 import { canvasTexture } from './geometry.js';
+import { seated } from './passenger-shape.js';
 import { CAR } from './physics.js';
 import { fuse, roundBox } from './shapes.js';
 import { light } from './mood.js';
@@ -17,12 +18,28 @@ export function createCarModel() {
   const shape = carShape();
   const add = (parts, material, shadow = false, parent = body) => { const m = new THREE.Mesh(fuse(parts), material); m.castShadow = shadow; m.receiveShadow = shadow; parent.add(m); return m; };
   const trim = finish.trim();
-  add(shape.paint, finish.metallic(0xeb9500), true);
-  const glass = add(shape.glass, finish.window(), true);
+  const coat = finish.metallic(0xeb9500);
+  const pane = finish.window({ opacity: 0.5 });
+  add(shape.paint, coat, true);
+  const glass = add(shape.glass, pane, true);
   add([...shape.trim, ...shape.plate], trim, true);
   body.add(ownPlate('car', 83));
   const seats = add(shape.cabin, trim);
   const driver = add(driverShape(), trim);
+  // 後座的乘客，和上下車時才換上的右後車門
+  const rider = new THREE.Mesh(new THREE.BufferGeometry(), trim);
+  body.add(rider);
+  rider.visible = false;
+  let riding = null;
+  let within = false;
+  const doorShape = rearDoor();
+  const door = new THREE.Group();
+  door.position.set(HINGE[0], 0, HINGE[1]);
+  body.add(door);
+  add(doorShape.paint, coat, false, door); add(doorShape.trim, trim, false, door); add(doorShape.glass, pane, false, door);
+  const hole = add(doorShape.hole, trim);
+  let open = 0;
+  door.visible = hole.visible = false;
   add(shape.chrome, finish.metal(0xffffff, { vertexColors: true, roughness: 0.16, metalness: 1 }));
   add(shape.carbon, finish.carbon());
   add(shape.lens, finish.glass(0x22282b));
@@ -82,7 +99,16 @@ export function createCarModel() {
     body,
     // 第一人稱：眼睛的位置（車身座標），以及要藏起來的東西
     eye: new THREE.Vector3(-0.36, 1.19, -0.36),
-    inside(on) { glass.visible = seats.visible = driver.visible = !on; },
+    // clear：車內後照鏡拍照時，玻璃不要再染一層色
+    inside(on, clear = false) { within = on; seats.visible = driver.visible = !on; glass.visible = !on && !clear; rider.visible = Boolean(riding) && !on; },
+    // who 是坐在後座的乘客（沒有就是 null）；ajar 是車門要不要打開
+    carry(who, ajar, dt) {
+      if (who !== riding) { riding = who; if (who) { rider.geometry.dispose(); rider.geometry = seated(who); } rider.visible = Boolean(who) && !within; }
+      open = Math.max(0, Math.min(1, open + (ajar ? dt : -dt) * 2.2));
+      door.visible = hole.visible = open > 0;
+      door.rotation.y = 1.1 * open * open * (3 - 2 * open);
+    },
+    get doorOpen() { return open; },
     update(car, dt, lit, vacant = true) {
       roofLamp.emissive.setHex(vacant ? 0xb39a4e : 0x000000);
       for (const w of wheels) {
