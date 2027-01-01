@@ -283,7 +283,7 @@ export class Props {
   // 建物上的真實名稱牌
   plaques(x, y, reach) { const out = []; for (const p of this.#around(x, y, reach)) if (p.kind === 'plaque' && Math.hypot(p.p[0] - x, p.p[1] - y) < reach) out.push({ kind: 'plaque', text: p.text, wide: p.wide, x: p.p[0], y: p.p[1], z: p.p[2], facing: p.heading + Math.PI }); return out; }
   // 會照亮地面的路燈和店面
-  * lights(x, y, reach) { for (const cells of this.lists.values()) for (const { at: c, list } of cells) if (Math.max(Math.abs(c[0] - x), Math.abs(c[1] - y)) < reach + CELL_M / 2) for (const p of list) if (/^(lamp|spill|flood|plamp|stall\d)$/.test(p.kind)) yield p; }
+  * lights(x, y, reach) { for (const cells of this.lists.values()) for (const { at: c, list } of cells) if (Math.max(Math.abs(c[0] - x), Math.abs(c[1] - y)) < reach + CELL_M / 2) for (const p of list) if (/^(lamp|spill|flood|plamp|betel|stall\d)$/.test(p.kind)) yield p; }
   setNight(on) {
     for (const s of this.sets ?? []) if (s.glow) s.material.color.setHex(s.glow[on ? 1 : 0]).multiplyScalar(on ? Math.max(1, finish.glow() * 0.55) : 1);
     this.bulb?.color.setHex(on ? 0xffd894 : 0xd4d8d6).multiplyScalar(on ? Math.max(1, finish.glow() * 0.8) : 1);

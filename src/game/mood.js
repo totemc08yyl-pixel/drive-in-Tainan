@@ -110,7 +110,7 @@ function kernel(radius) {
   return out;
 }
 const STALL = [kernel(7), 0.16];
-const SHAPES = { ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`stall${i}`, STALL])), plamp: [kernel(10), 0.6], lamp: [kernel(19), 1], spill: [kernel(7), 0.2], flood: [kernel(22), 0.9] };
+const SHAPES = { ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`stall${i}`, STALL])), betel: STALL, plamp: [kernel(10), 0.6], lamp: [kernel(19), 1], spill: [kernel(7), 0.2], flood: [kernel(22), 0.9] };
 export class LampMap {
   constructor(props, { small }) {
     this.props = props;

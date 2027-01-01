@@ -278,7 +278,7 @@ export class World {
     const keep = [...stop, ...(this.stops?.around(...origin, this.info.tile).map((s) => ({ x: s.x, y: s.y, r: 8 })) ?? [])];
     const taken = (x, y) => lots?.(x, y) || track(x, y) || school.near([x, y], 0.8) || this.hills.height(x, y) > 0.05;
     // 空地的圍籬和看板，只在市區和城郊
-    const vacant = rural0 < 6 ? yield* vacantLots(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || school.inside([x, y]) }) : { fences: [], boards: [] };
+    const vacant = rural0 < 6 ? yield* vacantLots(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || school.inside([x, y]) }) : { fences: [], boards: [], stalls: [] };
     const cars = yield* parkedAt(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || byFence(vacant, [x, y], 0.4) });
     if (this.tiles.get(key) !== entry) return;
     this.city.set(`${key}c`, parkedObstacles(cars));
