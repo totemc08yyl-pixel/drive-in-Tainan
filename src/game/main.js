@@ -563,7 +563,7 @@ async function start() {
   busScene.update(car.x, car.y, [], true);
   world.warm(() => {
     const under = { x: car.x, y: car.y, z: -60, heading: 0, speed: 0, braking: false, side: null };
-    trafficScene.update([{ ...under, bus: true, route: ['紅1', ''], color: 0 }, { ...under, moto: false, color: 0 }, { ...under, moto: false, color: 0.011 }, { ...under, moto: true, color: 0 }], 0);
+    trafficScene.update([{ ...under, bus: true, route: ['紅1', ''], color: 0 }, ...[0, 0.002, 0.0075].map((color) => ({ ...under, moto: false, color })), { ...under, moto: true, color: 0 }], 0);
     peopleScene.update([{ ...under, look: 0.3, step: 0 }], { wet: true });
     particles.emit([car.x, -60, -car.y], [0, 0, 0], {});
     particles.update(0, { car, z: 0, moto: false, off: false, trees: [], height: 100 });
@@ -681,7 +681,7 @@ async function start() {
   // 自動試駕檢查用，只有網址加 ?debug 時才有
   if (debug) {
     window.game = {
-      net, world, traffic, walkers, rail, busStops, busScene, renderer, scene, camera, roadSigns, sound, setTime, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
+      net, world, traffic, trafficScene, walkers, rail, busStops, busScene, renderer, scene, camera, roadSigns, sound, setTime, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
       get clock() { return clock; }, set clock(t) { clock = t; }, get nav() { return nav; }, get car() { return car; }, get mode() { return mode; }, place: (p) => place(spawn(p), null), get frames() { return frames; },
       get fps() { return ((frames.length - 1) * 1000) / (frames.at(-1) - frames[0]); },
     };

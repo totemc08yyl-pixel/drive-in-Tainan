@@ -10,9 +10,10 @@ import { CAR, MOTO } from './physics.js';
 import { fuse, riderShape, SCOOTER, scooterShape, wheelParts } from './shapes.js';
 import { canvasTexture } from './geometry.js';
 import { contactShadow, finish } from './textures.js';
+import { lookOf } from './traffic-look.js';
+import { cargoBox, taxiLamp, truckParts } from './truck-shape.js';
 
 const MAX = 20;
-const CAR_PAINTS = [0xe4e4df, 0xaeb4b8, 0x6c747a, 0x16191c, 0x7a1418, 0x173a66, 0xd98a00, 0x5a5848];
 const BUS_PAINTS = ['紅', '綠', '藍', '黃', '棕', '橘', '0'];
 const MOTO_PAINTS = [0x2f3b45, 0x9c2820, 0xdcd8cb, 0x1f5a50, 0x4a5a8a, 0x1a1d20];
 
@@ -40,9 +41,8 @@ function motoParts() {
 
 export function createTrafficScene(scene, { small = false, buses = 2 } = {}) {
   const [solid, window, glow] = [finish.trim(), finish.window({ opacity: 0.8 }), new THREE.MeshBasicMaterial({ toneMapped: false })];
-  // 手機只用一種轎車，少畫幾次
-  const list = [[carParts('sedan'), CAR_PAINTS], ...(small ? [] : [[carParts('suv'), CAR_PAINTS]]), [motoParts(), MOTO_PAINTS], [busParts(), BUS_PAINTS.map(lineColor)]];
-  const kinds = list.map(([parts, paints]) => {
+  const list = [['sedan', carParts('sedan')], ...(small ? [] : [['suv', carParts('suv')]]), ['truck', truckParts()], ['moto', motoParts()], ['bus', busParts()]];
+  const kinds = list.map(([type, parts]) => {
     const max = parts.size === BUS ? buses : MAX;
     const make = (geometry, material, { shadow = false, count = max } = {}) => {
       const m = new THREE.InstancedMesh(geometry, material, count);
@@ -56,13 +56,15 @@ export function createTrafficScene(scene, { small = false, buses = 2 } = {}) {
     const { size, spots } = parts;
     const shade = contactShadow(size.length + 0.8, size === MOTO ? 1.1 : size.width + 0.9);
     return {
-      max, spots, radius: spots[0][1], paints: paints.map((c) => new THREE.Color(c)), shade: make(shade.geometry, shade.material), glass: parts.glass ? make(fuse(parts.glass), window) : null,
+      type, max, spots, radius: spots[0][1], shade: make(shade.geometry, shade.material), glass: parts.glass ? make(fuse(parts.glass), window) : null,
       paint: make(fuse(parts.paint), finish.paint(0xffffff, { vertexColors: true, metalness: 0.4, roughness: 0.32 }), { shadow: true }), rest: make(fuse(parts.rest), solid, { shadow: true }),
       wheel: make(fuse(parts.wheel), solid, { count: max * spots.length }), head: make(fuse(parts.head), glow), tail: make(fuse(parts.tail), glow), left: make(fuse(parts.left), glow), right: make(fuse(parts.right), glow), panes: parts.panes ? make(fuse(parts.panes), glow) : null,
+      // 只有一部分車有的東西：廂式貨車的貨廂、計程車的車頂燈
+      cargo: type === 'truck' ? make(fuse(cargoBox()), solid, { shadow: true }) : null, lamp: type === 'sedan' ? make(fuse(taxiLamp()), glow) : null,
     };
   });
   const [white, tailOff, turnOff] = [0xffffff, 0x7a1812, 0x9a5a14].map((c) => new THREE.Color(c));
-  const [tailOn, turnOn, tailNow, headNow, paneNow] = Array.from({ length: 5 }, () => new THREE.Color());
+  const [tailOn, turnOn, tailNow, headNow, paneNow, lampNow, body] = Array.from({ length: 7 }, () => new THREE.Color());
   // 車頭燈照在路面上的光
   const pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(17, 7.5).rotateX(-Math.PI / 2).translate(10.4, 0.1, 0), new THREE.MeshBasicMaterial({ map: beamTexture(), color: 0x8a7f68, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -40 }), MAX);
   pool.frustumCulled = false;
@@ -73,7 +75,11 @@ export function createTrafficScene(scene, { small = false, buses = 2 } = {}) {
   const wheel = new THREE.Object3D();
   const matrix = new THREE.Matrix4();
   const rolled = new WeakMap(); // 每台車輪胎轉到幾度
-  const kindOf = (c) => (c.bus ? kinds.length - 1 : c.moto ? kinds.length - 2 : small ? 0 : Math.floor(c.color * 97) % 3 === 0 ? 1 : 0);
+  const looks = new WeakMap(); // 每台車的外觀只決定一次
+  const look = (c) => {
+    if (!looks.has(c)) looks.set(c, c.bus ? { type: 'bus', paint: lineColor(BUS_PAINTS.includes(c.route[0][0]) ? c.route[0][0] : '0') } : c.moto ? { type: 'moto', paint: MOTO_PAINTS[Math.floor(c.color * MOTO_PAINTS.length)] } : lookOf(c.color, small));
+    return looks.get(c);
+  };
   return {
     update(cars, clock, dt = 0) {
       const glowing = finish.glow();
@@ -84,10 +90,12 @@ export function createTrafficScene(scene, { small = false, buses = 2 } = {}) {
       headNow.setHex(0xf4f3ea).multiplyScalar(1 + dark * (glowing - 1));
       paneNow.setHex(0x1b2428).lerp(white.clone().setHex(0xd9c795), dark * 0.85);
       pool.visible = dark > 0;
+      lampNow.setHex(0xfff3cf).multiplyScalar(0.92 + dark * 0.5);
       let lit = 0;
       const blink = clock % 0.8 < 0.4;
-      kinds.forEach((k, i) => {
-        const mine = cars.filter((c) => kindOf(c) === i).slice(0, k.max);
+      kinds.forEach((k) => {
+        const mine = cars.filter((c) => look(c).type === k.type).slice(0, k.max);
+        let [boxes, lamps] = [0, 0];
         mine.forEach((c, n) => {
           pose.position.set(...to3(c.x, c.y, c.z));
           pose.rotation.set(0, c.heading, 0);
@@ -105,9 +113,13 @@ export function createTrafficScene(scene, { small = false, buses = 2 } = {}) {
             k.wheel.setColorAt(n * k.spots.length + w, white);
           });
           if (k.panes) { k.panes.setMatrixAt(n, pose.matrix); k.panes.setColorAt(n, paneNow); }
-          for (const [name, color] of [['paint', k.paints[c.bus ? Math.max(0, BUS_PAINTS.indexOf(c.route[0][0])) || (c.route[0][0] === '紅' ? 0 : 6) : Math.floor(c.color * k.paints.length)]], ['rest', white], ['head', headNow], ['tail', c.braking ? tailOn : tailNow], ['left', c.side === 'left' && blink ? turnOn : turnOff], ['right', c.side === 'right' && blink ? turnOn : turnOff]]) { k[name].setMatrixAt(n, pose.matrix); k[name].setColorAt(n, color); }
+          const { paint, box, taxi } = look(c);
+          if (box) { k.cargo.setMatrixAt(boxes, pose.matrix); k.cargo.setColorAt(boxes++, white); }
+          if (taxi) { k.lamp.setMatrixAt(lamps, pose.matrix); k.lamp.setColorAt(lamps++, lampNow); }
+          for (const [name, color] of [['paint', body.set(paint)], ['rest', white], ['head', headNow], ['tail', c.braking ? tailOn : tailNow], ['left', c.side === 'left' && blink ? turnOn : turnOff], ['right', c.side === 'right' && blink ? turnOn : turnOff]]) { k[name].setMatrixAt(n, pose.matrix); k[name].setColorAt(n, color); }
         });
         for (const m of [k.shade, k.glass]) if (m) { m.count = mine.length; m.instanceMatrix.needsUpdate = true; }
+        for (const [m, n] of [[k.cargo, boxes], [k.lamp, lamps]]) if (m) { m.count = n; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
         if (k.panes) { k.panes.count = mine.length; k.panes.instanceMatrix.needsUpdate = k.panes.instanceColor.needsUpdate = true; }
         for (const name of ['paint', 'rest', 'wheel', 'head', 'tail', 'left', 'right']) { k[name].count = mine.length * (name === 'wheel' ? k.spots.length : 1); k[name].instanceMatrix.needsUpdate = true; k[name].instanceColor.needsUpdate = true; }
       });
