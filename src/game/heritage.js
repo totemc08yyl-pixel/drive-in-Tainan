@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { panelCell, PANELS } from './facades.js';
 import { FRONT_M, gap2 } from './houses.js';
 import { churches, churchOf } from './churches.js';
+import { compound } from './compound.js';
 import { heirloomOf, heirlooms } from './heirlooms.js';
 import { MUSEUMS, museums } from './museums.js';
 import { fort } from './fort.js';
@@ -256,7 +257,8 @@ export function build(b, { roads, out, add }) {
   }
 
   // 圍成院子的矮牆，牆頂有瓦
-  const fence = (q, H, color) => q.forEach((a, i) => {
+  const fence = (q, H, color, wanted = () => true) => q.forEach((a, i) => {
+    if (!wanted(i)) return;
     const e = q[(i + 1) % q.length];
     const len = Math.hypot(e[0] - a[0], e[1] - a[1]);
     if (len < 0.6) return;
@@ -289,6 +291,7 @@ export function build(b, { roads, out, add }) {
   const make = {
     temple() {
       apron();
+      if (area > 560 && compound({ p, whole: { ...whole, L: side.L, W: side.W }, part, hall, fence, cap, block, area, C, P, add })) return;
       const small = Math.min(whole.L, whole.W);
       const eave = Math.max(2.2, Math.min(5, 1.6 + small * 0.25));
       if (fill < 0.72 || p.length > 9) {
