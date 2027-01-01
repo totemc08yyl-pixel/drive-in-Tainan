@@ -6,6 +6,7 @@ import { heritageOf } from './heritage.js';
 import { Hills } from './hills.js';
 import { addOldHouses, onWalk, walksAt } from './old-street.js';
 import { Boats } from './boats.js';
+import { canopyPosts, isCanopy, postBoxes, shedOf } from './sheds.js';
 import { lowShops, Wonders } from './wonders.js';
 import { addLandmarks } from './landmarks.js';
 import { CROPS, groundTile, Land, wildAt } from './land.js';
@@ -18,6 +19,7 @@ import { dogSpots, egretSpots, spoonSpots } from './animals.js';
 import { Animals } from './animals-scene.js';
 import { Beacons, roofLights } from './beacons.js';
 import { Campus, campusObstacles } from './campus.js';
+import { Obstacles } from './collision.js';
 import { boardProps, byFence, vacantLots, vacantObstacles } from './vacant.js';
 import { covers, parkObstacles, placeObstacles } from './places.js';
 import { placeGround, placeProps } from './places-scene.js';
@@ -193,6 +195,8 @@ export class World {
       if (school?.w) this.city.set(`${key}s`, campusObstacles(school));
       data.paved = places ? (x, y) => covers(places, [x, y]) : null;
       if (places || rails || walls || park) this.city.set(`${key}p`, placeObstacles(places ?? [], [...(rails ?? []), ...(walls ?? [])], parkObstacles(park)));
+      const posts = postBoxes(data);
+      if (posts.length) { const o = new Obstacles(); for (const q of posts) o.add(q, { kind: 'pole' }); this.city.set(`${key}c`, o); }
       this.city.set(`${key}h`, this.hills.walls(west, south, this.info.tile));
       if (this.wonders.walls.has(key)) this.city.set(`${key}w`, this.wonders.walls.get(key));
       if (this.tall?.walls.has(key)) this.city.set(`${key}t`, this.tall.walls.get(key));
@@ -212,6 +216,7 @@ export class World {
     this.city.remove(`${key}p`);
     this.city.remove(`${key}c`);
     this.city.remove(`${key}s`);
+    this.city.remove(`${key}c`);
     this.city.remove(`${key}v`);
     this.city.remove(`${key}h`);
     this.city.remove(`${key}t`);
@@ -252,6 +257,8 @@ export class World {
     for (const a of data.areas) if (a.t === 'salt') layers.pan.polygon(pairs(a.p)); else if (!(a.t in CROPS)) (a.k ? layers.water : a.t === 'wood' ? layers.forest : layers.green).polygon(pairs(a.p));
     yield;
     for (const [n, r] of data.roads.entries()) { const k = Math.floor(r.p.length / 4) * 2; this.#road(r, wildAt(data, origin, this.info.tile, r.p[k], r.p[k + 1]) > 0.6 ? { ...layers, pavement: layers.verge } : layers); if (n % 25 === 24) yield; }
+    // 大棚頂底下的水泥地
+    for (const b of data.buildings) if (isCanopy(b) && shedOf(b)) layers.pavement.polygon(pairs(b.p));
     // 漁港的水泥岸
     for (const [x1, y1, x2, y2, nx, ny] of this.quays?.[key] ?? []) layers.pavement.polygon([[x1, y1], [x2, y2], [x2 + nx, y2 + ny], [x1 + nx, y1 + ny]]);
     for (const s of walksAt(key)) layers.pavement.ribbon(s.p, s.walk);
@@ -288,16 +295,18 @@ export class World {
     const rural = this.ruralAt(key);
     for (const [n, raw] of data.buildings.entries()) {
       const b = farmed(raw, rural, civic[raw.id]);
-      if (b.k === 'roof') continue;
       const p = pairs(b.p);
+      // 只有柱子的棚頂；已經有別的模型的不畫
+      const canopy = isCanopy(b);
+      if (canopy && !shedOf(b)) continue;
       if (b.id === STATION_ID) { others.push(p); continue; }
       const { floors, height, color } = guessLook(b);
       const [duty, title] = civic[b.id] ?? [];
-      const name = title ?? (NO_SIGN.test(b.n ?? '') || b.id.includes('#') ? null : b.n ?? null);
+      const name = title ?? (canopy || NO_SIGN.test(b.n ?? '') || b.id.includes('#') ? null : b.n ?? null);
       const make = heritageOf(b);
       const style = duty && styleOf(b, p) !== 'tower' ? 'civic' : styleOf(b, p);
-      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make, duty, shops: shops[b.id], rural: style === 'row' && !name && !duty && !shops[b.id] && !(b.v > 1) && !(b.h > 5) ? rural : 0 });
-      if (make !== 'onfort' && make !== 'lookout') skirt.add(p);
+      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make, duty, shops: shops[b.id], v: b.v, k: b.k, posts: canopy ? canopyPosts(p, data.roads) : null, rural: style === 'row' && !name && !duty && !shops[b.id] && !(b.v > 1) && !(b.h > 5) ? rural : 0 });
+      if (make !== 'onfort' && make !== 'lookout' && !canopy) skirt.add(p);
       if (n % 20 === 19) yield;
     }
     this.beacons.set(key, houses.flatMap((b) => roofLights(b.p, b.height)));

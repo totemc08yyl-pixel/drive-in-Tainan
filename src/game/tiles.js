@@ -8,7 +8,7 @@ export const tileKey = (x, y, size) => `${Math.floor(x / size)}_${Math.floor(y /
 // 一個分塊裡的障礙物；罩棚（roof）下方是空的，不擋車
 export function tileObstacles(tile) {
   const out = new Obstacles();
-  for (const b of tile.buildings) if (b.k !== 'roof') out.add(pairs(b.p), { kind: 'building', name: b.n ?? null });
+  for (const b of tile.buildings) if (b.k !== 'roof' && b.k !== 'carport') out.add(pairs(b.p), { kind: 'building', name: b.n ?? null });
   for (const b of tile.filler) out.add(pairs(b.p), { kind: 'filler' });
   for (const g of tile.signals) out.add(box(g.pole, [1, 0], 0.13, 0.13), { kind: 'pole' });
   for (const [a, b] of tile.sides) {

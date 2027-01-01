@@ -5,6 +5,7 @@ import { FRONT_M, gap2 } from './houses.js';
 import { churches, churchOf } from './churches.js';
 import { heirloomOf, heirlooms } from './heirlooms.js';
 import { MUSEUMS, museums } from './museums.js';
+import { shedOf, sheds } from './sheds.js';
 import { seeded } from './textures.js';
 
 const C = Object.fromEntries(Object.entries({
@@ -31,7 +32,7 @@ const TEMPLE = /(宮|廟|殿|祠|寺|壇|府|堂|庵|書院)$/;
 const NOT_TEMPLE = /(學堂|禮堂|教堂|食堂|講堂|懷恩堂|天主堂|公會堂|武德殿|中山堂|紀念堂)$/;
 export function heritageOf(b) {
   if (MUSEUMS[b.id]) return MUSEUMS[b.id];
-  const old = heirloomOf(b) ?? churchOf(b);
+  const old = heirloomOf(b) ?? churchOf(b) ?? shedOf(b);
   if (old) return old;
   if (SPECIAL[b.id]) return SPECIAL[b.id];
   if (['temple', 'religious', 'gatehouse', 'yes'].includes(b.k) && /(牌坊|牌樓|山門|大成門|大成坊|禮門|義路|泮宮)$/.test(b.n ?? '')) return 'arch';
@@ -377,6 +378,8 @@ export function build(b, { roads, out, add }) {
     },
   };
   const kit = { b, p, whole, fill, out, block, quad, prism, cap, openings, inset, slopes, roof, turned, hall, P, plaque };
+  const plain = sheds(kit)[b.make];
+  if (plain) return plain();
   (make[b.make] ?? museums(kit)[b.make] ?? heirlooms(kit)[b.make] ?? churches(kit)[b.make])();
   // 夜裡的投射燈：廟只照正面，地標四面都照
   const flood = (f, a, d) => add('flood', P(f, a, d, 0), 0, { rank: 0 });
