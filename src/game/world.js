@@ -223,6 +223,7 @@ export class World {
       const school = this.campus?.[key];
       const court = this.courts?.[key];
       data.trails = park?.f;
+      data.pools = park?.z;
       data.pads = places ? pads(places) : [];
       data.stone = [...(court?.c ?? []), ...(park?.g ?? [])];
       const isles = this.isles?.[key];

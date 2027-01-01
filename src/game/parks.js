@@ -19,6 +19,9 @@ export function parkProps(tile) {
   for (const [x, y, a, size] of tile?.w ?? []) if (!isWonder(x, y)) add('fountain', x, y, a, { scale: [size / 3.6, 1, size / 3.6] });
   for (const [x, y, a] of tile?.e ?? []) add('gym', x, y, a);
   for (const [x, y, a, n] of tile?.n ?? []) { add('parkstone', x, y, a); out.push({ kind: 'plaque', p: [x + Math.cos(a) * 0.235, y + Math.sin(a) * 0.235, 0.86], heading: a, text: `plain2:${n}`, wide: 1.9, rank: 0 }); }
+  for (const [x, y, a, s] of tile?.i ?? []) add('pondrock', x, y, a, { scale: [s, s * 0.9, s] });
+  for (const [x, y, a] of tile?.y ?? []) add('lotus', x, y, a);
+  for (const [x, y, a] of tile?.d ?? []) out.push({ kind: 'pondDeck', p: [x, y, 0.2], heading: a, rank: 0 });
   for (const [x, y, a, k] of tile?.m ?? []) add(`stall${k}`, x, y, a);
   return out;
 }
@@ -26,6 +29,7 @@ export function parkProps(tile) {
 const slab = (x, y, a, l, w) => { const [c, s] = [Math.cos(a), Math.sin(a)]; return [[l, w], [-l, w], [-l, -w], [l, -w]].map(([i, j]) => [x + (c * i - s * j) / 2, y + (s * i + c * j) / 2]); };
 export function parkGround(tile, { pavement, asphalt, slab: pad }) {
   for (const [x, y, a] of tile?.e ?? []) pad.polygon(slab(x, y, a, 6.2, 2.9));
+  for (const p of tile?.o ?? []) pad.ribbon(pairs(p), 0.38);
   for (const [half, ...p] of tile?.f ?? []) pavement.ribbon(pairs(p), half);
   for (const g of tile?.g ?? []) asphalt.polygon(pairs(g));
 }
@@ -91,6 +95,37 @@ function gym() {
   parts.push(post(1.9, 0, 2.15), post(2.85, 0, 2.15), [rod([1.9, 2.1, 0], [2.85, 2.1, 0], 0.025, 8), yellow], [rod([1.9, 0.5, 0], [2.85, 0.5, 0], 0.022, 8), yellow]);
   return fuse(parts);
 }
+// 池邊的景石
+function pondRock() {
+  const g = new THREE.IcosahedronGeometry(0.62, 1);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)]; const k = 0.82 + 0.3 * Math.abs(Math.sin(x * 5.1 + y * 3.7 + z * 4.3)); p.setXYZ(i, x * k * 1.15, Math.max(-0.1, y * k * 0.8 + 0.16), z * k); }
+  g.computeVertexNormals();
+  return fuse([[g, 0x8d897f]]);
+}
+// 一叢荷花：貼著水面和挺出水面的荷葉，中間開著粉紅色的花
+function lotus() {
+  const parts = [];
+  const leaf = (x, y, z, r, tilt) => parts.push([at(new THREE.ConeGeometry(r, r * 0.22, 11, 1, true), x, y, z, { rx: Math.PI + tilt, ry: x * 3 }), parts.length % 3 ? 0x4d8a45 : 0x649c4f]);
+  for (let i = 0; i < 7; i++) { const a = i * 2.4; const r = 0.28 + (i / 7) * 0.95; leaf(Math.cos(a) * r, 0.03, Math.sin(a) * r, 0.34 + (i % 3) * 0.07, 0); }
+  for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.6; const r = 0.25 + i * 0.17; const [x, z, h] = [Math.cos(a) * r, Math.sin(a) * r, 0.42 + (i % 2) * 0.22]; parts.push([rod([x, -0.05, z], [x, h, z], 0.014, 4), 0x57793f]); leaf(x, h, z, 0.33, 0.22); }
+  for (const [x, z, h, s] of [[0.12, -0.3, 0.85, 1], [-0.55, 0.35, 0.68, 0.8]]) {
+    parts.push([rod([x, -0.05, z], [x, h, z], 0.013, 4), 0x57793f], [at(new THREE.SphereGeometry(0.05 * s, 6, 5), x, h + 0.07, z), 0xe6c64a]);
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; parts.push([at(new THREE.SphereGeometry(0.1 * s, 6, 5), x + Math.cos(a) * 0.1 * s, h + 0.08, z + Math.sin(a) * 0.1 * s, { s: [0.62, 1.15, 0.62], rz: -Math.cos(a) * 0.5, rx: Math.sin(a) * 0.5 }), i % 2 ? 0xf0a3bd : 0xe67fa3]); }
+  }
+  return fuse(parts);
+}
+// 觀景平台：木棧板伸進水池，三面欄杆。+x 朝池心
+function pondDeck() {
+  const [wood, dark] = [0x9a7449, 0x5d4630];
+  const parts = [[box(4.5, 0.3, 4.8, 0.5, -0.1, 0), dark]];
+  for (let i = 0; i < 15; i++) parts.push([box(0.28, 0.05, 4.9, -1.65 + i * 0.31, 0.1, 0), i % 2 ? wood : 0x8d6a42]);
+  const post = (x, z) => parts.push([box(0.1, 1.05, 0.1, x, 0.62, z), dark]);
+  for (let i = 0; i < 4; i++) for (const s of [1, -1]) post(-1.2 + i * 1.3, s * 2.35);
+  for (const z of [-1.2, 0, 1.2]) post(2.7, z);
+  for (const y of [0.45, 0.78, 1.14]) { for (const s of [1, -1]) parts.push([box(4, 0.06, 0.07, 0.72, y, s * 2.35), wood]); parts.push([box(0.07, 0.06, 4.7, 2.7, y, 0), wood]); }
+  return fuse(parts);
+}
 // 公園入口的名牌石：灰色石材，下面一圈矮花台
 function parkStone() {
   return fuse([[box(0.4, 1.15, 2.3, 0, 0.66, 0, 0.1), 0xa7a49b], [box(0.52, 0.14, 2.5, 0, 0.1, 0, 0.04), 0x8b877e], [box(1.1, 0.24, 3, 0.1, 0.08, 0, 0.04), 0x9c8468],
@@ -151,6 +186,9 @@ export function parkShapes(small) {
     { kind: 'plamp', cap: 50, cast: 2, material: frame, geometry: fuse([[rod([0, 0, 0], [0, 3.3, 0], 0.045, 8), 0x3d4a47], [at(new THREE.CylinderGeometry(0.16, 0.1, 0.08, 12), 0, 3.3, 0), 0x3d4a47]]) },
     { kind: 'plamp', part: 'globe', glow: [0xe9ebe6, 0xffdf9e], cap: 50, cast: 0, material: glow({ color: 0xe9ebe6 }), geometry: new THREE.SphereGeometry(0.19, 12, 10).translate(0, 3.5, 0) },
     { kind: 'gym', cap: 8, near: 0.9, cast: 1, material: frame, geometry: gym() },
+    { kind: 'pondrock', cap: 70, near: 0.7, cast: 1, material: frame, geometry: pondRock() },
+    { kind: 'lotus', cap: 60, near: 0.6, cast: 0, material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), geometry: lotus() },
+    { kind: 'pondDeck', cap: 4, near: 1, cast: 1, material: frame, geometry: pondDeck() },
     { kind: 'parkstone', cap: 8, near: 0.9, cast: 1, material: frame, geometry: parkStone() },
     { kind: 'pavilion', cap: 6, near: 1.2, cast: 1, material: frame, geometry: pavilion() },
     { kind: 'fountain', cap: 3, cast: 1, material: frame, geometry: fountain() },

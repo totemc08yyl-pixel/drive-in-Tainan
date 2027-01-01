@@ -366,7 +366,8 @@ export class Land {
     yield;
     const crops = areas.filter((a) => CROPS[a.t] && area(a.p) > 30);
     if (crops.length) { const m = cropMesh(crops, origin, this.layers, mask); m.userData.layers = this.layers; group.add(m); yield; }
-    const g = yield* banks(areas.filter((a) => ((a.t === 'fish' || a.t === 'pond' || a.t === 'salt') && area(a.p) > 60) || (a.t === 'river' && area(a.p) > 900)), origin, mask, size, this.quays?.[key]);
+    const pool = (a) => data.pools?.some(([x, y]) => Math.abs(a.p[0][0] - x) < 0.1 && Math.abs(a.p[0][1] - y) < 0.1);
+    const g = yield* banks(areas.filter((a) => !pool(a)).filter((a) => ((a.t === 'fish' || a.t === 'pond' || a.t === 'salt') && area(a.p) > 60) || (a.t === 'river' && area(a.p) > 900)), origin, mask, size, this.quays?.[key]);
     if (g) { const m = new THREE.Mesh(g, this.bank); m.position.set(...to3(...origin)); m.receiveShadow = true; group.add(m); }
     yield;
     const plants = areas.filter((a) => area(a.p) > 30);
