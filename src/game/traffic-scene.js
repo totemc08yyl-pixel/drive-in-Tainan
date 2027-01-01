@@ -11,7 +11,7 @@ import { fuse, riderShape, SCOOTER, scooterShape, wheelParts } from './shapes.js
 import { canvasTexture } from './geometry.js';
 import { contactShadow, finish } from './textures.js';
 
-const MAX = 15;
+const MAX = 20;
 const CAR_PAINTS = [0xe4e4df, 0xaeb4b8, 0x6c747a, 0x16191c, 0x7a1418, 0x173a66, 0xd98a00, 0x5a5848];
 const BUS_PAINTS = ['紅', '綠', '藍', '黃', '棕', '橘', '0'];
 const MOTO_PAINTS = [0x2f3b45, 0x9c2820, 0xdcd8cb, 0x1f5a50, 0x4a5a8a, 0x1a1d20];
@@ -56,7 +56,7 @@ export function createTrafficScene(scene, { small = false, buses = 2 } = {}) {
     const { size, spots } = parts;
     const shade = contactShadow(size.length + 0.8, size === MOTO ? 1.1 : size.width + 0.9);
     return {
-      spots, radius: spots[0][1], paints: paints.map((c) => new THREE.Color(c)), shade: make(shade.geometry, shade.material), glass: parts.glass ? make(fuse(parts.glass), window) : null,
+      max, spots, radius: spots[0][1], paints: paints.map((c) => new THREE.Color(c)), shade: make(shade.geometry, shade.material), glass: parts.glass ? make(fuse(parts.glass), window) : null,
       paint: make(fuse(parts.paint), finish.paint(0xffffff, { vertexColors: true, metalness: 0.4, roughness: 0.32 }), { shadow: true }), rest: make(fuse(parts.rest), solid, { shadow: true }),
       wheel: make(fuse(parts.wheel), solid, { count: max * spots.length }), head: make(fuse(parts.head), glow), tail: make(fuse(parts.tail), glow), left: make(fuse(parts.left), glow), right: make(fuse(parts.right), glow), panes: parts.panes ? make(fuse(parts.panes), glow) : null,
     };
@@ -87,7 +87,7 @@ export function createTrafficScene(scene, { small = false, buses = 2 } = {}) {
       let lit = 0;
       const blink = clock % 0.8 < 0.4;
       kinds.forEach((k, i) => {
-        const mine = cars.filter((c) => kindOf(c) === i);
+        const mine = cars.filter((c) => kindOf(c) === i).slice(0, k.max);
         mine.forEach((c, n) => {
           pose.position.set(...to3(c.x, c.y, c.z));
           pose.rotation.set(0, c.heading, 0);

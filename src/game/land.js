@@ -56,6 +56,7 @@ function maskOf(data, [cx, cy], size) {
   for (const b of [...data.buildings, ...data.filler]) { draw(b.p, true); g.fill(); g.lineWidth = 3; g.stroke(); }
   for (const r of data.roads) { draw(r.p); g.lineWidth = r.l * 3 + 1 + (r.c === 2 ? 5 : 3.4); g.stroke(); }
   for (const r of data.near?.r ?? []) { draw(r.slice(0, 4)); g.lineWidth = r[4] * 2 + (r[5] === 2 ? 5 : 3.4); g.stroke(); }
+  for (const s of data.free ?? []) { draw([...s.a, ...s.b]); g.lineWidth = s.wide * 2 + 2; g.stroke(); }
   const { data: px } = g.getImageData(0, 0, MASK, MASK);
   const get = (x, y, c) => { const [i, j] = [Math.floor((x - cx) * k + MASK / 2), Math.floor((y - cy) * k + MASK / 2)]; return i < 0 || j < 0 || i >= MASK || j >= MASK ? 0 : px[(j * MASK + i) * 4 + c]; };
   return { px, busy: (x, y) => get(x, y, 0) > 60, wet: (x, y) => get(x, y, 1) > 120 };

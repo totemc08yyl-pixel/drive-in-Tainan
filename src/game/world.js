@@ -7,6 +7,7 @@ import { addLandmarks } from './landmarks.js';
 import { CROPS, groundTile, Land, wildAt } from './land.js';
 import { addSignals } from './signal-models.js';
 import { Coast, railMesh } from './coast.js';
+import { corridor, freewaySigns } from './freeway.js';
 import { covers, placeObstacles } from './places.js';
 import { placeGround, placeProps } from './places-scene.js';
 import { FLOOR } from './houses.js';
@@ -86,9 +87,11 @@ export class World {
     const free = this.land.sample(samples);
     this.object.add(samples);
     const done = this.rail?.sample(samples);
+    const cleared = this.freeway?.sample(samples);
     draw();
     free();
     done?.();
+    cleared?.();
     samples.removeFromParent();
     g.dispose();
   }
@@ -114,6 +117,7 @@ export class World {
     for (const key of this.tiles.keys()) if (!keep.has(key)) this.#drop(key);
     this.props.update(x, y);
     this.rail?.update(x, y, performance.now() / 1000);
+    this.freeway?.update(x, y);
     this.coast.update(x, y);
     this.land.update(x, y, performance.now() / 1000);
   }
@@ -131,7 +135,9 @@ export class World {
       this.city.set(key, tileObstacles(data));
       const places = this.places?.[key];
       const rails = this.rails?.[key];
-      if (places || rails) this.city.set(`${key}p`, placeObstacles(places ?? [], rails));
+      const walls = this.freeways?.[key]?.w;
+      data.free = corridor(this.freeways?.[key]);
+      if (places || rails || walls) this.city.set(`${key}p`, placeObstacles(places ?? [], [...(rails ?? []), ...(walls ?? [])]));
       entry.state = 'building';
       this.work.push({ key, entry, steps: this.#build(key, entry) });
     } catch (err) {
@@ -162,7 +168,7 @@ export class World {
 
   // 車子附近的分塊都建好了沒有；還沒好就不能開進去
   ready(x, y, reach = 60) { return tilesAround(x, y, reach, this.info.tile, this.known).every((k) => this.city.parts.has(k)); }
-  get settled() { return !this.work.length && (this.rail?.settled ?? true) && [...this.tiles.values()].every((t) => t.state === 'done'); }
+  get settled() { return !this.work.length && (this.rail?.settled ?? true) && (this.freeway?.settled ?? true) && [...this.tiles.values()].every((t) => t.state === 'done'); }
   updateSignals(t) { for (const e of this.tiles.values()) e.updateSignals?.(t); }
 
   * #build(key, entry) {
@@ -226,7 +232,7 @@ export class World {
     const props = yield* buildStreet({ houses, others, data, origin, small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
     // 站牌旁邊不種樹、不停機車
     const open = props.filter((p) => (p.kind !== 'tree' && p.kind !== 'scooter') || !this.stops?.around(p.p[0], p.p[1], p.kind === 'tree' ? 7 : 5).length && !covers(places, p.p));
-    open.push(...placeProps(places));
+    open.push(...placeProps(places), ...freewaySigns(this.freeways?.[key]));
     if (this.tiles.get(key) === entry) this.props.set(key, open);
     if (this.rails?.[key]) group.add(railMesh(this.rails[key], origin, look.concrete));
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));

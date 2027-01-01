@@ -45,6 +45,8 @@ function* roadside(data, segs, homes, add, wires) {
   const clearOf = (p, m) => data.signals.every((g) => Math.hypot(g.pole[0] - p[0], g.pole[1] - p[1]) > m);
   // 離每條路的路面、每棟房子和號誌桿都要有距離
   const free = (p, room, wall = 0.7) => segs.at(p).every((s) => gap2(p, s.a, s.b) > (s.half + room) ** 2) && homes.at(p).every((h) => h.every((q, i) => gap2(p, q, h[(i + 1) % h.length]) > wall ** 2)) && clearOf(p, 3.5);
+  // 國道橋底下不立電線桿、路燈和樹
+  const under = (p) => (data.free ?? []).some((s) => s.z < 10 && gap2(p, s.a, s.b) < (s.wide + 2) ** 2);
   // 過河橋上不種樹
   const bridge = (p) => (data.rails ?? []).some(([x1, y1, x2, y2]) => gap2(p, [x1, y1], [x2, y2]) < 9);
   for (const [n, r] of data.roads.entries()) {
@@ -69,12 +71,12 @@ function* roadside(data, segs, homes, add, wires) {
           if (step % 6 === 1) {
             // 一側電線桿、一側路燈
             const p = spot(half + 0.65);
-            if (!free(p, 0.45, 0.5)) { last = null; continue; }
+            if (!free(p, 0.45, 0.5) || under(p)) { last = null; continue; }
             if (side === 1) { add('pole', [...p, 0], heading, { rank: 0 }); if (last && Math.hypot(last[0] - p[0], last[1] - p[1]) < 48) wires.push([last, p, d]); last = p; } else add('lamp', [...p, 0], heading + Math.PI / 2, { rank: 0 });
           } else if (r.c === 2 && step % 4 === 3) {
             const p = spot(half + 1.25);
             // 路口前後不種樹，才不會擋住紅綠燈
-            if (free(p, 0.9, 1.6) && clearOf(p, 28) && !bridge(p)) add('tree', [...p, 0], random() * 7, { rank: random(), size: 0.78 + random() * 0.3 });
+            if (free(p, 0.9, 1.6) && clearOf(p, 28) && !bridge(p) && !under(p)) add('tree', [...p, 0], random() * 7, { rank: random(), size: 0.78 + random() * 0.3 });
           }
         }
         from += len;

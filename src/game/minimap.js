@@ -16,7 +16,8 @@ export function createMinimap(canvas, tiles) {
   const drawn = new WeakMap();
   const paths = (data) => {
     if (!drawn.has(data)) {
-      const c = { minor: new Path2D(), major: new Path2D(), buildings: new Path2D(), green: new Path2D(), water: new Path2D() };
+      const c = { minor: new Path2D(), major: new Path2D(), buildings: new Path2D(), green: new Path2D(), water: new Path2D(), free: new Path2D() };
+      for (const s of data.free ?? []) trace(c.free, [s.a, s.b]);
       for (const r of data.roads) trace(r.c === 2 ? c.major : c.minor, pairs(r.p));
       for (const b of [...data.buildings, ...data.filler]) trace(c.buildings, pairs(b.p), true);
       for (const a of data.areas) trace(a.k ? c.water : c.green, pairs(a.p), true);
@@ -51,6 +52,8 @@ export function createMinimap(canvas, tiles) {
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 6; for (const c of near) ctx.stroke(c.minor);
     ctx.lineWidth = 13; for (const c of near) ctx.stroke(c.major);
+    // 國道畫成橘色，只供辨認位置
+    ctx.strokeStyle = '#e0a04a'; ctx.lineWidth = 9; for (const c of near) ctx.stroke(c.free);
     ctx.strokeStyle = '#1c5fc4'; ctx.lineWidth = 9; ctx.stroke(route);
     ctx.restore();
 
