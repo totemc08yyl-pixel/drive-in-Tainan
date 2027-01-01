@@ -39,6 +39,7 @@ import { Sound } from './sound.js';
 import { createReflection, createSky, HORIZON, SUN } from './sky.js';
 import { isNightFare } from './taxi-settings.js';
 import { finish } from './textures.js';
+import { clearBehind } from './chase.js';
 import { Traffic } from './traffic.js';
 import { createTrafficScene } from './traffic-scene.js';
 import { Airfield } from './airport.js';
@@ -263,7 +264,7 @@ async function start() {
     taxi: () => ({}), practice: () => ({ goal, prefer: new Set(practice.via) }),
     tour: () => ({ goal: sightStops.find((s) => s.name === $('#to').value), eager: 1.5 }),
   };
-  const newSession = () => new Session({ net, stops, moto: ride === 'moto', night: isNightFare($('#time').value, time === 'flow' ? hour : new Date().getHours()), trips: Number($('#quota').value), ...goalOf[$('#play').value]() });
+  const newSession = () => new Session({ net, stops, moto: ride === 'moto', night: isNightFare($('#time').value, time === 'flow' ? hour : new Date().getHours()), trips: Number($('#quota').value), long: $('#range').value === 'far', ...goalOf[$('#play').value]() });
   function fillStarts() {
     const list = STARTS[$('#play').value];
     $('#from').replaceChildren(...($('#play').value === 'tour' && here ? [new Option(`${here.name}（現在的位置）`, 'here')] : []), ...list.map(([label, i]) => new Option(label, String(i))));
@@ -288,6 +289,7 @@ async function start() {
   let previous = { ...car };
   let camYaw = car.heading;
   let camReach = 1;
+  let camTail = 1; // 後面有公車或貨車時，鏡頭拉近到剩幾成
   let mode = 'start'; // start、driving、paused、finished
   let finished = false;
   let clock = 0;
@@ -302,7 +304,7 @@ async function start() {
     car = next;
     previous = { ...car };
     camYaw = car.heading;
-    camReach = 1;
+    camReach = camTail = 1;
     session.relocate(s);
     world.follow(car.x, car.y);
     traffic.clearNear(car.x, car.y);
@@ -336,6 +338,9 @@ async function start() {
     [$('#menu-title').textContent, $('#menu-text').textContent] = TITLE[$('#play').value === 'taxi' && moto ? 'delivery' : $('#play').value];
     $('#taxi-help').textContent = WORDS[moto ? 'delivery' : 'taxi'].help;
     $('#taxi-help').hidden = $('#quota-row').hidden = $('#play').value !== 'taxi';
+    $('#range-row').hidden = $('#play').value !== 'taxi' || moto;
+    const takes = $('#range').value === 'far' && !moto ? { 1: 20, 3: 55, 5: 90 } : { 1: 8, 3: 25, 5: 40 };
+    for (const o of $('#quota').options) o.textContent = `跑 ${o.value} 趟，約 ${takes[o.value]} 分鐘`;
     $('#to-row').hidden = $('#play').value !== 'tour';
   }
   const minutes = (t) => `${Math.floor(t / 60)} 分 ${String(Math.floor(t % 60)).padStart(2, '0')} 秒`;
@@ -472,6 +477,7 @@ async function start() {
   showIntro();
   $('#from').onchange = () => { car = spawn(startAt()); session = newSession(); session.begin(car); place(car); nav = session.guide.update(car, 0); };
   $('#to').onchange = () => $('#from').onchange();
+  $('#range').onchange = () => { showIntro(); $('#from').onchange(); };
   $('#close').onclick = () => { session.shift.close(); finished = true; openMenu('finished'); };
   $('#go').onclick = () => drive({ fresh: mode !== 'paused' });
   $('#restart').onclick = () => drive({ fresh: true });
@@ -495,7 +501,7 @@ async function start() {
       if (e.type === 'board') sound.door();
       if (e.type === 'pay') { sound.door(); sound.coin(); }
       if (e.type === 'board') toast(`${words.to(e.name)}${shift.job.id === 'taxi' ? fareScene.who.say ?? '' : ''}`, { keep: true, seconds: 4, title: words.board });
-      if (e.type === 'board' && shift.job.id === 'taxi') chatter.board(fareScene.who, [shift.from.name, shift.to.name], { wet: weather === 'rain', night: shift.rate.times > 1 });
+      if (e.type === 'board' && shift.job.id === 'taxi') chatter.board(fareScene.who, [shift.from.name, shift.to.name], { wet: weather === 'rain', night: shift.rate.times > 1, long: shift.direct > 3500 });
       if (e.type === 'missed') toast(shift.target ? words.next(shift.target.name) : words.none, { keep: true, seconds: 5, title: words.missed });
       if (e.type === 'passed') toast(`開過${e.name}了，已重新規劃路線`, { keep: true });
       if (e.type === 'fault' && e.kind === 'brake') notice('急煞');
@@ -645,8 +651,11 @@ async function start() {
     const clear = world.city.castRay([pose.x, pose.y], [pose.x - dir[0] * (back + 0.6), pose.y - dir[1] * (back + 0.6)], pose.z);
     const reach = Math.max(0.3, clear < 1 ? clear - 0.08 : 1);
     camReach = reach < camReach ? reach : lerp(camReach, reach, 1 - Math.exp(-dt * 3));
-    const d = back * camReach;
-    camera.position.set(...to3(pose.x - dir[0] * d, pose.y - dir[1] * d, pose.z + (ride === 'moto' ? 2.8 : 3.1) + (1 - camReach) * 1.2));
+    const tail = Math.max(0.3, clearBehind(pose, [-dir[0] * back, -dir[1] * back], traffic.cars, trafficScene.tall));
+    camTail = lerp(camTail, tail, 1 - Math.exp(-dt * (tail < camTail ? 9 : 3)));
+    const shown = Math.min(camReach, camTail);
+    const d = back * shown;
+    camera.position.set(...to3(pose.x - dir[0] * d, pose.y - dir[1] * d, pose.z + (ride === 'moto' ? 2.8 : 3.1) + (1 - shown) * 1.6));
     look.set(...to3(pose.x + dir[0] * 7, pose.y + dir[1] * 7, pose.z + 1));
     camera.lookAt(look);
     if (inside) firstPerson(model, dt);

@@ -26,23 +26,29 @@ export function sideOf(car, s) {
 
 export class Chatter {
   // who 是乘客；names 是這一趟的起點和終點，不用再介紹
-  board(who, names, { wet = false, night = false } = {}) {
+  board(who, names, { wet = false, night = false, long = false } = {}) {
     const list = [...(wet ? WET : []), ...(night ? NIGHT : []), ...(TALK[who.kind] ?? TALK.adult)];
-    Object.assign(this, { who, names, line: list[(who.look ?? 0) % list.length], pointed: false });
+    const first = (who.look ?? 0) % list.length;
+    const count = Math.min(list.length, long ? 3 : 1);
+    const lines = Array.from({ length: count }, (_, i) => list[(first + i) % list.length]);
+    Object.assign(this, { who, names, lines, total: count, points: long ? 3 : 1, told: new Set() });
   }
   leave() { this.who = null; }
 
-  // progress 是這趟開了幾成。有話要說就回傳一句，一趟最多兩句
+  // progress 是這趟開了幾成。有話要說就回傳一句。短程最多兩句，長途最多六句
   update(car, progress) {
     if (!this.who) return null;
-    if (!this.pointed && Math.abs(car.speed) > 2) for (const s of SIGHTS) {
+    if (this.told.size < this.points && Math.abs(car.speed) > 2) for (const s of SIGHTS) {
+      if (this.told.has(s.name)) continue;
       if (Math.hypot(s.x - car.x, s.y - car.y) > s.r || this.names.some((n) => n.includes(s.name) || s.name.includes(n))) continue;
       const side = sideOf(car, s);
       if (!side) continue;
-      this.pointed = true;
+      this.told.add(s.name);
       return (POINT[this.who.kind] ?? POINT.other)(side, s.name);
     }
-    if (this.line && progress > 0.45 && progress < 0.8) { const { line } = this; this.line = null; return line; }
+    // 平均分在路程中間說
+    const due = this.total === 1 ? 0.45 : 0.2 + ((this.total - this.lines.length) / this.total) * 0.7;
+    if (this.lines.length && progress > due && progress < 0.88) return this.lines.shift();
     return null;
   }
 }

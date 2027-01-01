@@ -87,6 +87,8 @@ export function createTrafficScene(scene, { small = false, buses = 2 } = {}) {
     return looks.get(c);
   };
   return {
+    // 比車外視角的鏡頭還擋視線的車：公車和有車廂的小貨車
+    tall: (c) => !c.moto && (c.bus || Boolean(look(c).box)),
     update(cars, clock, dt = 0, wet = false) {
       const glowing = finish.glow();
       tailOn.setHex(0xff2414).multiplyScalar(glowing);

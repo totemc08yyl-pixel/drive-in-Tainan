@@ -15,6 +15,7 @@ export const PASSED_M = 45; // 開過停車區多遠算錯過
 export const TRIPS = 3; // 一個班次預設載幾趟
 export const PICKUP_M = [150, 700]; // 下一位乘客離車子的直線距離
 export const TRIP_M = [700, 2200]; // 一趟的直線距離
+export const LONG_TRIP_M = [4000, 10000]; // 選「跨區長途」時一趟的直線距離
 
 export const BRAKE = { dropKmh: 25, withinS: 1 }; // 1 秒內降速這麼多算急煞
 export const SWERVE = { accel: 4, forS: 0.8, aboveKmh: 25 }; // 時速 25 公里以上，側向加速度持續這麼久算急轉

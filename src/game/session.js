@@ -1,13 +1,16 @@
 // 一次遊玩的狀態：目前這一趟的路線、導航、違規、載客。只算狀態，不碰畫面。
 import { Navigator } from './navigator.js';
 import { Referee } from './referee.js';
+import { LONG_TRIP_M, TRIP_M } from './taxi-settings.js';
 import { DELIVERY, Shift, TAXI } from './taxi.js';
+
+const FAR_M = 3000; // 超過這個距離就用比較快的找路方式，路線幾乎一樣短
 
 export class Session {
   // goal 是駕駛練習或景點的終點 { edge, along, name }；沒有 goal 就是計程車模式
-  constructor({ net, stops, goal = null, prefer = null, trips, random, moto = false, night = false, eager = 1 }) {
+  constructor({ net, stops, goal = null, prefer = null, trips, random, moto = false, night = false, long = false, eager = 1 }) {
     Object.assign(this, { net, goal, moto, way: { prefer, eager, moto } });
-    this.shift = goal ? null : new Shift(stops, (from, stop) => net.leg(from, stop, { moto }), { trips, random, night, job: moto ? DELIVERY : TAXI });
+    this.shift = goal ? null : new Shift(stops, (from, stop) => net.leg(from, stop, { moto, eager: Math.hypot(stop.x - from.x, stop.y - from.y) > FAR_M ? 2 : 1 }), { trips, random, night, reach: long && !moto ? LONG_TRIP_M : TRIP_M, job: moto ? DELIVERY : TAXI });
   }
 
   begin(car) {

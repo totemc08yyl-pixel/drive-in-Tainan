@@ -28,8 +28,8 @@ const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export class Shift {
   // plan(從哪裡, 停靠點) 回傳行車路線 leg，到不了就回傳 null
-  constructor(stops, plan, { trips = TRIPS, random = Math.random, job = TAXI, night = false } = {}) {
-    Object.assign(this, { stops, plan, quota: trips, random, job, rate: night && job === TAXI ? NIGHT_FARE : job.fare });
+  constructor(stops, plan, { trips = TRIPS, random = Math.random, job = TAXI, night = false, reach = TRIP_M } = {}) {
+    Object.assign(this, { stops, plan, quota: trips, random, job, reach, rate: night && job === TAXI ? NIGHT_FARE : job.fare });
   }
 
   // 時間會走的時候，車資看乘客上車那一刻是不是夜間
@@ -71,10 +71,16 @@ export class Shift {
     return spare;
   }
 
+  // 山區附近沒有夠遠的停靠點時，長途改派短一點的，免得繞好幾十公里
+  #span(p) {
+    const [min, max] = this.reach;
+    return this.stops.some((s) => far(s, p) >= min && far(s, p) <= max) ? this.reach : [TRIP_M[0], max];
+  }
+
   // 派下一位乘客
   #call(car) {
     const pickup = this.#reach(car, this.#around(car, PICKUP_M));
-    const trip = pickup && this.#reach({ ...pickup.stop, id: pickup.stop.edge }, this.#around(pickup.stop, TRIP_M, pickup.stop));
+    const trip = pickup && this.#reach({ ...pickup.stop, id: pickup.stop.edge }, this.#around(pickup.stop, this.#span(pickup.stop), pickup.stop));
     if (!trip) { Object.assign(this, { state: 'done', from: null, to: null }); return; }
     Object.assign(this, { state: 'pickup', from: pickup.stop, to: trip.stop, leg: pickup.leg, hold: 0 });
     this.visited.add(pickup.stop).add(trip.stop);
