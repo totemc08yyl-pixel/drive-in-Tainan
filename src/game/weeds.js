@@ -67,3 +67,19 @@ export const grassBlades = () => canvasTexture(256, 128, (g) => {
     g.beginPath(); g.moveTo(x - 2.6, 130); g.quadraticCurveTo(x - 1 + lean * 0.2, 80, x + lean, top); g.quadraticCurveTo(x + 2.6 + lean * 0.3, 82, x + 2.8, 130); g.fill();
   }
 }, false);
+
+// 蘆葦：比人高的一大叢，細長的葉子和淺色的花穗
+export const reedShape = () => fuse(Array.from({ length: 8 }, (_, i) => { const a = i * 2.4; const r = Math.sqrt(i / 8) * 1.5; const g = at(new THREE.PlaneGeometry(2.3, 2.5).translate(0, 1.2, 0), Math.cos(a) * r, -0.05, Math.sin(a) * r, { ry: a * 1.7 }); const n = g.attributes.normal; for (let k = 0; k < n.count; k++) n.setXYZ(k, 0, 1, 0); return [g, 0xffffff]; }), { uv: true });
+export const reedBlades = () => canvasTexture(256, 256, (g) => {
+  const random = seeded(31);
+  g.clearRect(0, 0, 256, 256);
+  for (let i = 0; i < 64; i++) {
+    const x = 20 + random() * 216;
+    const lean = (x - 128) * 0.16 + (random() - 0.5) * 46;
+    const top = 30 + random() * 120;
+    const dry = random();
+    g.fillStyle = dry < 0.35 ? `hsl(${44 + random() * 12} ${24 + random() * 10}% ${46 + random() * 16}%)` : `hsl(${70 + random() * 22} ${22 + random() * 14}% ${30 + random() * 18}%)`;
+    g.beginPath(); g.moveTo(x - 2.2, 258); g.quadraticCurveTo(x - 1 + lean * 0.2, 150, x + lean, top); g.quadraticCurveTo(x + 2.4 + lean * 0.3, 152, x + 2.4, 258); g.fill();
+  }
+  for (let i = 0; i < 6; i++) { const [x, y] = [34 + i * 34 + random() * 16, 6 + random() * 60]; g.fillStyle = `hsl(38 ${18 + random() * 12}% ${50 + random() * 14}%)`; g.fillRect(x - 0.9, y + 20, 1.8, 230); for (let k = 0; k < 14; k++) { g.beginPath(); g.ellipse(x + (random() - 0.5) * 5, y + k * 2.2, 0.8 + k * 0.13, 4, (random() - 0.5) * 0.9, 0, 7); g.fill(); } }
+}, false);
