@@ -126,6 +126,8 @@ export class Tall {
       m.instanceMatrix.needsUpdate = true;
     }
     for (const m of Object.values(this.other)) m.visible = m.count > 0;
+    // 煙囪和高塔頂的警示燈
+    this.onTops?.(others.filter(([, n]) => o[n][4] >= 45).map(([d, n]) => [o[n][1], o[n][2], this.#ground(o[n][1], o[n][2], d, here) + o[n][4] + 0.8]));
     this.#wires(found, high);
   }
 

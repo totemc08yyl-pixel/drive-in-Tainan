@@ -13,6 +13,7 @@ import { parkGround, parkProps } from './parks.js';
 import { parkedAt, parkedObstacles, parkedProps, underCar } from './parked.js';
 import { dogSpots, egretSpots } from './animals.js';
 import { Animals } from './animals-scene.js';
+import { Beacons, roofLights } from './beacons.js';
 import { Campus, campusObstacles } from './campus.js';
 import { boardProps, byFence, vacantLots, vacantObstacles } from './vacant.js';
 import { covers, parkObstacles, placeObstacles } from './places.js';
@@ -75,6 +76,7 @@ export class World {
     this.hills = this.land.hills = new Hills(this.object, { small, load: async (name) => { const res = await fetch(`data/${name}.json`); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); } });
     this.coast = new Coast(this.object, this.look, { small, sight });
     this.animals = new Animals(this.object, { small });
+    this.beacons = new Beacons(this.object);
   }
 
   // 切換畫質：路面凹凸和窗戶反光。已經建好的分塊也一起換
@@ -182,6 +184,7 @@ export class World {
     this.city.remove(`${key}t`);
     this.props.drop(key);
     this.animals.egrets.drop(key);
+    this.beacons.drop(key);
     this.land.drop(key);
     this.work = this.work.filter((w) => w.key !== key);
     if (!group) return;
@@ -259,6 +262,7 @@ export class World {
       if (make !== 'onfort' && make !== 'lookout') skirt.add(p);
       if (n % 20 === 19) yield;
     }
+    this.beacons.set(key, houses.flatMap((b) => roofLights(b.p, b.height)));
     // 沒有建物資料的市區路段，補上示意的街屋
     for (const [n, b] of data.filler.entries()) { const p = pairs(b.p); const [duty, name] = civic[`f${n}`] ?? []; houses.push({ p, floors: b.v, style: 'row', front: 0, duty, name, shops: shops[`f${n}`], rural: duty || name || shops[`f${n}`] ? 0 : rural }); skirt.add(p); }
     yield;

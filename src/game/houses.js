@@ -129,6 +129,7 @@ export function dress(b, { roads, homes, out, add, small }) {
   // 夜裡哪些門窗亮著。用另一組亂數，街屋的樣子才不會變
   const late = seeded(Math.round(Math.abs(b.p[0][0] * 51 + b.p[0][1] * 133)) + 11);
   const LIT = { r: 1, g: 1, b: 1, a: 0 };
+  const COOL = { r: 1, g: 1, b: 1, a: 0.2 };
   const DIM = { r: 1, g: 1, b: 1, a: 0.45 };
   const pick = (list) => list[Math.floor(random() * list.length)];
   const filler = first >= 0;
@@ -335,7 +336,7 @@ export function dress(b, { roads, homes, out, add, small }) {
   }
   function panel(e, row, col, s0, s1, d, h0, h1) {
     const [x, y, m] = [col / PANELS.cols, 1 - (row + 1) / 2, 0.003];
-    out.panel.picture([e.P(s0, d, h0), e.P(s1, d, h0), e.P(s1, d, h1), e.P(s0, d, h1)], e.n, [x + m, y + m, x + 1 / PANELS.cols - m, y + 0.5 - m], row ? (late() < 0.4 ? (late() < 0.5 ? LIT : DIM) : WHITE) : PANELS.ground.shop.includes(col) ? LIT : PANELS.ground.half.includes(col) ? DIM : WHITE);
+    out.panel.picture([e.P(s0, d, h0), e.P(s1, d, h0), e.P(s1, d, h1), e.P(s0, d, h1)], e.n, [x + m, y + m, x + 1 / PANELS.cols - m, y + 0.5 - m], row ? (late() < 0.42 ? [LIT, COOL, DIM][Math.floor(late() * 3)] : WHITE) : PANELS.ground.shop.includes(col) ? LIT : PANELS.ground.half.includes(col) ? DIM : WHITE);
   }
   // 招牌：side 是伸出牆面的直式，兩面都有字；否則貼在牆面上
   function board(e, s0, s1, d0, d1, h0, h1, side, cell) {

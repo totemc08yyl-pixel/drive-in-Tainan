@@ -107,6 +107,7 @@ async function start() {
   const crowd = new Crowd(parks);
   world.freeways = freewayData.tiles;
   world.tall = new Tall(world.object, tall, { small: phone, sight: SIGHT_M, hills: world.hills });
+  world.tall.onTops = (tops) => world.beacons.set('tall', tops);
   // 海岸離市區遠，不必等它
   load('net/coast').then((c) => world.coast.set(c)).catch((err) => console.warn('海岸資料沒有載入', err));
   const busStops = world.stops = new BusStops(busData);
@@ -660,6 +661,7 @@ async function start() {
     busScene.update(car.x, car.y, traffic.cars.filter((c) => c.bus), mode !== 'driving');
     trafficScene.update([...traffic.cars, ...world.freeway.cars(car.x, car.y, clock, phone ? 5 : 12)], clock, mode === 'driving' && !waiting ? dt : 0, weather === 'rain');
     lampMap.update(car.x, car.y);
+    world.beacons.update(clock, mood.signs > 0.5, renderer.domElement.height / 900);
     world.animals.update(car, mode === 'driving' && !waiting ? dt : 0, { dark: mood.signs > 0.5, wet: weather === 'rain', town: (x, y) => world.isTown(x, y) });
     peopleScene.update([...walkers.list, ...(mood.signs > 0.2 ? crowd.around(car.x, car.y, clock, phone ? 12 : 34) : [])], { wet: weather === 'rain' });
     fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0, weather === 'rain');

@@ -122,8 +122,8 @@ export const WALL_LIGHTS = `if (signGlow > 0.0) {
   float few = 0.62, mean = 0.11;
   if (wallKind > 2.5) { box = vec4(0.1, 1.0, 0.36, 0.88); few = 0.8; mean = 0.09; }
   else if (wallKind > 1.5 && odd < 0.5) { box = vec4(0.17, 0.74, 0.39, 0.78); few = 0.5; mean = 0.1; }
-  else if (wallKind > 0.5 && wallKind < 1.5) { box = vec4(0.0, 1.0, 0.24, 0.85); few = 0.66; mean = 0.19; }
+  else if (wallKind > 0.5 && wallKind < 1.5) { box = vec4(0.0, 1.0, 0.24, 0.85); few = 0.6; mean = 0.24; }
   float pane = step(box.x, f.x) * step(f.x, box.y) * step(box.z, f.y) * step(f.y, box.w) * step(few, r);
   pane = mix(pane, mean, smoothstep(0.35, 1.0, max(fwidth(w.x), fwidth(w.y))));
-  totalEmissiveRadiance += pane * mix(vec3(1.0, 0.72, 0.4), vec3(0.8, 0.92, 1.0), step(0.5, fract(r * 57.0))) * (0.22 + diffuseColor.rgb * 1.1) * signGlow * (0.5 + fract(r * 91.0) * 0.7);
+  totalEmissiveRadiance += pane * mix(vec3(1.0, 0.72, 0.4), vec3(0.8, 0.92, 1.0), step(0.5, fract(r * 57.0))) * (0.36 + diffuseColor.rgb * 1.1) * signGlow * (0.5 + fract(r * 91.0) * 0.7);
 }`;

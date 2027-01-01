@@ -34,7 +34,10 @@ export function streetLooks(small) {
     tile: own(finish.add(new THREE.MeshStandardMaterial({ map: wall, vertexColors: true, roughness: 0.42, metalness: 0 }), 0.35)),
     cement: own(new THREE.MeshLambertMaterial({ map: plain, vertexColors: true })),
     // 頂點透明度存的是夜裡亮不亮：1 不亮，越小越亮
-    panel: glowing(finish.add(new THREE.MeshStandardMaterial({ map, roughnessMap: shine, metalnessMap: shine, vertexColors: true, roughness: 1, metalness: 1 }), 0.75), 'panel', 'totalEmissiveRadiance += (1.0 - vColor.a) * (diffuseColor.rgb * 1.7 + 0.05) * vec3(1.0, 0.8, 0.54) * signGlow;'),
+    panel: glowing(finish.add(new THREE.MeshStandardMaterial({ map, roughnessMap: shine, metalnessMap: shine, vertexColors: true, roughness: 1, metalness: 1 }), 0.75), 'panel', `// 樓上的玻璃自己發光，店面照貼圖的明暗發光。亮度 0.8 是白光，其他是黃光
+      float lampOn = 1.0 - vColor.a, pane = step(0.6, metalnessFactor);
+      vec3 lampTone = mix(vec3(1.0, 0.8, 0.54), mix(vec3(1.0, 0.7, 0.36), vec3(0.78, 0.9, 1.0), step(0.7, lampOn) * step(lampOn, 0.9)), pane);
+      totalEmissiveRadiance += lampOn * (diffuseColor.rgb * 1.7 + 0.05 + pane * 0.38) * lampTone * signGlow;`),
     sheet: finish.add(new THREE.MeshStandardMaterial({ map: sheet, vertexColors: true, roughness: 0.5, metalness: 0.35, side: THREE.DoubleSide }), 0.5),
     sign: glowing(finish.add(new THREE.MeshStandardMaterial({ map: signs(wide), vertexColors: true, roughness: 0.35, metalness: 0 }), 0.35), 'sign', 'totalEmissiveRadiance += diffuseColor.rgb * signGlow;'),
     paint: own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 })),
