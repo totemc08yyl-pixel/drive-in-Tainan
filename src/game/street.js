@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { bars, cement, corrugated, hedge, leaves, panels, rooftiles, signs, tileWall } from './facades.js';
 import { to3 } from './geometry.js';
 import { build } from './heritage.js';
+import { panelMaterial } from './solar.js';
 import { dress, FRONT_M, gap2, Grid, Quads, SignBook } from './houses.js';
 import { cottage } from './old-houses.js';
 import { BLUEPRINT, blueprint, oldShop } from './old-street.js';
@@ -158,7 +159,7 @@ function wireMesh(wires, origin, material) {
 export function* buildStreet({ houses, others, data, origin, fences = [], campus = null, small, windows, show }) {
   const look = streetLooks(small);
   // 分成四個角落，看不到或照不到影子的角落就不用畫
-  const corners = [0, 1, 2, 3].map(() => Object.fromEntries(['tile', 'cement', 'panel', 'sheet', 'sign', 'roof', 'paint', 'window', 'rail', 'hedge'].map((k) => [k, new Quads(origin, 256)])));
+  const corners = [0, 1, 2, 3].map(() => Object.fromEntries(['tile', 'cement', 'panel', 'sheet', 'sign', 'roof', 'paint', 'window', 'rail', 'hedge', 'solar'].map((k) => [k, new Quads(origin, 256)])));
   const cornerOf = (p) => corners[(p[0] > origin[0] ? 1 : 0) + (p[1] > origin[1] ? 2 : 0)];
   const props = [];
   const add = (kind, p, heading, { turn = 0, ...options } = {}) => props.push({ kind, p, heading: heading + turn, ...options });
@@ -193,7 +194,7 @@ export function* buildStreet({ houses, others, data, origin, fences = [], campus
   yield;
   for (const out of corners) for (const [k, q] of Object.entries(out)) {
     if (!q.n) continue;
-    const m = q.mesh(k === 'window' ? windows() : look[k], { cast: k !== 'panel' && !(small && k === 'sign') }); if (m) show(m);
+    const m = q.mesh(k === 'window' ? windows() : k === 'solar' ? panelMaterial() : look[k], { cast: k !== 'panel' && !(small && k === 'sign') }); if (m) show(m);
     yield;
   }
   const lines = wireMesh(wires, origin, look.wire);

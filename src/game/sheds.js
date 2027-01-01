@@ -6,7 +6,7 @@ import { masonry } from './museums.js';
 import { pairs } from './tiles.js';
 
 const c = (v) => new THREE.Color(v);
-const T = { steel: c(0xb9bcb8), dark: c(0x2b3236), glass: c(0x35515f), white: c(0xe9e7df), cement: c(0xa9a69c), film: [c(0xd3dfdc), c(0xc4d5d3), c(0xdde4df)], rust: c(0x8a5a3e), net: c(0x3f7d5a), slab: c(0xb3aea2), yellow: c(0xd8a82c), curtain: [c(0x3f6f9a), c(0x4f7f66), c(0xb9b6a8)], bunker: c(0x8f9180), red: c(0xb0402f) };
+const T = { pane: c(0xffffff), steel: c(0xb9bcb8), dark: c(0x2b3236), glass: c(0x35515f), white: c(0xe9e7df), cement: c(0xa9a69c), film: [c(0xd3dfdc), c(0xc4d5d3), c(0xdde4df)], rust: c(0x8a5a3e), net: c(0x3f7d5a), slab: c(0xb3aea2), yellow: c(0xd8a82c), curtain: [c(0x3f6f9a), c(0x4f7f66), c(0xb9b6a8)], bunker: c(0x8f9180), red: c(0xb0402f) };
 const ROOFS = [0x4f7f74, 0x4f7f74, 0x3f6c92, 0xa34f3f, 0x9aa09c, 0x9aa09c].map(c);
 // 加油站、月台已經有自己的頂棚；蓋在別的房子上的也不畫
 const SKIP = new Set(['way/1551675041', 'way/1290349500', 'way/1460785261', 'way/628809351', 'way/1387328318', 'way/643927927', 'way/643927928', 'way/1448565636', 'way/1549072209', 'way/1207401082', 'way/973986355', 'way/563392543', 'way/563392540', 'way/968122942', 'way/1448539046', 'way/499025857', 'way/499025858', 'way/366088007', 'way/1333283930', 'way/1194832817', 'way/1002109288', 'way/324947679', 'way/187896547', 'way/1389576206', 'way/563392545', 'way/563392547', 'way/563392549', 'way/967436760', 'way/1305615340', 'way/1571620815', 'way/1011066175', 'way/1149645475', 'way/563392553', 'way/377814603', 'way/727221038']);
@@ -65,7 +65,7 @@ export function sheds(kit) {
     for (const [o, n] of [[s, t], [t, s]]) for (const k of [1, -1]) quad(out.paint, [[a, -1], [a, 1], [e, 1], [e, -1]].map(([q, m]) => [q[0] + (o.x * m * w) / 2, q[1] + (o.y * m * w) / 2, q[2] + (o.z * m * w) / 2]), color, [[0, 0], [0.1, 0], [0.1, 1], [0, 1]], [n.x * k, n.y * k, n.z * k]);
   };
   // 兩坡的浪板屋頂，太寬就分成好幾棟並排
-  const gables = (f, { L, W, z, pitch = 0.2, span = 16, color, ends = true, low = 0 }) => {
+  const gables = (f, { L, W, z, pitch = 0.2, span = 16, color, ends = true, low = 0, solar = false }) => {
     const n = Math.max(1, Math.ceil(W / span));
     const w = W / n;
     const h = (w / 2) * pitch;
@@ -74,6 +74,8 @@ export function sheds(kit) {
       for (const s of [1, -1]) {
         const up = [f.v[0] * s * pitch, f.v[1] * s * pitch, 1];
         sheet([P(f, -L / 2, d + (s * w) / 2, z), P(f, L / 2, d + (s * w) / 2, z), P(f, L / 2, d, z + h), P(f, -L / 2, d, z + h)], color, L, w / 2, up);
+        // 棚頂的光電板，貼著浪板上面一點
+        if (solar) { const [a0, a1, d0, d1] = [-L / 2 + 0.6, L / 2 - 0.6, d + s * (w / 2 - 0.5), d + s * 0.5]; const Z = (q) => z + 0.14 + (w / 2 - Math.abs(q - d)) * pitch; quad(out.solar, [P(f, a0, d0, Z(d0)), P(f, a1, d0, Z(d0)), P(f, a1, d1, Z(d1)), P(f, a0, d1, Z(d1))], T.pane, [[0, 0], [(a1 - a0) / 4, 0], [(a1 - a0) / 4, w / 8], [0, w / 8]], up); }
         if (ends) for (const e of [1, -1]) { const to = [f.u[0] * e, f.u[1] * e, 0]; const x = (e * (L - low)) / 2; const tri = [P(f, x, d, z), P(f, x, d + (s * w) / 2, z), P(f, x, d, z + h)]; quad(out.sheet, [...tri, tri[2]], color, [[0, 0], [w / 2, 0], [0, h], [0, h]], to); }
       }
       block(f, 0, d, z + h - 0.03, L, 0.5, 0.1, T.steel);
@@ -88,7 +90,7 @@ export function sheds(kit) {
       for (const q of b.posts ?? []) { const f = { ...whole, c: q }; block(f, 0, 0, -0.1, 0.2, 0.2, H + 0.1, T.steel); block(f, 0, 0, -0.1, 0.42, 0.42, 0.45, T.cement); }
       if (fill > 0.8) {
         const f = lengthwise(whole);
-        gables(f, { L: f.L + 0.6, W: f.W + 0.6, z: H, span: 22, color });
+        gables(f, { L: f.L + 0.6, W: f.W + 0.6, z: H, span: 22, color, solar: b.solar });
         // 屋簷下的橫樑
         for (const [g, wide, deep] of faces(f)) block(g, 0, deep / 2 - 0.25, H - 0.3, wide, 0.16, 0.28, T.steel);
         const n = Math.round(f.L / 9);

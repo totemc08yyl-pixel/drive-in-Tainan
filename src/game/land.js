@@ -68,6 +68,8 @@ function* maskOf(data, [cx, cy], size) {
   for (const r of data.roads) { draw(r.p); g.lineWidth = r.l * 3 + 1 + (r.c === 2 ? 5 : 3.4); g.stroke(); }
   for (const r of data.near?.r ?? []) { draw(r.slice(0, 4)); g.lineWidth = r[4] * 2 + (r[5] === 2 ? 5 : 3.4); g.stroke(); }
   for (const s of data.free ?? []) { draw([...s.a, ...s.b]); g.lineWidth = s.wide * 2 + 2; g.stroke(); }
+  // 光電板底下和兩排中間不長樹、不種東西
+  if (data.solar) { const { rows, pitch } = data.solar; g.fillStyle = '#f00'; for (let i = 0; i < rows.length; i += 4) g.fillRect(rows[i] - 1, rows[i + 2] * pitch - pitch / 2 - 0.2, rows[i + 1] + 2, pitch + 0.4); }
   flush();
   yield;
   const { data: px } = g.getImageData(0, 0, MASK, MASK);

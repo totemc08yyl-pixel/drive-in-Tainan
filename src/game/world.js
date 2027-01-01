@@ -6,6 +6,7 @@ import { heritageOf } from './heritage.js';
 import { Hills } from './hills.js';
 import { addOldHouses, onWalk, walksAt } from './old-street.js';
 import { Boats } from './boats.js';
+import { solarAt, solarMeshes, solarObstacles } from './solar.js';
 import { canopyPosts, isCanopy, postBoxes, shedOf } from './sheds.js';
 import { lowShops, Wonders } from './wonders.js';
 import { addLandmarks } from './landmarks.js';
@@ -195,8 +196,11 @@ export class World {
       if (school?.w) this.city.set(`${key}s`, campusObstacles(school));
       data.paved = places ? (x, y) => covers(places, [x, y]) : null;
       if (places || rails || walls || park) this.city.set(`${key}p`, placeObstacles(places ?? [], [...(rails ?? []), ...(walls ?? [])], parkObstacles(park)));
+      const sun = this.solar?.rows[key];
+      data.solar = sun ? { rows: sun, pitch: this.solar.pitch } : null;
+      if (sun) this.city.set(`${key}u`, solarObstacles(sun, this.solar));
       const posts = postBoxes(data);
-      if (posts.length) { const o = new Obstacles(); for (const q of posts) o.add(q, { kind: 'pole' }); this.city.set(`${key}c`, o); }
+      if (posts.length) { const o = new Obstacles(); for (const q of posts) o.add(q, { kind: 'pole' }); this.city.set(`${key}r`, o); }
       this.city.set(`${key}h`, this.hills.walls(west, south, this.info.tile));
       if (this.wonders.walls.has(key)) this.city.set(`${key}w`, this.wonders.walls.get(key));
       if (this.tall?.walls.has(key)) this.city.set(`${key}t`, this.tall.walls.get(key));
@@ -216,7 +220,8 @@ export class World {
     this.city.remove(`${key}p`);
     this.city.remove(`${key}c`);
     this.city.remove(`${key}s`);
-    this.city.remove(`${key}c`);
+    this.city.remove(`${key}r`);
+    this.city.remove(`${key}u`);
     this.city.remove(`${key}v`);
     this.city.remove(`${key}h`);
     this.city.remove(`${key}t`);
@@ -285,6 +290,7 @@ export class World {
     for (const m of places.length ? placeGround(places, origin, layers, [look.court, look.courtTop]) : []) group.add(m);
     yield;
     for (const l of Object.values(layers)) { const m = l.mesh(); if (m) group.add(m); yield; }
+    if (data.solar) for (const m of solarMeshes(data.solar.rows, this.solar, origin)) { group.add(m); yield; }
 
     const skirt = new Skirt(origin, Y.paint + 0.004);
     const houses = []; // 做成街屋的建物
@@ -305,7 +311,7 @@ export class World {
       const name = title ?? (canopy || NO_SIGN.test(b.n ?? '') || b.id.includes('#') ? null : b.n ?? null);
       const make = heritageOf(b);
       const style = duty && styleOf(b, p) !== 'tower' ? 'civic' : styleOf(b, p);
-      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make, duty, shops: shops[b.id], v: b.v, k: b.k, posts: canopy ? canopyPosts(p, data.roads) : null, rural: style === 'row' && !name && !duty && !shops[b.id] && !(b.v > 1) && !(b.h > 5) ? rural : 0 });
+      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make, duty, shops: shops[b.id], v: b.v, k: b.k, posts: canopy ? canopyPosts(p, data.roads) : null, solar: canopy && this.solar?.roofs.includes(b.id), rural: style === 'row' && !name && !duty && !shops[b.id] && !(b.v > 1) && !(b.h > 5) ? rural : 0 });
       if (make !== 'onfort' && make !== 'lookout' && !canopy) skirt.add(p);
       if (n % 20 === 19) yield;
     }
@@ -343,7 +349,7 @@ export class World {
     const dogs = yield* dogSpots(data, (p) => underCar(cars, p, 1) || data.paved(...p) || near.some((q) => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 1.5));
     open.push(...parkProps(this.parks?.[key]), ...placeProps(places), ...parkedProps(cars), ...boardProps(vacant), ...dogs.map(([x, y, a, color]) => ({ kind: 'dog', p: [x, y, -0.03], heading: a, rank: 0, color })), ...freewaySigns(this.freeways?.[key]));
     yield;
-    if (this.tiles.get(key) === entry) { this.props.set(key, open); yield; const busy = (x, y) => track(x, y) || this.hills.height(x, y) > 0.05; this.animals.egrets.set(key, [...egretSpots(data, origin, this.info.tile, busy), ...spoonSpots(data, origin, this.info.tile, busy)]); }
+    if (this.tiles.get(key) === entry) { this.props.set(key, open); yield; const shaded = solarAt(data.solar?.rows, this.solar ?? {}); const busy = (x, y) => track(x, y) || shaded(x, y) || this.hills.height(x, y) > 0.05; this.animals.egrets.set(key, [...egretSpots(data, origin, this.info.tile, busy), ...spoonSpots(data, origin, this.info.tile, busy)]); }
     if (this.rails?.[key]) group.add(railMesh(this.rails[key], origin, look.concrete));
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));
     entry.state = 'done';
