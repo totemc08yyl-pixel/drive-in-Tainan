@@ -193,6 +193,10 @@ export class World {
       addOldHouses(key, data);
       if (key === '-26_51' || key === '-26_52') lowShops(data.buildings);
       entry.data = data;
+      // 標成建物的碼頭其實是平的水泥地
+      const deck = (b) => this.covers?.[b.id] === 'deck';
+      data.decks = data.buildings.filter(deck);
+      if (data.decks.length) data.buildings = data.buildings.filter((b) => !deck(b));
       this.city.set(key, tileObstacles(data));
       const places = this.places?.[key];
       const rails = this.rails?.[key];
@@ -286,6 +290,7 @@ export class World {
     for (const [kind, list] of Object.entries(data.field ?? {})) { for (const p of list) layers[kind].polygon(pairs(p)); yield; }
     // 大棚頂底下的水泥地
     for (const b of data.buildings) if (isCanopy(b) && shedOf(b)) layers.pavement.polygon(pairs(b.p));
+    for (const b of data.decks ?? []) layers.slab.polygon(pairs(b.p));
     // 漁港的水泥岸
     for (const [x1, y1, x2, y2, nx, ny] of this.quays?.[key] ?? []) layers.pavement.polygon([[x1, y1], [x2, y2], [x2 + nx, y2 + ny], [x1 + nx, y1 + ny]]);
     for (const s of walksAt(key)) layers.pavement.ribbon(s.p, s.walk);
@@ -322,7 +327,7 @@ export class World {
     // 村子裡沒有名稱、沒有店、也沒標樓高的矮房子，有一部分會做成紅瓦老房子
     const rural = this.ruralAt(key);
     for (const [n, raw] of data.buildings.entries()) {
-      const b = farmed(raw, rural, civic[raw.id]);
+      const b = this.covers?.[raw.id] === 'plant' && !shops[raw.id] && !civic[raw.id] ? { ...raw, k: 'industrial', v: raw.h ? undefined : 1 + (hash(raw.id) % 2) } : farmed(raw, rural, civic[raw.id]);
       const p = pairs(b.p);
       // 只有柱子的棚頂；已經有別的模型的不畫
       const canopy = isCanopy(b);

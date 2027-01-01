@@ -15,8 +15,8 @@ const HEDGES = [[0x4f7a38, 0x6b9347], [0x7f9a3c, 0xb7bf55], [0x4a7238, 0x7d8f4c]
 export const TOP = 0.16;
 const CELL = 40;
 
-// 差值還原成 [[x, y, 半寬], …]
-export const decode = (flat) => { const v = flat.slice(); for (let i = 3; i < v.length; i++) v[i] += v[i - 3]; const out = []; for (let i = 0; i < v.length; i += 3) out.push([v[i] / 10, v[i + 1] / 10, v[i + 2] / 10]); return out; };
+// 差值還原成 [[x, y, 半寬], …]。半寬是負的是快慢分隔島，side 是 true
+export const decode = (flat) => { const v = flat.slice(); for (let i = 3; i < v.length; i++) v[i] += v[i - 3]; const out = []; for (let i = 0; i < v.length; i += 3) out.push([v[i] / 10, v[i + 1] / 10, Math.abs(v[i + 2]) / 10]); if (v[2] < 0) out.side = true; return out; };
 const gap = (p, a, b) => { const [dx, dy] = [b[0] - a[0], b[1] - a[1]]; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t) - (a[2] + (b[2] - a[2]) * t); };
 
 export class Medians {
@@ -106,7 +106,7 @@ export function* drawMedians(medians, key, { cornerOf, add, clearOf, origin, tur
         out.paint.add([arc(i, w, TOP), arc(i + 1, w, TOP), arc(i + 1, w * 0.72, TOP), arc(i, w * 0.72, TOP)], [0, 0, 1], uv, tone);
         out.cement.add([arc(i, w * 0.72, TOP), arc(i + 1, w * 0.72, TOP), [p[0], p[1], TOP], [p[0], p[1], TOP]], [0, 0, 1], uv, KERB);
       }
-      if (w > 0.4) add('keepright', [p[0], p[1], TOP], away, { rank: 0 });
+      if (w > 0.4 && !line.side) add('keepright', [p[0], p[1], TOP], away, { rank: 0 });
     }
     // 樹籬
     for (const row of rowsOf(line)) {
