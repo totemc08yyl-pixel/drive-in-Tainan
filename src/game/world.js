@@ -13,6 +13,7 @@ import { parkGround, parkProps } from './parks.js';
 import { covers, parkObstacles, placeObstacles } from './places.js';
 import { placeGround, placeProps } from './places-scene.js';
 import { FLOOR } from './houses.js';
+import { curbs, slows } from './road-paint.js';
 import { buildStreet, Props, streetLooks } from './street.js';
 import { finish, grounded, groundMaterial, groundTextures } from './textures.js';
 import { WALL, WALL_LIGHTS, WALL_SWAPS, wallShine, wallTexture } from './walls.js';
@@ -54,7 +55,7 @@ export class World {
       court: ground(0xffffff, 3, { grain: 0.35, stain: 0.5, bump: 0.5, roughness: 0.85, vertexColors: true }),
       courtTop: ground(0xffffff, 4, { grain: 0.35, stain: 0.5, bump: 0.5, roughness: 0.85, vertexColors: true }),
       asphalt: ground(0x565858, 4, { grain: 0.6, stain: 0.62, bump: 1.1, roughness: 0.9 }),
-      white: ground(0xe9e9e2, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }), yellow: ground(0xe0a51d, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }),
+      white: ground(0xe9e9e2, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }), yellow: ground(0xe0a51d, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }), red: ground(0xb8281e, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }),
       real: this.walls.simple,
       text: ground(0xffffff, 6, { map: roadText(), transparent: true, depthWrite: false, grain: 0.2, stain: 0.3, bump: 0.3, roughness: 0.7 }),
       concrete: new THREE.MeshStandardMaterial({ color: 0xa9aaa4, roughness: 0.9, side: THREE.DoubleSide }),
@@ -194,7 +195,7 @@ export class World {
     const flat = (y, material) => new Flat(origin, y, material);
     const earth = groundTile(data, origin, this.info.tile, Y.ground + 0.01, look.open);
     if (earth) group.add(earth);
-    const layers = { verge: flat(Y.pavement - 0.005, look.green), green: flat(Y.area, look.green), water: flat(Y.area + 0.02, look.water), pan: flat(Y.area + 0.02, look.pan), pavement: flat(Y.pavement, look.pavement), asphalt: flat(Y.asphalt, look.asphalt), white: flat(Y.paint, look.white), yellow: flat(Y.paint, look.yellow), text: new Decals(origin, Y.paint + 0.005, look.text, 2) };
+    const layers = { verge: flat(Y.pavement - 0.005, look.green), green: flat(Y.area, look.green), water: flat(Y.area + 0.02, look.water), pan: flat(Y.area + 0.02, look.pan), pavement: flat(Y.pavement, look.pavement), asphalt: flat(Y.asphalt, look.asphalt), white: flat(Y.paint, look.white), yellow: flat(Y.paint, look.yellow), red: flat(Y.paint, look.red), text: new Decals(origin, Y.paint + 0.005, look.text, 4) };
     for (const a of data.areas) if (a.t === 'salt') layers.pan.polygon(pairs(a.p)); else if (!(a.t in CROPS)) (a.k ? layers.water : layers.green).polygon(pairs(a.p));
     yield;
     for (const [n, r] of data.roads.entries()) { const k = Math.floor(r.p.length / 4) * 2; this.#road(r, wildAt(data, origin, this.info.tile, r.p[k], r.p[k + 1]) > 0.6 ? { ...layers, pavement: layers.verge } : layers); if (n % 25 === 24) yield; }
@@ -213,6 +214,10 @@ export class World {
       for (const s of [-1.3, 1.3]) layers.white.ribbon([at(s, -1.42), at(s, 1.42)], 0.07);
       layers.text.add(g.box, u, 1.1, 1.1, 1);
     }
+    // 路邊紅線黃線、「慢」字
+    const spots = (this.spots ?? []).filter((s) => Math.abs(s.x - origin[0]) < this.info.tile && Math.abs(s.y - origin[1]) < this.info.tile);
+    for (const { kind, p } of curbs(data.roads, data.signals, spots, this.ruralAt(key) < 5)) layers[kind].ribbon(p, 0.055);
+    for (const { at, u } of slows(data.roads, data.signals, this.info.tile)) layers.text.add(at, u, 0.8, 1.7, 2);
     const places = this.places?.[key] ?? [];
     for (const m of places.length ? placeGround(places, origin, layers, [look.court, look.courtTop]) : []) group.add(m);
     yield;
@@ -358,15 +363,16 @@ function guessLook(b) {
   const floors = b.v ?? (b.h ? Math.max(1, Math.round(b.h / FLOOR)) : min + (h % range));
   return { floors, height: b.h ?? floors * FLOOR + 0.4, color: new THREE.Color(PALETTE[(h >>> 8) % PALETTE.length]) };
 }
-// 左格是直寫的「禁行機車」，最先看到的字在最上面；右格是待轉格的機車圖示
-const roadText = () => canvasTexture(256, 512, (g) => {
-  g.clearRect(0, 0, 256, 512);
+// 四格：直寫的「禁行機車」（最先看到的字在最上面）、待轉格的機車圖示、「慢」、空的
+const roadText = () => canvasTexture(512, 512, (g) => {
+  g.clearRect(0, 0, 512, 512);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = '#f0b92e';
   [...'禁行機車'].forEach((c, i) => { g.save(); g.translate(64, 64 + i * 128); g.scale(1.15, 1.1); g.font = '700 100px "Noto Sans TC", "Microsoft JhengHei", sans-serif'; g.fillText(c, 0, 4); g.restore(); });
   g.strokeStyle = g.fillStyle = '#f2f2ec';
+  g.save(); g.translate(320, 256); g.scale(1.08, 4.3); g.font = '700 108px "Noto Sans TC", "Microsoft JhengHei", sans-serif'; g.fillText('慢', 0, 4); g.restore();
   g.save(); g.translate(192, 256); g.scale(1, 4); g.lineWidth = 7;
-  for (const x of [-34, 34]) { g.beginPath(); g.arc(x, 22, 15, 0, 7); g.stroke(); }
+  for (const w of [-34, 34]) { g.beginPath(); g.arc(w, 22, 15, 0, 7); g.stroke(); }
   g.beginPath(); g.moveTo(-34, 22); g.lineTo(-14, 0); g.lineTo(18, 0); g.lineTo(34, 22); g.moveTo(18, 0); g.lineTo(12, -24); g.lineTo(26, -28); g.stroke();
   g.fillRect(-32, -8, 30, 7);
   g.restore();

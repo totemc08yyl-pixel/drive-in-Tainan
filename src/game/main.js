@@ -99,6 +99,7 @@ async function start() {
   world.civic = civic;
   world.shops = shops;
   world.rural = rural;
+  world.spots = stops;
   world.parks = parks;
   world.hills.set(hillTiles);
   const crowd = new Crowd(parks);
