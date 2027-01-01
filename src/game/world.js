@@ -149,6 +149,7 @@ export class World {
       data.free = corridor(this.freeways?.[key]);
       const park = this.parks?.[key];
       data.trees = park?.t;
+      data.paved = places ? (x, y) => covers(places, [x, y]) : null;
       if (places || rails || walls || park) this.city.set(`${key}p`, placeObstacles(places ?? [], [...(rails ?? []), ...(walls ?? [])], parkObstacles(park)));
       this.city.set(`${key}h`, this.hills.walls(west, south, this.info.tile));
       if (this.tall?.walls.has(key)) this.city.set(`${key}t`, this.tall.walls.get(key));

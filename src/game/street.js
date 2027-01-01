@@ -155,6 +155,7 @@ export function* buildStreet({ houses, others, data, origin, small, windows, sho
   // 隔壁分塊靠邊界的馬路和房子
   for (const [ax, ay, bx, by, half, c] of data.near?.r ?? []) segs.add([[ax, ay], [bx, by]], { a: [ax, ay], b: [bx, by], half, c }, half + FRONT_M[c] + 0.5);
   const homes = new Grid();
+  for (const b of houses) b.p.top = b.front === undefined ? b.height : b.floors * 3.3 + 0.9;
   for (const h of [...houses.map((b) => b.p), ...others, ...(data.near?.h ?? []).map(pairs)]) homes.add(h, h, 3);
   yield;
   for (const [n, b] of houses.entries()) { const tools = { roads: segs, homes, out: cornerOf(b.p[0]), add, small }; if (b.make) build(b, tools); else if (!cottage(b, tools)) dress(b, tools); if (b.make || n % 4 === 3) yield; }

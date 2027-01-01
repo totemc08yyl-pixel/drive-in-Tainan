@@ -211,7 +211,7 @@ export function dress(b, { roads, homes, out, add, small }) {
     if (plant) { shed(e); return; }
     if (e.street && civic) entrance(e);
     else if (e.street) { front(e, s0, s1); return; }
-    if (filler || e.party) { wall(out.cement, e, 0, e.len, 0, FLOOR, top, bare, 6); wall(out.cement, e, s0, s1, 0, -0.3, FLOOR, bare, 6); return; }
+    if (filler || e.party) { wall(out.cement, e, 0, e.len, 0, FLOOR, top, bare, 6); wall(out.cement, e, s0, s1, 0, -0.3, FLOOR, bare, 6); flank(e, s0, s1); return; }
     if (s0 || s1 < e.len) { windows(e, s0, s1, -0.3, FLOOR, 1); windows(e, 0, e.len, FLOOR, top, Math.max(1, b.floors - 1)); } else windows(e, 0, e.len, -0.3, top, b.floors);
   });
   // 屋頂
@@ -246,6 +246,47 @@ export function dress(b, { roads, homes, out, add, small }) {
       for (const k of [0.28, 0.72]) add('tank', e.P(s + l * k, d + w / 2, top + h), 0, { rank: random(), size: 1.15 });
       return;
     }
+  }
+  // 街屋的側牆：有的開小窗，有的包鐵皮，有的整面掛廣告。用另一組亂數，門面的樣子才不會變
+  function flank(e, s0, s1) {
+    if (s1 - s0 < 3.4 || b.floors > 7) return;
+    // 隔壁的房子擋到多高。不知道高度的當成兩層樓
+    const hidden = (s) => { const p = e.P(s, -0.7, 0); return homes.at(p).reduce((h, q) => (q !== b.p && within(p, q) ? Math.max(h, q.top ? q.top + (q.top < 5 ? 1.6 : 0.2) : 7.5) : h), 0); };
+    const cover = Math.max(...[0.1, 0.3, 0.5, 0.7, 0.9].map((t) => hidden(e.len * t)));
+    if (cover > top - 2.4) return;
+    const dice = seeded(Math.round(Math.abs(e.P(0, 0, 0)[0] * 37 + e.P(0, 0, 0)[1] * 61)) + 19);
+    dice();
+    const what = dice();
+    const low = Math.max(b.floors > 1 ? FLOOR : 0.2, cover);
+    if (what < 0.3) { // 防漏水包的浪板
+      const c = SHEETS[Math.floor(dice() * SHEETS.length)];
+      wall(out.sheet, e, 0.06, e.len - 0.06, -0.06, low + 0.1, top + 0.12, c, 1);
+      out.sheet.add([e.P(0.06, -0.06, top + 0.12), e.P(e.len - 0.06, -0.06, top + 0.12), e.P(e.len - 0.06, 0.1, top + 0.12), e.P(0.06, 0.1, top + 0.12)], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], c);
+      return;
+    }
+    let ceiling = top;
+    if (what > 0.84 && e.len > 6 && b.floors > 2 && cover < top - 4.5) { // 牆面廣告
+      const w = Math.min(e.len - 1.2, 10);
+      board(e, e.len / 2 - w / 2, e.len / 2 + w / 2, -0.12, 0, top - 0.7 - w / 4, top - 0.7, false, wideCell(Math.floor(dice() * SIGNS.wide)));
+      ceiling = top - 0.9 - w / 4;
+    }
+    const columns = Math.max(1, Math.round((s1 - s0) / 3.6));
+    const col = dice() < 0.5 ? 7 : PANELS.upper[Math.floor(dice() * PANELS.upper.length)];
+    const half = col === 7 ? 0.45 : 0.75;
+    const heading = Math.atan2(e.n[1], e.n[0]);
+    for (let i = 0; i < columns; i++) {
+      const s = s0 + ((i + 0.35 + dice() * 0.3) * (s1 - s0)) / columns;
+      const sure = i === columns >> 1; // 至少有一排窗，才不會整片空白
+      const used = dice() < 0.72 || sure;
+      for (let f = 0; f < b.floors; f++) {
+        const [h0, h1, r, cool] = [f * FLOOR + 1.35, f * FLOOR + (col === 7 ? 2.25 : 2.5), dice(), dice()];
+        if (!used || (r < 0.14 && !sure) || h1 > ceiling - 0.2 || h0 < cover) continue;
+        panel(e, 1, col, s - half, s + half, -0.03, h0, h1);
+        if (r > 0.72) add('cage', e.P(s, 0, (h0 + h1) / 2), heading, { rank: r, scale: [0.6, h1 - h0 + 0.2, half * 2 + 0.2] });
+        if (cool < 0.25 && f) add('cooler', e.P(s, 0, h0 - 0.45), heading, { rank: cool * 4 });
+      }
+    }
+    if (!small) { const s = s1 - 0.5; wall(out.cement, e, s, s + 0.11, -0.1, cover, top, CEMENT[0], 6); } // 水管
   }
   // 公寓臨路那一面真的凸出來的陽台
   function balconies(e, s0, s1) {
