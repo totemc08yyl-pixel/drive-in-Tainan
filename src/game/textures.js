@@ -153,7 +153,7 @@ export function groundTextures(small) {
 
 // 貼地的材質。紋理直接用平面座標對位，相鄰的分塊和重疊的路面都接得起來。
 // layer 越大越優先顯示，避免遠處的平面互相閃爍
-export function groundMaterial({ color, layer, detail, wear, period = 5, grain = 0.5, stain = 0.5, bump = 1, roughness = 0.95, ...rest }) {
+export function groundMaterial({ color, layer, detail, wear, period = 5, grain = 0.5, stain = 0.5, bump = 1, roughness = 0.95, yard = false, ...rest }) {
   const material = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, polygonOffset: true, polygonOffsetFactor: -layer, polygonOffsetUnits: -layer * 4, ...rest });
   material.defines.GROUND_BUMP = '';
   material.onBeforeCompile = (s) => {
@@ -180,7 +180,32 @@ export function groundMaterial({ color, layer, detail, wear, period = 5, grain =
           normal = normalize(normal + mat3(viewMatrix) * vec3(grainAt.g, 0.0, grainAt.b) * groundLook.w);
         #endif`);
   };
-  material.customProgramCacheKey = () => 'ground';
+  // 房子旁邊的水泥地和柏油地，空地上的碎石和雜草。邊緣照著磨損的紋理，不是一條直線
+  if (yard) {
+    const base = material.onBeforeCompile;
+    material.onBeforeCompile = (s) => {
+      base(s);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float paved;\nvarying float vPaved;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaved = paved;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPaved;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          {
+            float patchAt = texture2D(groundWear, vGround / 97.0).r - 0.5;
+            float wideAt = texture2D(groundWear, vGround / 263.0 + 0.37).r - 0.5;
+            float shade = (1.0 + grainAt.r * 1.1) * (1.0 + wearAt * 0.9);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.262, 0.262, 0.248) * shade, smoothstep(-0.04, 0.07, patchAt + wearAt * 0.35) * 0.7 * (1.0 - smoothstep(0.1, 0.5, color_green())));
+            float edge = vPaved + wearAt * 0.7 + patchAt * 0.5;
+            float solid = smoothstep(0.34, 0.4, edge);
+            vec2 cell = abs(fract(vGround / 4.2) - 0.5);
+            vec2 wide = fwidth(vGround / 4.2) + 0.0025;
+            float joint = max(smoothstep(0.5 - wide.x * 1.6, 0.5, cell.x), smoothstep(0.5 - wide.y * 1.6, 0.5, cell.y)) * (1.0 - smoothstep(0.02, 0.12, max(wide.x, wide.y)));
+            vec3 cement = vec3(0.335, 0.325, 0.3) * (1.0 - joint * 0.2);
+            vec3 tar = vec3(0.118, 0.12, 0.122);
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(cement, tar, smoothstep(-0.01, 0.03, wideAt)) * shade, solid * 0.94);
+          }`);
+      s.fragmentShader = s.fragmentShader.replace('color_green()', 'vColor.g - vColor.r');
+    };
+  }
+  material.customProgramCacheKey = () => (yard ? 'ground-yard' : 'ground');
   return material;
 }
 

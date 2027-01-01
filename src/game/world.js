@@ -59,7 +59,7 @@ export class World {
       simple: grounded(new THREE.MeshLambertMaterial({ map: wallTexture(size, false), vertexColors: true }), 'window', WALL_LIGHTS, WALL_SWAPS),
     };
     this.look = {
-      open: natural(0xffffff, 0.5, { grain: 0.8, stain: 0.7, bump: 1.4, vertexColors: true }),
+      open: natural(0xffffff, 0.5, { yard: true, grain: 0.8, stain: 0.7, bump: 1.4, vertexColors: true }),
       green: natural(0x71874f, 1, { grain: 0.95, stain: 0.7, bump: 2 }),
       forest: natural(0x5d663f, 1, { grain: 1, stain: 0.95, bump: 2.2 }),
       water: finish.add(natural(0x2f5563, 2, { grain: 0.1, stain: 0.2, period: 10, bump: 0.12, roughness: 0.12 }), 1),
@@ -78,7 +78,7 @@ export class World {
       text: ground(0xffffff, 6, { map: roadText(), transparent: true, depthWrite: false, grain: 0.2, stain: 0.3, bump: 0.3, roughness: 0.7 }),
       concrete: new THREE.MeshStandardMaterial({ color: 0xa9aaa4, roughness: 0.9, side: THREE.DoubleSide }),
     };
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), natural(0xa39d8b, 0, { grain: 0.7, stain: 0.7, bump: 1.4 }));
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), natural(0x989181, 0, { grain: 0.7, stain: 0.7, bump: 1.4 }));
     this.ground.receiveShadow = true;
     this.object.add(this.ground);
     addLandmarks(this.object, info);
@@ -270,7 +270,7 @@ export class World {
     const [i, j] = key.split('_').map(Number);
     const origin = [(i + 0.5) * this.info.tile, (j + 0.5) * this.info.tile];
     const flat = (y, material) => new Flat(origin, y, material);
-    const earth = groundTile(data, origin, this.info.tile, Y.ground + 0.01, look.open);
+    const earth = groundTile(data, origin, this.info.tile, Y.ground + 0.01, look.open, this.small ? 26 : 41);
     if (earth) group.add(earth);
     const layers = { verge: flat(Y.pavement - 0.005, look.green), green: flat(Y.area, look.green), forest: flat(Y.area + 0.006, look.forest), water: flat(Y.area + 0.02, look.water), pan: flat(Y.area + 0.02, look.pan), pavement: flat(Y.pavement, look.pavement), slab: flat(Y.pavement + 0.005, look.slab), turf: flat(Y.pavement - 0.004, look.turf), dirt: flat(Y.pavement + 0.002, look.dirt), bunker: flat(Y.pavement + 0.002, look.bunker), lawn: flat(Y.pavement + 0.008, look.lawn), mound: flat(Y.pavement + 0.014, look.mound), hazard: flat(Y.pavement, look.water), asphalt: flat(Y.asphalt, look.asphalt), white: flat(Y.paint, look.white), yellow: flat(Y.paint, look.yellow), red: flat(Y.paint, look.red), text: new Decals(origin, Y.paint + 0.005, look.text, 4) };
     for (const a of data.areas) if (a.t === 'salt') layers.pan.polygon(pairs(a.p)); else if (!(a.t in CROPS)) (a.k ? layers.water : a.t === 'wood' ? layers.forest : layers.green).polygon(pairs(a.p));

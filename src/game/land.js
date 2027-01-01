@@ -401,7 +401,11 @@ export class Land {
     for (const o of yield* gardens(data, mask, origin, size, rural)) if (!this.hills || this.hills.height(o.x, o.y) < 0.2) put(o.make, o.x, o.y, o.heading, o.size, o.tone);
     // 空地的雜草
     const spots = yield* weeds(data, mask, origin, size, (a, b) => wildAt(data, origin, size, a, b));
-    for (const [x, y, s, tone] of spots) if (!isWonder(x, y) && (!this.hills || this.hills.height(x, y) < 0.2)) { put('tuft', x, y, tone * 6.28, s, tone); const { list } = cells.get(`${Math.floor(x / CELL)}_${Math.floor(y / CELL)}`); list.at(-1).z = -0.02; }
+    // 水泥地上只有少少幾叢
+    const PAVE = 26;
+    const hard = data.buildings.length ? pavedGrid(data, origin, size, PAVE) : null;
+    const firm = (x, y) => { if (!hard) return 0; const c = (v, o) => Math.max(0, Math.min(PAVE - 1, Math.round(((v - o) / size + 0.5) * (PAVE - 1)))); return hard[c(y, origin[1]) * PAVE + c(x, origin[0])] * (1 - wildAt(data, origin, size, x, y) * 0.55); };
+    for (const [x, y, s, tone] of spots) if (((tone * 97) % 1 < 0.22 || firm(x, y) < 0.42) && !isWonder(x, y) && (!this.hills || this.hills.height(x, y) < 0.2)) { put('tuft', x, y, tone * 6.28, s, tone); const { list } = cells.get(`${Math.floor(x / CELL)}_${Math.floor(y / CELL)}`); list.at(-1).z = -0.02; }
     // 公園的樹
     for (let i = 0; i + 2 < (data.trees?.length ?? 0); i += 3) { const [x, y, s] = data.trees.slice(i, i + 3); put(parkSort(x, y), x, y, (x * 7.3 + y * 3.1) % 6.28, s / 100, Math.abs(Math.sin(x * 3.7 + y * 9.1))); }
     if (cells.size) { this.tiles.set(key, [...cells.values()]); this.dirty = true; }
@@ -474,21 +478,44 @@ export class Land {
 }
 
 // 地面顏色：市區是水泥土色，越空曠草越多。數字由建置程式算好，相鄰分塊接得起來
-const [SOIL, GRASS] = [new THREE.Color(0xa39d8b), new THREE.Color(0x7d8b58)];
+const [SOIL, GRASS] = [new THREE.Color(0x989181), new THREE.Color(0x7d8b58)];
 export const wildAt = (data, origin, size, x, y) => {
   if (!data.g) return 0;
   const n = Math.sqrt(data.g.length);
   const c = (v, o) => Math.max(0, Math.min(n - 1, Math.round(((v - o) / size + 0.5) * (n - 1))));
   return Number(data.g[c(y, origin[1]) * n + c(x, origin[0])]) / 9;
 };
-export function groundTile(data, origin, size, y, material) {
-  if (!data.g || /^0*$/.test(data.g)) return null;
-  const n = Math.sqrt(data.g.length);
-  const [pos, color, index] = [[], [], []];
+// 格點離最近的房子多近：貼著牆是 1，32 公尺外是 0。房子旁邊的地多半鋪了水泥或柏油，鄉下少一點
+export function pavedGrid(data, origin, size, n) {
+  const grid = new Float32Array(n * n);
+  const step = size / (n - 1);
+  const [x0, y0] = [origin[0] - size / 2, origin[1] - size / 2];
+  for (const { p } of [...data.buildings, ...(data.filler ?? [])]) {
+    let [a, b, c, d] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); b = Math.max(b, p[i]); c = Math.min(c, p[i + 1]); d = Math.max(d, p[i + 1]); }
+    for (let j = Math.max(0, Math.ceil((c - 32 - y0) / step)); j <= Math.min(n - 1, Math.floor((d + 32 - y0) / step)); j++) for (let i = Math.max(0, Math.ceil((a - 32 - x0) / step)); i <= Math.min(n - 1, Math.floor((b + 32 - x0) / step)); i++) {
+      const [x, y] = [x0 + i * step, y0 + j * step];
+      let best = x > a && x < b && y > c && y < d ? 9 : 1024; // 在外框裡面當成很近
+      for (let k = 0, m = p.length - 2; k < p.length; m = k, k += 2) { const [dx, dy] = [p[k] - p[m], p[k + 1] - p[m + 1]]; const t = Math.max(0, Math.min(1, ((x - p[m]) * dx + (y - p[m + 1]) * dy) / (dx * dx + dy * dy || 1))); best = Math.min(best, (x - p[m] - dx * t) ** 2 + (y - p[m + 1] - dy * t) ** 2); }
+      const v = Math.min(1, Math.max(0, (32 - Math.sqrt(best)) / 23));
+      if (v > grid[j * n + i]) grid[j * n + i] = v;
+    }
+  }
+  return grid;
+}
+export function groundTile(data, origin, size, y, material, fine = 41) {
+  const town = data.buildings.length || data.filler?.length;
+  if (!town && (!data.g || /^0*$/.test(data.g))) return null;
+  const n = town ? fine : Math.sqrt(data.g.length);
+  const near = town ? pavedGrid(data, origin, size, n) : new Float32Array(n * n);
+  const [pos, color, paved, index] = [[], [], [], []];
+  const green = (i, j) => { if (!data.g) return 0; const m = Math.sqrt(data.g.length); const [u, v] = [(i / (n - 1)) * (m - 1), (j / (n - 1)) * (m - 1)]; const [a, b] = [Math.min(m - 2, Math.floor(u)), Math.min(m - 2, Math.floor(v))]; const q = (s, t) => Number(data.g[t * m + s]) / 9; const [f, h] = [u - a, v - b]; return (q(a, b) * (1 - f) + q(a + 1, b) * f) * (1 - h) + (q(a, b + 1) * (1 - f) + q(a + 1, b + 1) * f) * h; };
   const c = new THREE.Color();
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     pos.push(...to3((i / (n - 1) - 0.5) * size, (j / (n - 1) - 0.5) * size, y));
-    c.copy(SOIL).lerp(GRASS, Number(data.g[j * n + i]) / 9);
+    const wild = green(i, j);
+    c.copy(SOIL).lerp(GRASS, wild);
+    paved.push(near[j * n + i] * (1 - wild * 0.55));
     color.push(c.r, c.g, c.b);
     if (i && j) { const k = j * n + i; index.push(k - n - 1, k - n, k, k - n - 1, k, k - 1); }
   }
@@ -496,6 +523,7 @@ export function groundTile(data, origin, size, y, material) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  g.setAttribute('paved', new THREE.Float32BufferAttribute(paved, 1));
   g.setIndex(index);
   const m = new THREE.Mesh(g, material);
   m.position.set(...to3(...origin));
