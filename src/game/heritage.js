@@ -5,6 +5,7 @@ import { FRONT_M, gap2 } from './houses.js';
 import { churches, churchOf } from './churches.js';
 import { heirloomOf, heirlooms } from './heirlooms.js';
 import { MUSEUMS, museums } from './museums.js';
+import { fort } from './fort.js';
 import { palace } from './palace.js';
 import { fabs } from './fabs.js';
 import { shedOf, sheds } from './sheds.js';
@@ -367,7 +368,7 @@ export function build(b, { roads, out, add }) {
       block(f, 0, 0, 17, 5.6, 5.6, 0.35, C.white);
       turned(c, [[2, 17.3], [2, 19.6]], 16, C.white); turned(c, [[2.5, 19.5], [1.3, 21.1], [0.05, 23]], 16, ROOFS[2]);
     },
-    fort() { const q = inset(p, 3.2); p.forEach((a, i) => { const j = (i + 1) % p.length; const len = Math.hypot(p[j][0] - a[0], p[j][1] - a[1]); if (len < 0.3) return; quad(out.tile, [[...a, -0.3], [...p[j], -0.3], [...q[j], 4.6], [...q[i], 4.6]], C.brick, [[0, 0], [len / 1.2, 0], [len / 1.2, 4], [0, 4]], [p[j][1] - a[1], a[0] - p[j][0], 0.6]); }); cap(q, 4.6, C.grass); const f = whole; block(f, 0, f.W / 2 - 2, -0.3, 9, 6, 6.6, C.brick, out.tile, 1.2); block(f, 0, f.W / 2 + 1, 0, 3.2, 0.1, 3.6, C.black); plaque(f, 0, f.W / 2 + 1.1, 5, 4); },
+    fort: () => fort({ ...kit, C }),
     // 磚紅色的兩層洋樓，斜屋頂加圓頂塔樓
     mansard() {
       prism(p, -0.3, 9.3, C.brick, out.tile, null);

@@ -67,6 +67,8 @@ function* maskOf(data, [cx, cy], size, inner = []) {
   const flush = () => g.getImageData(0, 0, 1, 1);
   g.fillStyle = '#0f0';
   for (const a of data.areas) if (a.k) { draw(a.p, true); g.fill(); }
+  // 水中間的島是陸地
+  if (data.isles?.length) { g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; for (const p of data.isles) { draw(p, true); g.fill(); } g.globalCompositeOperation = 'lighter'; }
   g.fillStyle = '#00f';
   for (const p of inner) { g.beginPath(); for (const q of p) g.lineTo(...q); g.closePath(); g.fill(); }
   g.fillStyle = g.strokeStyle = '#f00';
@@ -416,6 +418,7 @@ export class Land {
           if (rule.sparse > (tone * 31) % 1) continue;
           const kind = t === 'marsh' ? marshAt(...q) : t === 'golf' ? (marshAt(q[0] * 1.7, q[1] * 1.7) === 'mangrove' ? 'round' : null) : t === 'tomb' && (tone * 53) % 1 < 0.05 ? 'round' : rule.make;
           if (!kind || (t === 'scrub' && plots.some((m) => m.t === 'marsh' && within(q, m.p)))) continue;
+          if (t === 'wood' && data.glades?.some((g) => within(q, g))) continue; // 樹林中間的空地
           const reed = t === 'wood' && bambooAt(...q);
           put(reed ? 'bamboo' : kind, ...q, rule.face ? Math.atan2(u[1], u[0]) + (turn - 0.5) * 0.35 : turn * 6.28, reed ? 0.8 + s1 * 0.5 : rule.size[0] + s1 * (rule.size[1] - rule.size[0]), t === 'scrub' ? 0.4 + tone * 0.6 : tone, !rule.neat, fruit);
           if (t === 'wood') under(...q, p);

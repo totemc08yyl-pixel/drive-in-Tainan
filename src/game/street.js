@@ -15,6 +15,7 @@ import { BLUEPRINT, blueprint, oldShop } from './old-street.js';
 import { pairs, tileKey } from './tiles.js';
 import { civicShapes } from './civic-shapes.js';
 import { courtShapes } from './courts.js';
+import { fortShapes } from './fort.js';
 import { parkShapes } from './parks.js';
 import { dogShape } from './animals-scene.js';
 import { campusWalls } from './campus.js';
@@ -331,7 +332,7 @@ export class Props {
 
   prepare() {
     if (this.sets) return;
-    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...courtShapes(), ...roadsideShapes(this.small), ...vacantShapes(), ...waysideShapes(this.small), ...coverShapes(this.small), ...fieldShapes(this.small), ...medianShapes(), ...treeShapes(this.small, airyLeaf)].flatMap((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...courtShapes(), ...fortShapes(), ...roadsideShapes(this.small), ...vacantShapes(), ...waysideShapes(this.small), ...coverShapes(this.small), ...fieldShapes(this.small), ...medianShapes(), ...treeShapes(this.small, airyLeaf)].flatMap((s) => {
       const cell = FAR_CELL[s.kind];
       if (!cell) return [s];
       const split = this.small ? 24 : 50;

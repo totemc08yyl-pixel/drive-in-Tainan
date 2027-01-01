@@ -73,6 +73,8 @@ export class World {
       open: natural(0xffffff, 0.5, { yard: true, grain: 0.8, stain: 0.7, bump: 1.4, vertexColors: true }),
       green: natural(0x71874f, 1, { grain: 0.95, stain: 0.7, bump: 2 }),
       forest: natural(0x5d663f, 1, { grain: 1, stain: 0.95, bump: 2.2 }),
+      isle: natural(0x71874f, 3, { grain: 0.95, stain: 0.7, bump: 2 }),
+      grove: natural(0x5d663f, 3, { grain: 1, stain: 0.95, bump: 2.2 }),
       water: finish.add(natural(0x2f5563, 2, { grain: 0.1, stain: 0.2, period: 10, bump: 0.12, roughness: 0.12 }), 1),
       pan: finish.add(natural(0x8a9698, 2, { grain: 0.25, stain: 0.5, period: 9, bump: 0.2, roughness: 0.2 }), 0.8),
       sea: finish.add(natural(0x2a5b6c, 2, { grain: 0.1, stain: 0.25, period: 14, bump: 0.2, roughness: 0.1 }), 1),
@@ -221,6 +223,9 @@ export class World {
       const park = this.parks?.[key];
       const school = this.campus?.[key];
       const court = this.courts?.[key];
+      const isles = this.isles?.[key];
+      data.isles = [...(isles?.g ?? []), ...(isles?.w ?? [])];
+      data.glades = isles?.x?.map(pairs);
       data.trees = [...(park?.t ?? []), ...(school?.t ?? []), ...(court?.t ?? [])];
       const stands = courtObstacles(court);
       if (stands) this.city.set(`${key}k`, stands);
@@ -305,7 +310,7 @@ export class World {
     const flat = (y, material) => new Flat(origin, y, material);
     const earth = groundTile(data, origin, this.info.tile, Y.ground + 0.01, look.open, this.small ? 26 : 41);
     if (earth) group.add(earth);
-    const layers = { verge: flat(Y.pavement - 0.005, look.green), green: flat(Y.area, look.green), forest: flat(Y.area + 0.006, look.forest), water: flat(Y.area + 0.02, look.water), pan: flat(Y.area + 0.02, look.pan), lawnyard: flat(Y.area + 0.003, look.green), flags: flat(Y.area + 0.012, look.flags), pavement: flat(Y.pavement, look.pavement), slab: flat(Y.pavement + 0.005, look.slab), turf: flat(Y.pavement - 0.004, look.turf), dirt: flat(Y.pavement + 0.002, look.dirt), bunker: flat(Y.pavement + 0.002, look.bunker), lawn: flat(Y.pavement + 0.008, look.lawn), mound: flat(Y.pavement + 0.014, look.mound), hazard: flat(Y.pavement, look.water), asphalt: flat(Y.asphalt, look.asphalt), white: flat(Y.paint, look.white), yellow: flat(Y.paint, look.yellow), red: flat(Y.paint, look.red), text: new Decals(origin, Y.paint + 0.005, look.text, 4) };
+    const layers = { verge: flat(Y.pavement - 0.005, look.green), green: flat(Y.area, look.green), forest: flat(Y.area + 0.006, look.forest), water: flat(Y.area + 0.02, look.water), pan: flat(Y.area + 0.02, look.pan), isle: flat(Y.area + 0.026, look.isle), grove: flat(Y.area + 0.026, look.grove), lawnyard: flat(Y.area + 0.003, look.green), flags: flat(Y.area + 0.012, look.flags), pavement: flat(Y.pavement, look.pavement), slab: flat(Y.pavement + 0.005, look.slab), turf: flat(Y.pavement - 0.004, look.turf), dirt: flat(Y.pavement + 0.002, look.dirt), bunker: flat(Y.pavement + 0.002, look.bunker), lawn: flat(Y.pavement + 0.008, look.lawn), mound: flat(Y.pavement + 0.014, look.mound), hazard: flat(Y.pavement, look.water), asphalt: flat(Y.asphalt, look.asphalt), white: flat(Y.paint, look.white), yellow: flat(Y.paint, look.yellow), red: flat(Y.paint, look.red), text: new Decals(origin, Y.paint + 0.005, look.text, 4) };
     for (const a of data.areas) if (a.t === 'salt') layers.pan.polygon(pairs(a.p)); else if (!(a.t in CROPS)) (a.k ? layers.water : a.t === 'wood' ? layers.forest : layers.green).polygon(pairs(a.p));
     yield;
     for (const [n, r] of data.roads.entries()) { const k = Math.floor(r.p.length / 4) * 2; this.#road(r, wildAt(data, origin, this.info.tile, r.p[k], r.p[k + 1]) > 0.6 ? { ...layers, pavement: layers.verge } : layers); if (n % 25 === 24) yield; }
@@ -320,6 +325,8 @@ export class World {
     // 過河橋護欄到車道之間鋪橋面。第五個數字是寬度，正值在右手邊
     data.rails = this.rails?.[key];
     for (const [x1, y1, x2, y2, w] of data.rails ?? []) { const len = Math.hypot(x2 - x1, y2 - y1) || 1; const n = [((y2 - y1) / len) * w, (-(x2 - x1) / len) * w]; layers.pavement.polygon([[x1, y1], [x2, y2], [x2 + n[0], y2 + n[1]], [x1 + n[0], y1 + n[1]]]); }
+    for (const p of this.isles?.[key]?.g ?? []) layers.isle.polygon(pairs(p));
+    for (const p of this.isles?.[key]?.w ?? []) layers.grove.polygon(pairs(p));
     parkGround(this.parks?.[key], layers);
     courtGround(this.courts?.[key], layers);
     entry.updateSignals = addSignals(group, data.signals, origin, layers.white);
