@@ -6,6 +6,7 @@ import { heritageOf } from './heritage.js';
 import { HUBS, hubHeight, hubOf } from './hubs.js';
 import { legObstacles } from './platforms.js';
 import { PUBLICS, publicOf, publicSize } from './publics.js';
+import { shoulderMesh, shoulders } from './shoulders.js';
 import { floorsOf, STORES, storeHeight, storeOf } from './stores.js';
 import { Hills } from './hills.js';
 import { addOldHouses, onWalk, walksAt } from './old-street.js';
@@ -79,6 +80,7 @@ export class World {
       courtTop: ground(0xffffff, 4, { grain: 0.35, stain: 0.5, bump: 0.5, roughness: 0.85, vertexColors: true }),
       turf: natural(0x6f9146, 3, { grain: 0.75, stain: 0.4, bump: 1.6 }), lawn: natural(0x7ea552, 4, { grain: 0.5, stain: 0.25, bump: 1 }), dirt: natural(0xa9734c, 3.5, { grain: 0.5, stain: 0.5, bump: 0.7 }), mound: natural(0xb07a52, 4.5, { grain: 0.5, stain: 0.4, bump: 0.7 }), bunker: natural(0xd9cba6, 3.5, { grain: 0.4, stain: 0.3, bump: 0.8 }),
       slab: ground(0x9b9a93, 3, { grain: 0.5, stain: 0.6, bump: 0.6, roughness: 0.88 }),
+      shoulder: natural(0x8c8271, 4.5, { rim: true, grain: 0.9, stain: 0.5, bump: 1.6, transparent: true, depthWrite: false }),
       asphalt: ground(0x565858, 4, { grain: 0.6, stain: 0.62, bump: 1.1, roughness: 0.9 }),
       white: ground(0xe9e9e2, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }), yellow: ground(0xe0a51d, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }), red: ground(0xb8281e, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }),
       real: this.walls.simple,
@@ -199,6 +201,9 @@ export class World {
       const gone = new Set(this.clearings?.[key]);
       if (gone.size) data.filler = data.filler.map((b, n) => ({ ...b, n })).filter((b) => !gone.has(b.n));
       if (key === '-26_51' || key === '-26_52') lowShops(data.buildings);
+      // 地圖上標成草地、現在蓋滿房子的街廓不鋪草皮
+      const built = this.builtup?.[key];
+      if (built) data.areas = data.areas.filter((a, n) => !built.includes(n));
       entry.data = data;
       // 標成建物的碼頭其實是平的水泥地
       const deck = (b) => this.covers?.[b.id] === 'deck';
@@ -329,6 +334,9 @@ export class World {
     for (const l of Object.values(layers)) { const m = l.mesh(); if (m) group.add(m); yield; }
     if (data.solar) for (const m of solarMeshes(data.solar.rows, this.solar, origin)) { group.add(m); yield; }
 
+    const rough = shoulderMesh(yield* shoulders(data, (x, y) => wildAt(data, origin, this.info.tile, x, y)), origin, Y.asphalt + 0.004, look.shoulder);
+    if (rough) group.add(rough);
+    yield;
     const skirt = new Skirt(origin, Y.paint + 0.004);
     const houses = []; // 做成街屋的建物
     const others = []; // 車站另外有模型，這裡只要避開

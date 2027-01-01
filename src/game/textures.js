@@ -153,7 +153,7 @@ export function groundTextures(small) {
 
 // 貼地的材質。紋理直接用平面座標對位，相鄰的分塊和重疊的路面都接得起來。
 // layer 越大越優先顯示，避免遠處的平面互相閃爍
-export function groundMaterial({ color, layer, detail, wear, period = 5, grain = 0.5, stain = 0.5, bump = 1, roughness = 0.95, yard = false, ...rest }) {
+export function groundMaterial({ color, layer, detail, wear, period = 5, grain = 0.5, stain = 0.5, bump = 1, roughness = 0.95, yard = false, rim = false, ...rest }) {
   const material = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, polygonOffset: true, polygonOffsetFactor: -layer, polygonOffsetUnits: -layer * 4, ...rest });
   material.defines.GROUND_BUMP = '';
   material.onBeforeCompile = (s) => {
@@ -205,7 +205,25 @@ export function groundMaterial({ color, layer, detail, wear, period = 5, grain =
       s.fragmentShader = s.fragmentShader.replace('color_green()', 'vColor.g - vColor.r');
     };
   }
-  material.customProgramCacheKey = () => (yard ? 'ground-yard' : 'ground');
+  // 路肩：兩邊的邊緣都不整齊，rim 是 0（柏油上）到 1（草地上）
+  if (rim) {
+    const base = material.onBeforeCompile;
+    material.onBeforeCompile = (s) => {
+      base(s);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rim;\nvarying float vRim;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRim = rim;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRim;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          {
+            float n1 = texture2D(groundWear, vGround / 7.3).r - 0.5, n2 = texture2D(groundWear, vGround / 31.0 + 0.4).r - 0.5;
+            float ragged = (n1 + n2) * 0.9 + grainAt.r * 0.5;
+            float inner = smoothstep(0.17, 0.27, vRim + ragged * 0.42);
+            float outer = 1.0 - smoothstep(0.45, 0.95, vRim + ragged * 0.8);
+            diffuseColor.a *= inner * outer;
+            diffuseColor.rgb *= 1.0 + grainAt.r * 1.2;
+          }`);
+    };
+  }
+  material.customProgramCacheKey = () => (yard ? 'ground-yard' : rim ? 'ground-rim' : 'ground');
   return material;
 }
 
