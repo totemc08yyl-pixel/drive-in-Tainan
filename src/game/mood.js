@@ -65,6 +65,8 @@ blank.needsUpdate = true;
 // 所有受光的材質共用同一份數值，改一次就全部一起變
 export const light = {
   wetness: { value: 0 }, rainTime: { value: 0 }, wetLow: { value: new THREE.Color() }, wetHigh: { value: new THREE.Color() },
+  // 上一格畫面縮小後的樣子（只有高畫質的雨夜才有），濕地面拿來當倒影
+  wetMap: { value: blank }, wetView: { value: new THREE.Matrix4() }, wetMirror: { value: 0 },
   nightAmount: { value: 0 }, signGlow: { value: 0 }, bounceLight: { value: 1 },
   lampMap: { value: blank }, lampArea: { value: new THREE.Vector4(0, 0, 0, 0) },
   beamAt: { value: new THREE.Vector4(0, 0, 0, 0) }, beamDir: { value: new THREE.Vector3(1, 0, 0) },
@@ -72,7 +74,9 @@ export const light = {
 
 const C = THREE.ShaderChunk;
 C.lights_pars_begin += /* glsl */`
-uniform float nightAmount, signGlow, bounceLight, wetness, rainTime;
+uniform float nightAmount, signGlow, bounceLight, wetness, rainTime, wetMirror;
+uniform sampler2D wetMap;
+uniform mat4 wetView;
 uniform vec3 wetLow, wetHigh;
 uniform sampler2D lampMap;
 uniform vec4 lampArea, beamAt;
@@ -90,6 +94,21 @@ vec3 wetShine(vec3 at, vec3 n, float pool) {
     float s = 0.0;
     for (int i = 1; i < 5; i++) { float p = texture2D(lampMap, (at.xz + step1 * float(i) * 2.0 - lampArea.xy) * lampArea.z).r * 1.5; p *= p; s += p * p * p; }
     sum += vec3(1.0, 0.74, 0.44) * s * nightAmount * 0.3;
+  }
+  // 招牌、店面和車燈的倒影：沿著反射方向往前找，落在上一格畫面的哪裡就取那裡的顏色
+  if (wetMirror > 0.0) {
+    vec3 far = vec3(0.0);
+    float t = 2.2;
+    for (int i = 0; i < 9; i++) {
+      vec4 p = wetView * vec4(at + r * t, 1.0);
+      if (p.w > 0.2) {
+        vec2 q = p.xy / p.w;
+        float keep = (1.0 - smoothstep(0.86, 1.0, abs(q.x))) * (1.0 - smoothstep(0.86, 1.0, abs(q.y))) * (1.0 - float(i) * 0.07) * smoothstep(0.1, 0.9, r.y * t);
+        if (keep > 0.0) far = max(far, texture2D(wetMap, q * 0.5 + 0.5).rgb * keep);
+      }
+      t *= 1.4;
+    }
+    sum += far * wetMirror * 1.7;
   }
   return sum * f * pool;
 }

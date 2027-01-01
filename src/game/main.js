@@ -676,7 +676,7 @@ async function start() {
     showcase();
     sky.look(car.x, car.y, world.hills.base(car.x, car.y));
     sky.update(skyTime += dt || 1 / 240);
-    if (level.rich) glow.render(scene, camera); else renderer.render(scene, camera);
+    if (level.rich) glow.render(scene, camera, weather === 'rain' ? mood.lamps : 0); else { light.wetMirror.value = 0; renderer.render(scene, camera); }
     if (level.rich && mode === 'driving') reflect(model);
     // 先畫主畫面，陰影圖已經更新，後照鏡直接沿用
     if (inside) cockpits[ride].renderMirrors(renderer, scene, level.rich);
@@ -693,7 +693,7 @@ async function start() {
     peopleScene.update([{ ...under, look: 0.3, step: 0 }], { wet: true });
     particles.emit([car.x, -60, -car.y], [0, 0, 0], {});
     particles.update(0, { car, z: 0, moto: false, off: false, trees: [], height: 100 });
-    const draw = () => (level.rich ? glow.render(scene, camera) : renderer.render(scene, camera));
+    const draw = () => (level.rich ? glow.render(scene, camera, 1) : renderer.render(scene, camera));
     if (level.rich) for (let i = 0; i < 14; i++) reflect(models[ride]);
     // 乘客、停車區標示這些還沒出現的東西也一起準備
     const [hidden, culled] = [[], []];
