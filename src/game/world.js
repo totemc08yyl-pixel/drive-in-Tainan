@@ -33,6 +33,7 @@ import { curbs, slows } from './road-paint.js';
 import { buildStreet, Props, streetLooks } from './street.js';
 import { finish, grounded, groundMaterial, groundTextures } from './textures.js';
 import { WALL, WALL_LIGHTS, WALL_SWAPS, wallShine, wallTexture } from './walls.js';
+import { SCHOOL_WALLS } from './towers.js';
 import { City, pairs, tileKey, tileObstacles, tilesAround } from './tiles.js';
 
 const LANE = 3;
@@ -486,7 +487,8 @@ function guessLook(b) {
   const [min, range] = FLOORS[b.k] ?? [2, 3];
   // 沒有高度資料時，用建物類型和編號推定樓層，每次載入結果都一樣
   const floors = b.v ?? (b.h ? Math.max(1, Math.round(b.h / FLOOR)) : min + (h % range));
-  return { floors, height: b.h ?? floors * FLOOR + 0.4, color: new THREE.Color(PALETTE[(h >>> 8) % PALETTE.length]) };
+  const walls = /^(school|university|college)$/.test(b.k) ? SCHOOL_WALLS : PALETTE;
+  return { floors, height: b.h ?? floors * FLOOR + 0.4, color: new THREE.Color(walls[(h >>> 8) % walls.length]) };
 }
 // 四格：直寫的「禁行機車」（最先看到的字在最上面）、待轉格的機車圖示、「慢」、空的
 const roadText = () => canvasTexture(512, 512, (g) => {

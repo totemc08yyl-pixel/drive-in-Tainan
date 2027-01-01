@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { COMMON, panelCell, PANELS, SHOP_SIGNS, signName, STORE_PAINT, tallCell, tradeCell, wideCell } from './facades.js';
 import { tradeOf } from './shopfronts.js';
+import { deckOf, relief, topside } from './towers.js';
 import { to3 } from './geometry.js';
 import { seeded } from './textures.js';
 import { WALL, wallColor } from './walls.js';
@@ -255,11 +256,12 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
     if (s0 || s1 < e.len) { windows(e, s0, s1, -0.3, FLOOR, 1); windows(e, 0, e.len, FLOOR, top, Math.max(1, b.floors - 1)); } else windows(e, 0, e.len, -0.3, top, b.floors);
   });
   // 屋頂
-  const cap = plant ? [out.sheet, own, 1] : [out.cement, bare, 6];
+  const big = !filler && !plant && b.style !== 'row'; // 大樓、學校和公共建築
+  const cap = plant ? [out.sheet, own, 1] : [out.cement, big && b.floors > 1 ? deckOf(b, pts) : bare, 6];
   const flatCap = (poly) => cap[0].add(poly.map((p) => [...p, top]), [0, 0, 1], poly.map((p) => [(p[0] - pts[0][0]) / cap[2], (p[1] - pts[0][1]) / cap[2]]), cap[1]);
   if (plant && square && area * area > 120 ** 2) ridges(); else if (square) flatCap(pts); else for (const t of THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(...p)), [])) flatCap(t.map((k) => pts[k]));
 
-  crown();
+  if (big) { relief({ b, pts, edges, out, top, small }); topside({ b, pts, edges, out, add, top, small, within }); }
 
   // 鐵皮廠房的斜屋頂：太寬就好幾棟並排，有的是一邊採光的鋸齒屋頂；屋脊上有通風球，坡面有透光的長條
   function ridges() {
@@ -297,31 +299,6 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
   }
 
   // 大樓屋頂：女兒牆、電梯機房和水塔
-  function crown() {
-    if (filler || plant || b.style === 'row' || b.floors < 3 || count > 24) return;
-    const c = b.color ?? WHITE;
-    const high = b.floors > 5 ? 1.15 : 0.8;
-    for (const e of edges) {
-      if (e.len < 0.3) continue;
-      const q = (d, n) => out.paint.add([e.P(0, d, top), e.P(e.len, d, top), e.P(e.len, d, top + high), e.P(0, d, top + high)], n, [[0, 0], [1, 0], [1, 1], [0, 1]], c);
-      q(-0.03, e.n); q(0.2, [-e.n[0], -e.n[1], 0]);
-      out.paint.add([e.P(0, -0.06, top + high), e.P(e.len, -0.06, top + high), e.P(e.len, 0.24, top + high), e.P(0, 0.24, top + high)], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], CEMENT[2]);
-    }
-    // 機房放在最長邊往內的地方，四個角都要在屋頂裡
-    const e = [...edges].sort((x, y) => y.len - x.len)[0];
-    const [l, w, h] = b.floors > 5 ? [5.2, 4.4, 3.6] : [3.4, 3, 2.6];
-    for (const d of [3, 5, 8]) for (const t of [0.5, 0.3, 0.7]) {
-      const s = e.len * t - l / 2;
-      const box = [[s, d], [s + l, d], [s + l, d + w], [s, d + w]];
-      if (!box.every(([x, y]) => within(e.P(x, y, 0), pts))) continue;
-      const side = (p0, p1, n) => out.paint.add([e.P(...p0, top), e.P(...p1, top), e.P(...p1, top + h), e.P(...p0, top + h)], n, [[0, 0], [1, 0], [1, 1], [0, 1]], c);
-      const back = [-e.n[0], -e.n[1], 0];
-      side(box[0], box[1], e.n); side(box[1], box[2], e.right); side(box[2], box[3], back); side(box[3], box[0], e.left);
-      out.paint.add(box.map(([x, y]) => e.P(x, y, top + h)), [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], CEMENT[1]);
-      for (const k of [0.28, 0.72]) add('tank', e.P(s + l * k, d + w / 2, top + h), 0, { rank: random(), size: 1.15 });
-      return;
-    }
-  }
   // 街屋的側牆：有的開小窗，有的包鐵皮，有的整面掛廣告。用另一組亂數，門面的樣子才不會變
   function flank(e, s0, s1) {
     if (s1 - s0 < 3.4 || b.floors > 7) return;
