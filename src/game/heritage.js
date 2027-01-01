@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { PANELS } from './facades.js';
 import { FRONT_M, gap2 } from './houses.js';
+import { churches, churchOf } from './churches.js';
 import { heirloomOf, heirlooms } from './heirlooms.js';
 import { MUSEUMS, museums } from './museums.js';
 import { seeded } from './textures.js';
@@ -30,11 +31,11 @@ const TEMPLE = /(宮|廟|殿|祠|寺|壇|府|堂|庵|書院)$/;
 const NOT_TEMPLE = /(學堂|禮堂|教堂|食堂|講堂|懷恩堂|天主堂|公會堂|武德殿|中山堂|紀念堂)$/;
 export function heritageOf(b) {
   if (MUSEUMS[b.id]) return MUSEUMS[b.id];
-  const old = heirloomOf(b);
+  const old = heirloomOf(b) ?? churchOf(b);
   if (old) return old;
   if (SPECIAL[b.id]) return SPECIAL[b.id];
   if (['temple', 'religious', 'gatehouse', 'yes'].includes(b.k) && /(牌坊|牌樓|山門|大成門|大成坊|禮門|義路|泮宮)$/.test(b.n ?? '')) return 'arch';
-  const sect = ['temple', 'religious', 'shrine'].includes(b.k);
+  const sect = ['temple', 'religious', 'shrine'].includes(b.k) || (b.k === 'church' && /[宮廟寺]$/.test(b.n ?? '')); // 有的廟在地圖上被標成教堂
   if (b.v > 4) return null;
   if (NOT_TEMPLE.test(b.n ?? '')) return null;
   return sect || (b.k === 'yes' && TEMPLE.test(b.n ?? '') && !/里|政|社區/.test(b.n)) ? 'temple' : null;
@@ -169,7 +170,10 @@ export function build(b, { roads, out, add }) {
     const [L, W] = [f.L, f.W];
     block(f, 0, 0, -0.3, L, W, base + 0.3, C.stone);
     const inner = porch ? Math.min(1.6, W * 0.2) : 0;
-    block(f, 0, -inner / 2, base, L - 0.5, W - inner - 0.3, eave - base + 0.3, wall, out.paint, 5);
+    // 牆頂只能伸進屋頂一點點，大殿的屋簷很平，伸太高會從瓦片穿出來
+    const slip = reach / (W / 2 + reach);
+    const into = Math.min(0.3, Math.min(4.2, W * 0.3 + 0.5) * (0.45 * slip + 0.55 * slip * slip) - 0.06);
+    block(f, 0, -inner / 2, base, L - 0.5, W - inner - 0.3, eave - base + into, wall, out.paint, 5);
     const d = W / 2 - inner - 0.1; // 正面的牆
     const doors = L > 14 ? 5 : L > 6 ? 3 : 1;
     const bay = (L - 0.8) / doors;
@@ -372,8 +376,8 @@ export function build(b, { roads, out, add }) {
       plaque(f, 0, f.W / 2 + 0.2, 3.6, 6, 'plain0');
     },
   };
-  const kit = { b, p, whole, fill, out, block, quad, prism, cap, openings, inset, slopes, roof, turned, P, plaque };
-  (make[b.make] ?? museums(kit)[b.make] ?? heirlooms(kit)[b.make])();
+  const kit = { b, p, whole, fill, out, block, quad, prism, cap, openings, inset, slopes, roof, turned, hall, P, plaque };
+  (make[b.make] ?? museums(kit)[b.make] ?? heirlooms(kit)[b.make] ?? churches(kit)[b.make])();
   // 夜裡的投射燈：廟只照正面，地標四面都照
   const flood = (f, a, d) => add('flood', P(f, a, d, 0), 0, { rank: 0 });
   flood(whole, 0, whole.W / 2 + 3);

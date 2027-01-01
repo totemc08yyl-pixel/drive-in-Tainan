@@ -22,8 +22,8 @@ export const CLOUD = { along: 118, off: 5.5, low: 3.2, high: 17, lean: 3.6 }; //
 export function masonry({ out, block, quad, P }) {
   const post = (f, a, d, z, H, w, color) => block(f, a, d, z, w, w, H, color);
   // 紅磚牆上的拱窗：白色窗框、深色玻璃
-  const arched = (f, s, d, z, wide, high) => {
-    for (const [r, o, color] of [[wide / 2 + 0.22, 0.05, T.white], [wide / 2, 0.09, T.dark]]) {
+  const arched = (f, s, d, z, wide, high, glass = T.dark) => {
+    for (const [r, o, color] of [[wide / 2 + 0.22, 0.05, T.white], [wide / 2, 0.09, glass]]) {
       const [lo, mid] = [z - (o < 0.08 ? 0.2 : 0), z + high - wide / 2];
       quad(out.paint, [P(f, s - r, d + o, lo), P(f, s + r, d + o, lo), P(f, s + r, d + o, mid), P(f, s - r, d + o, mid)], color, [[0, 0], [1, 0], [1, 1], [0, 1]], [...f.v, 0]);
       for (let i = 0; i < 8; i++) { const [x, y] = [(i / 8) * Math.PI, ((i + 1) / 8) * Math.PI]; out.paint.add([P(f, s, d + o, mid), P(f, s + Math.cos(x) * r, d + o, mid + Math.sin(x) * r), P(f, s + Math.cos(y) * r, d + o, mid + Math.sin(y) * r)], [...f.v, 0], [[0, 0], [1, 0], [1, 1]], color); }
