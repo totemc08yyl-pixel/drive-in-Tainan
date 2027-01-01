@@ -215,7 +215,7 @@ export class World {
       data.decks = data.buildings.filter(deck);
       if (data.decks.length) data.buildings = data.buildings.filter((b) => !deck(b));
       this.city.set(key, tileObstacles(data));
-      const places = this.places?.[key];
+      const places = this.#placesAt(key);
       const rails = this.rails?.[key];
       const walls = this.freeways?.[key]?.w;
       data.free = corridor(this.freeways?.[key]);
@@ -346,7 +346,7 @@ export class World {
     const spots = (this.spots ?? []).filter((s) => Math.abs(s.x - origin[0]) < this.info.tile && Math.abs(s.y - origin[1]) < this.info.tile);
     for (const { kind, p } of curbs(data.roads, data.signals, spots, this.ruralAt(key) < 5)) layers[kind].ribbon(p, 0.055);
     for (const { at, u } of slows(data.roads, data.signals, this.info.tile)) layers.text.add(at, u, 0.8, 1.7, 2);
-    const places = this.places?.[key] ?? [];
+    const places = this.#placesAt(key) ?? [];
     for (const m of places.length ? placeGround(places, origin, layers, [look.court, look.courtTop]) : []) group.add(m);
     yield;
     for (const l of Object.values(layers)) { const m = l.mesh(); if (m) group.add(m); yield; }
@@ -437,6 +437,8 @@ export class World {
     return i < x0 || i >= x0 + w ? 0 : Number(v[(j - y0) * w + i - x0] ?? 0);
   }
 
+  // 場所加上公園裡推算的遊具
+  #placesAt(key) { const more = this.parks?.[key]?.p; const list = this.places?.[key]; return more ? [...(list ?? []), ...more.map(([x, y, a]) => ({ k: 'play', x, y, a }))] : list; }
   #road(r, { pavement, asphalt, white, yellow, text }) {
     const points = pairs(r.p).map((p, k) => [...p, r.z?.[k] ?? 0]);
     const high = r.z !== undefined;

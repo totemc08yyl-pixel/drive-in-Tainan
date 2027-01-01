@@ -17,11 +17,15 @@ export function parkProps(tile) {
   for (const [x, y, a] of tile?.l ?? []) add('plamp', x, y, a);
   for (const [x, y, a, size] of tile?.s ?? []) add('pavilion', x, y, a, { scale: [size / 3.6, 1, size / 3.6] });
   for (const [x, y, a, size] of tile?.w ?? []) if (!isWonder(x, y)) add('fountain', x, y, a, { scale: [size / 3.6, 1, size / 3.6] });
+  for (const [x, y, a] of tile?.e ?? []) add('gym', x, y, a);
+  for (const [x, y, a, n] of tile?.n ?? []) { add('parkstone', x, y, a); out.push({ kind: 'plaque', p: [x + Math.cos(a) * 0.235, y + Math.sin(a) * 0.235, 0.86], heading: a, text: `plain2:${n}`, wide: 1.9, rank: 0 }); }
   for (const [x, y, a, k] of tile?.m ?? []) add(`stall${k}`, x, y, a);
   return out;
 }
 // 步道和夜市的鋪面
-export function parkGround(tile, { pavement, asphalt }) {
+const slab = (x, y, a, l, w) => { const [c, s] = [Math.cos(a), Math.sin(a)]; return [[l, w], [-l, w], [-l, -w], [l, -w]].map(([i, j]) => [x + (c * i - s * j) / 2, y + (s * i + c * j) / 2]); };
+export function parkGround(tile, { pavement, asphalt, slab: pad }) {
+  for (const [x, y, a] of tile?.e ?? []) pad.polygon(slab(x, y, a, 6.2, 2.9));
   for (const [half, ...p] of tile?.f ?? []) pavement.ribbon(pairs(p), half);
   for (const g of tile?.g ?? []) asphalt.polygon(pairs(g));
 }
@@ -68,6 +72,29 @@ function bench() {
   for (const y of [0.66, 0.84]) parts.push([box(0.04, 0.13, 1.6, -0.27, y, 0), 0x8a5f3a]);
   for (const z of [-0.62, 0.62]) { parts.push([box(0.44, 0.06, 0.06, 0, 0.4, z), 0x33393b], [box(0.05, 0.42, 0.06, 0.18, 0.2, z), 0x33393b], [box(0.05, 0.95, 0.06, -0.24, 0.46, z), 0x33393b]); }
   return fuse(parts);
+}
+// 健身器材：走步機、扭腰盤、太極轉輪、伸展單槓，排成一列
+function gym() {
+  const [blue, yellow, grey, black] = [0x2f6ea5, 0xe2b32c, 0x9aa3a6, 0x24292b];
+  const post = (x, z, h, c = blue) => [rod([x, 0, z], [x, h, z], 0.045, 10), c];
+  const parts = [];
+  // 走步機
+  parts.push(post(-2.5, 0, 1.35), post(-1.7, 0, 1.35), [rod([-2.5, 1.33, 0], [-1.7, 1.33, 0], 0.03, 8), yellow], [rod([-2.5, 1.1, 0], [-1.7, 1.1, 0], 0.024, 8), yellow]);
+  for (const [x, lean] of [[-2.28, 0.3], [-1.92, -0.3]]) parts.push([rod([x, 1.1, 0], [x, 0.2, lean], 0.022, 6), grey], [box(0.12, 0.04, 0.34, x, 0.18, lean), black]);
+  // 扭腰盤
+  parts.push(post(-0.6, 0, 1.25), [rod([-0.95, 1.2, 0], [-0.25, 1.2, 0], 0.024, 8), yellow]);
+  for (const s of [-1, 1]) parts.push([at(new THREE.CylinderGeometry(0.19, 0.19, 0.05, 20), -0.6, 0.2, s * 0.42), yellow], [at(new THREE.CylinderGeometry(0.1, 0.14, 0.18, 14), -0.6, 0.09, s * 0.42), grey]);
+  // 太極轉輪
+  parts.push(post(0.85, 0, 1.3));
+  for (const s of [-1, 1]) parts.push([at(new THREE.TorusGeometry(0.27, 0.022, 8, 26), 0.85 + s * 0.3, 1.16, 0.06 * s, { rx: 0.5 }), yellow], [rod([0.85, 1.25, 0], [0.85 + s * 0.3, 1.16, 0.06 * s], 0.022, 6), blue], [rod([0.85 + s * 0.3 - 0.26, 1.16, 0.06 * s], [0.85 + s * 0.3 + 0.26, 1.16, 0.06 * s], 0.014, 6), yellow]);
+  // 單槓
+  parts.push(post(1.9, 0, 2.15), post(2.85, 0, 2.15), [rod([1.9, 2.1, 0], [2.85, 2.1, 0], 0.025, 8), yellow], [rod([1.9, 0.5, 0], [2.85, 0.5, 0], 0.022, 8), yellow]);
+  return fuse(parts);
+}
+// 公園入口的名牌石：灰色石材，下面一圈矮花台
+function parkStone() {
+  return fuse([[box(0.4, 1.15, 2.3, 0, 0.66, 0, 0.1), 0xa7a49b], [box(0.52, 0.14, 2.5, 0, 0.1, 0, 0.04), 0x8b877e], [box(1.1, 0.24, 3, 0.1, 0.08, 0, 0.04), 0x9c8468],
+    ...Array.from({ length: 9 }, (_, i) => [at(new THREE.IcosahedronGeometry(0.17, 1), 0.48, 0.25, -1.28 + i * 0.32, { s: [1, 0.8, 1.1] }), i % 3 === 1 ? 0xd8577a : 0x5d8a3c])]);
 }
 function pavilion() {
   const parts = [[box(4, 0.24, 4, 0, 0.06, 0), 0xb3ab9c]];
@@ -123,6 +150,8 @@ export function parkShapes(small) {
     { kind: 'bench', cap: 40, near: 0.6, cast: 2, material: frame, geometry: bench() },
     { kind: 'plamp', cap: 50, cast: 2, material: frame, geometry: fuse([[rod([0, 0, 0], [0, 3.3, 0], 0.045, 8), 0x3d4a47], [at(new THREE.CylinderGeometry(0.16, 0.1, 0.08, 12), 0, 3.3, 0), 0x3d4a47]]) },
     { kind: 'plamp', part: 'globe', glow: [0xe9ebe6, 0xffdf9e], cap: 50, cast: 0, material: glow({ color: 0xe9ebe6 }), geometry: new THREE.SphereGeometry(0.19, 12, 10).translate(0, 3.5, 0) },
+    { kind: 'gym', cap: 8, near: 0.9, cast: 1, material: frame, geometry: gym() },
+    { kind: 'parkstone', cap: 8, near: 0.9, cast: 1, material: frame, geometry: parkStone() },
     { kind: 'pavilion', cap: 6, near: 1.2, cast: 1, material: frame, geometry: pavilion() },
     { kind: 'fountain', cap: 3, cast: 1, material: frame, geometry: fountain() },
     ...STALLS.flatMap(([text, color, paper], i) => [

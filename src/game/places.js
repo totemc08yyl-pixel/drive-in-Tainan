@@ -40,6 +40,8 @@ export function parkObstacles(tile) {
   const out = [];
   for (const [x, y, a] of tile?.m ?? []) out.push([rect(x, y, a, 2.2, 3), { kind: 'stall' }]);
   for (const [x, y, a, size] of tile?.s ?? []) out.push([rect(x, y, a, size, size), { kind: 'building' }]);
+  for (const [x, y, a] of tile?.e ?? []) out.push([rect(x, y, a, 5.6, 0.9), { kind: 'pole' }]);
+  for (const [x, y, a] of tile?.n ?? []) out.push([rect(x, y, a, 1.1, 2.9), { kind: 'building' }]);
   for (const [x, y, , size] of tile?.w ?? []) out.push([rect(x, y, 0, size, size), { kind: 'building' }]);
   return out;
 }
