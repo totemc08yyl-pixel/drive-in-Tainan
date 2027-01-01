@@ -643,7 +643,7 @@ async function start() {
     const { shift } = session;
     if (inside) {
       const riding = shift?.state === 'ride';
-      cockpits[ride].update({ speed: Math.round(Math.abs(car.speed) * 3.6), rpm: Math.round(engineRpm() * 10) / 10, gear: car.reversing ? 'R' : 'D', lamp: lamp.lit, brake: car.braking, ...gauges, fare: taxi ? `${riding ? shift.fare : shift.income} 元` : '練習', note: taxi ? (riding ? '載客中' : '空車　本班營業額') : '前往台南火車站', road: shownRoad }, car, dt);
+      cockpits[ride].update({ speed: Math.round(Math.abs(car.speed) * 3.6), rpm: Math.round(engineRpm() * 10) / 10, gear: car.reversing ? 'R' : 'D', lamp: lamp.lit, brake: car.braking, ...gauges, fare: taxi ? `${riding ? shift.fare : shift.income} 元` : '練習', note: taxi ? (riding ? '載客中' : '空車　本班營業額') : '前往台南火車站', road: shownRoad }, car, dt, { wet: weather === 'rain', dark: mood.lamps });
     }
 
     // 跟車鏡頭：方向稍微落後車身，後方有建物時拉近
@@ -813,7 +813,7 @@ async function start() {
 
   // 自動試駕檢查用，只有網址加 ?debug 時才有
   if (debug) {
-    window.game = { airfield, peopleScene,
+    window.game = { airfield, cockpits, peopleScene,
       net, world, traffic, trafficScene, walkers, rail, busStops, busScene, renderer, scene, camera, roadSigns, sound, setTime, advance, lamp, get hour() { return hour; }, set hour(h) { hour = h; applyMood(true); }, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
       get clock() { return clock; }, set clock(t) { clock = t; }, get nav() { return nav; }, get car() { return car; }, get mode() { return mode; }, place: (p) => place(spawn(p), null), get frames() { return frames; },
       get fps() { return ((frames.length - 1) * 1000) / (frames.at(-1) - frames[0]); },

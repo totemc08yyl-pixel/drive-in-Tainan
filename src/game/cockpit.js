@@ -1,5 +1,6 @@
 // 第一人稱：汽車的儀表板、方向盤、車室和三面後照鏡，以及機車的儀表和兩支後照鏡。
 import * as THREE from 'three';
+import { createWipers, doors, hands, lining, permit } from './cabin.js';
 import { drawDials } from './cockpit-dials.js';
 import { at, fuse, rod, roundBox } from './shapes.js';
 import { finish } from './textures.js';
@@ -63,7 +64,7 @@ function dials(width, height, kind) {
 
 function carCockpit(body) {
   const group = new THREE.Group();
-  const [soft, dark, lining, metal] = [0x24272a, 0x111315, 0x7b7871, 0xb7bdc0];
+  const [soft, dark, metal] = [0x2b2f33, 0x15181a, 0xb7bdc0];
   const parts = [
     // 儀表台：上緣往前擋下延伸，下半往駕駛這側收
     [at(roundBox(0.62, 0.12, 1.5, 0.055, 3), 0.76, 0.93, 0, { rz: -0.05 }), soft], [at(roundBox(0.3, 0.3, 1.46, 0.08, 3), 0.62, 0.8, 0, { rz: 0.18 }), dark],
@@ -73,20 +74,23 @@ function carCockpit(body) {
     [at(roundBox(0.7, 0.2, 0.2, 0.05, 2), 0.2, 0.6, 0.0), dark], [rod([0.2, 0.7, 0], [0.18, 0.8, 0], 0.014), metal], [at(new THREE.SphereGeometry(0.03, 14, 10), 0.18, 0.82, 0), dark],
     // 防火牆、地板、前座椅背
     [at(roundBox(0.1, 0.66, 1.5, 0.03, 1), 0.82, 0.62, 0), dark], [at(roundBox(2.2, 0.03, 1.5, 0.01, 1), -0.25, 0.33, 0), dark], [at(roundBox(0.7, 0.34, 0.24, 0.05, 2), 0.2, 0.5, 0.0), dark],
-    // 車頂內襯、A 柱、門上緣
-    [at(roundBox(1.3, 0.02, 1.14, 0.009, 1), -0.45, 1.43, 0), lining], [at(roundBox(0.1, 0.016, 1.1, 0.007, 1), 0.2, 1.418, 0, { rz: -0.35 }), lining],
-    [at(roundBox(0.02, 0.012, 0.36, 0.005, 1), 0.1, 1.41, -0.34), soft], [at(roundBox(0.02, 0.012, 0.36, 0.005, 1), 0.1, 1.41, 0.34), soft], // 遮陽板
+    // 冷氣面板：三顆旋鈕和一排按鍵；手套箱
+    [at(roundBox(0.03, 0.08, 0.26, 0.012, 2), 0.452, 0.845, 0.02, { rz: 0.18 }), soft], ...[-0.085, 0, 0.085].flatMap((z) => [[at(new THREE.CylinderGeometry(0.022, 0.024, 0.02, 20).rotateZ(Math.PI / 2), 0.434, 0.852, 0.02 + z, { rz: 0.18 }), 0x6d7478], [at(new THREE.CylinderGeometry(0.018, 0.018, 0.022, 20).rotateZ(Math.PI / 2), 0.432, 0.852, 0.02 + z, { rz: 0.18 }), dark]]),
+    [at(roundBox(0.02, 0.13, 0.44, 0.008, 2), 0.474, 0.775, 0.44, { rz: 0.18 }), soft], [at(roundBox(0.012, 0.012, 0.09, 0.004, 1), 0.46, 0.82, 0.44), metal],
+    // 轉向柱、方向燈撥桿和雨刷撥桿
+    [rod([0.5, 0.74, -0.36], [0.22, 0.836, -0.36], 0.04, 14), dark], [rod([0.27, 0.835, -0.39], [0.25, 0.86, -0.53], 0.008, 8), dark], [rod([0.27, 0.835, -0.33], [0.25, 0.86, -0.19], 0.008, 8), dark],
+    // 副駕駛座椅墊、執業登記證的架子
+    [at(roundBox(0.5, 0.13, 0.5, 0.05, 3), -0.02, 0.5, 0.38), 0x4b4740], [at(roundBox(0.012, 0.15, 0.115, 0.005, 1), 0.5, 1.045, 0.4, { rz: -0.25 }), dark],
+    ...lining(), ...doors(),
   ];
   for (const z of [-1, 1]) {
-    parts.push([rod([1.02, 0.93, z * 0.735], [0.19, 1.41, z * 0.575], 0.021, 12), lining], [rod([0.2, 1.415, z * 0.575], [-1.0, 1.415, z * 0.575], 0.016, 8), lining], [rod([-0.41, 0.93, z * 0.775], [-0.41, 1.405, z * 0.585], 0.034, 8), lining]);
-    parts.push([at(roundBox(1.5, 0.05, 0.09, 0.022, 2), 0.1, 0.925, z * 0.765), soft], [at(roundBox(1.4, 0.5, 0.05, 0.02, 1), 0.1, 0.66, z * 0.8), dark]);
     // 出風口
     for (const dz of z < 0 ? [0.67] : [0.67, 0.24]) parts.push([at(roundBox(0.03, 0.065, 0.13, 0.014, 2), 0.49, 0.93, z * dz, { rz: 0.18 }), dark], [at(roundBox(0.012, 0.007, 0.115, 0.003, 1), 0.475, 0.93, z * dz), metal], [at(roundBox(0.012, 0.007, 0.115, 0.003, 1), 0.479, 0.91, z * dz), metal], [at(roundBox(0.012, 0.007, 0.115, 0.003, 1), 0.471, 0.95, z * dz), metal]);
   }
-  parts.push([rod([0.34, 1.4, 0], [0.24, 1.36, 0], 0.012), dark], [at(roundBox(0.04, 0.085, 0.27, 0.026, 3), 0.26, 1.335, 0, { rz: -0.1, ry: -0.17 }), dark]);
+  parts.push([rod([0.33, 1.38, 0], [0.285, 1.29, 0], 0.01), dark], [at(roundBox(0.04, 0.085, 0.27, 0.026, 3), 0.27, 1.282, 0, { rz: -0.1, ry: -0.17 }), dark]);
   const interior = finish.carbon({ userData: { own: false } });
   interior.envMapIntensity = 0.22; // 車內比較暗，不映出整片天空
-  const inside = new THREE.Mesh(fuse(parts), finish.trim({ roughness: 0.78 }));
+  const inside = new THREE.Mesh(fuse(parts), finish.trim({ roughness: 0.78, side: THREE.DoubleSide }));
   group.add(inside);
   group.add(new THREE.Mesh(fuse([[at(roundBox(0.02, 0.05, 0.62, 0.008, 1), 0.468, 0.865, 0.42, { rz: 0.18 }), 0xffffff], [at(roundBox(0.6, 0.012, 0.18, 0.005, 1), 0.2, 0.705, 0), 0xffffff]]), interior));
 
@@ -106,18 +110,48 @@ function carCockpit(body) {
   column.add(wheel);
   const spoke = (a, r = 0.165) => rod([0.02, 0, 0], [0.004, Math.sin(a) * r, Math.cos(a) * r], 0.012, 6);
   wheel.add(new THREE.Mesh(fuse([[new THREE.TorusGeometry(0.174, 0.0145, 12, 48).rotateY(Math.PI / 2), dark], [at(new THREE.SphereGeometry(0.062, 24, 16), 0.012, -0.006, 0, { s: [0.42, 0.95, 1.15] }), dark], [spoke(0), soft], [spoke(Math.PI), soft], [spoke(-Math.PI / 2), metal], [at(new THREE.CylinderGeometry(0.018, 0.018, 0.004, 20).rotateZ(Math.PI / 2), -0.004, 0, 0), metal]]), finish.trim({ roughness: 0.55 })));
+  // 雙手跟著方向盤轉一點，轉多了就讓方向盤從手中滑過
+  const grip = new THREE.Group();
+  grip.add(new THREE.Mesh(fuse(hands()), finish.trim({ roughness: 0.8 })));
+  column.add(grip);
   group.add(column);
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.133).rotateY(-Math.PI / 2).rotateZ(-0.25), new THREE.MeshLambertMaterial({ map: permit() }));
+  card.position.set(0.4925, 1.0445, 0.4);
+  group.add(card);
+  // 掛在後照鏡下的平安符，煞車、轉彎時會晃
+  const charm = new THREE.Group();
+  charm.position.set(0.295, 1.245, 0.03);
+  charm.scale.setScalar(0.75);
+  charm.add(new THREE.Mesh(fuse([[rod([0, 0, 0], [0, -0.045, 0], 0.0018, 5), 0xd8b04a], [at(roundBox(0.01, 0.055, 0.04, 0.004, 2), 0, -0.073, 0), 0xb3231c], [at(roundBox(0.012, 0.03, 0.012, 0.002, 1), 0, -0.073, 0), 0xe0b64c], ...[-0.008, 0, 0.008].map((z) => [rod([0, -0.1, z * 0.5], [0, -0.135, z], 0.002, 5), 0xc8322a])]), finish.trim({ roughness: 0.85 })));
+  group.add(charm);
+  const swing = { x: 0, z: 0, vx: 0, vz: 0, last: 0 };
+  // 車頂擋住路燈，夜裡車內比外面暗很多
+  const shaded = new Set();
+  group.traverse((o) => { if (o.material?.isMeshStandardMaterial || o.material?.isMeshLambertMaterial) shaded.add(o.material); });
+  let shade = -1;
+  const wipers = createWipers();
+  group.add(wipers.group);
   body.add(group);
 
   const mirrors = [
-    new Mirror({ geometry: at(pane(0.245, 0.062, 0.018), 0.2385, 1.333, -0.0035, { rz: -0.1, ry: -0.17 }), eye: V(-1.9, 1.24, 0), fov: 15, aspect: 3.95, size: 144, tilt: -0.035, parent: body, frame: group }),
+    new Mirror({ geometry: at(pane(0.245, 0.062, 0.018), 0.2485, 1.28, -0.0035, { rz: -0.1, ry: -0.17 }), eye: V(-1.9, 1.24, 0), fov: 15, aspect: 3.95, size: 144, tilt: -0.035, parent: body, frame: group }),
     new Mirror({ geometry: at(pane(0.18, 0.098, 0.03), 0.763, 1.02, -0.985), eye: V(0.72, 1.02, -1.02), turn: -0.14, fov: 24, aspect: 1.84, size: 160, tilt: -0.06, parent: body }),
     new Mirror({ geometry: at(pane(0.18, 0.098, 0.03), 0.763, 1.02, 0.985), eye: V(0.72, 1.02, 1.02), turn: 0.14, fov: 24, aspect: 1.84, size: 160, tilt: -0.06, parent: body }),
   ];
   return {
     group, mirrors,
-    update(state, car, dt) {
+    update(state, car, dt, { wet = false, dark: night = 0 } = {}) {
       wheel.rotation.x += (-car.steer * 6.5 - wheel.rotation.x) * (dt ? 1 - Math.exp(-dt * 14) : 1);
+      grip.rotation.x = Math.max(-0.6, Math.min(0.6, wheel.rotation.x));
+      wipers.update(dt, wet, night);
+      if (night !== shade) { shade = night; for (const m of shaded) m.color.setScalar(m === interior ? 0.05 : 0.94 - night * 0.46); }
+      const step = Math.min(dt, 0.05);
+      if (step > 0) {
+        const pull = [(car.speed ** 2 * Math.tan(car.steer)) / 2.7 / 9.8, Math.max(-9, Math.min(5, (car.speed - swing.last) / dt)) / 9.8];
+        swing.last = car.speed;
+        for (const [k, v, want] of [['x', 'vx', -pull[0]], ['z', 'vz', -pull[1]]]) { swing[v] += ((Math.max(-0.7, Math.min(0.7, want)) - swing[k]) * 70 - swing[v] * 2.2) * step; swing[k] += swing[v] * step; }
+        charm.rotation.set(swing.x, 0, swing.z);
+      }
       cluster.update(state);
       screen.update({ fare: state.fare, note: state.note, road: state.road });
     },
@@ -139,7 +173,7 @@ function motoCockpit(front, lean) {
   const glass = new THREE.Group();
   glass.position.x = -base;
   front.add(glass);
-  const mirrors = [-1, 1].map((z) => new Mirror({ geometry: at(pane(0.108, 0.08, 0.036), 0.326, 1.23, z * 0.338), eye: V(0.1, 1.28, z * 0.52), turn: z * 0.1, fov: 26, aspect: 1.4, size: 160, tilt: -0.05, parent: lean, frame: glass }));
+  const mirrors = [-1, 1].map((z) => new Mirror({ geometry: at(pane(0.108, 0.08, 0.036), 0.314, 1.23, z * 0.338), eye: V(0.1, 1.28, z * 0.52), turn: z * 0.1, fov: 26, aspect: 1.4, size: 160, tilt: -0.05, parent: lean, frame: glass }));
   return { group, mirrors, update(state) { cluster.update(state); } };
 }
 
@@ -156,11 +190,11 @@ export function createCockpit(kind, model) {
       model.inside(on);
     },
     update,
-    // 高畫質每幀更新一面；低畫質每三幀更新一面，而且只更新最常看的
+    // 高畫質每幀更新一面；低畫質每三幀更新一面，最常看的那面多更新幾次
     renderMirrors(renderer, scene, rich) {
       turn += 1;
       if (!rich && turn % 3) return;
-      const list = rich || kind === 'moto' ? mirrors : mirrors.slice(0, 1);
+      const list = rich || kind === 'moto' ? mirrors : [mirrors[0], mirrors[1], mirrors[0], mirrors[2]];
       const pick = list[(rich ? turn : turn / 3) % list.length];
       const auto = renderer.shadowMap.autoUpdate;
       renderer.shadowMap.autoUpdate = false;
