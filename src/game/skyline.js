@@ -4,8 +4,8 @@ export const BINS = 1024;
 export const LAYERS = [9000, 30000, Infinity]; // 近山、中山、遠山的分界（公尺）
 const EARTH = 2 * 6371000 * 1.15; // 地球是圓的，遠山會往下沉一點
 const TURN = Math.PI * 2;
-// 太近的山還沒有模型，慢慢淡出，不會突然消失
-const NEAR = [1300, 2600];
+// 這麼近的山由 hills.js 做成立體的山坡，這裡慢慢淡出
+const NEAR = [2600, 4200];
 
 // 一座山自己的起伏，固定不動
 function rough(v, seed) {

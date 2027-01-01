@@ -4,6 +4,20 @@ const KEYS = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 };
 
+// iPhone 的 Safari 不理會網頁「不要放大」的設定，LINE 裡的瀏覽器也一樣會放大，所以連點和雙指都直接擋掉。
+// 選單裡的按鈕、下拉選單和連結照常能點
+export function blockZoom(page = document) {
+  const stop = (e) => { if (e.cancelable) e.preventDefault(); };
+  const options = { passive: false };
+  for (const name of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) page.addEventListener(name, stop, options);
+  const control = (e) => e.target.closest?.('a, button, select, input, label');
+  const menu = (e) => e.target.closest?.('#menu');
+  page.addEventListener('touchstart', (e) => { if (e.touches.length > 1 && menu(e)) stop(e); else if (!menu(e) && !e.target.closest?.('a')) stop(e); }, options);
+  page.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || !menu(e)) stop(e); }, options);
+  let last = -1e9;
+  page.addEventListener('touchend', (e) => { if (e.timeStamp - last < 400 && menu(e) && !control(e)) stop(e); last = e.timeStamp; }, options);
+}
+
 export function createInput({ onPause, onReset, onSignal, onHorn, onMute, isActive }) {
   const held = new Set();
   const touched = new Map(); // 手指編號 → 按著的動作

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { canvasTexture, cut, Decals, Flat, lengths, shift, Skirt, to3 } from './geometry.js';
 import { STATION_ID } from './journey.js';
 import { heritageOf } from './heritage.js';
+import { Hills } from './hills.js';
 import { addLandmarks } from './landmarks.js';
 import { CROPS, groundTile, Land, wildAt } from './land.js';
 import { addSignals } from './signal-models.js';
@@ -65,6 +66,7 @@ export class World {
     this.small = small;
     this.land = new Land(this.object, { small });
     this.props = new Props(this.object, { small });
+    this.hills = this.land.hills = new Hills(this.object, { small, load: async (name) => { const res = await fetch(`data/${name}.json`); if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); } });
     this.coast = new Coast(this.object, this.look, { small, sight });
   }
 
@@ -120,6 +122,7 @@ export class World {
     this.rail?.update(x, y, performance.now() / 1000);
     this.freeway?.update(x, y);
     this.coast.update(x, y);
+    this.hills.update(x, y);
     this.land.update(x, y, performance.now() / 1000);
   }
 
@@ -130,6 +133,8 @@ export class World {
       const res = await fetch(`data/net/tiles/${key}.json`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      const [west, south] = key.split('_').map((v) => Number(v) * this.info.tile);
+      await this.hills.ready(west - 50, south - 50, west + this.info.tile + 50, south + this.info.tile + 50);
       this.offline = false;
       if (this.tiles.get(key) !== entry) return; // 載入途中已經開遠了
       entry.data = data;
@@ -141,6 +146,7 @@ export class World {
       const park = this.parks?.[key];
       data.trees = park?.t;
       if (places || rails || walls || park) this.city.set(`${key}p`, placeObstacles(places ?? [], [...(rails ?? []), ...(walls ?? [])], parkObstacles(park)));
+      this.city.set(`${key}h`, this.hills.walls(west, south, this.info.tile));
       entry.state = 'building';
       this.work.push({ key, entry, steps: this.#build(key, entry) });
     } catch (err) {
@@ -155,6 +161,7 @@ export class World {
     this.tiles.delete(key);
     this.city.remove(key);
     this.city.remove(`${key}p`);
+    this.city.remove(`${key}h`);
     this.props.drop(key);
     this.land.drop(key);
     this.work = this.work.filter((w) => w.key !== key);
@@ -166,12 +173,13 @@ export class World {
   // 每一幀呼叫：在時間預算內繼續建立分塊。all 為 true 時一次做完
   build(all = false) {
     const until = performance.now() + (all ? Infinity : BUDGET_MS);
+    if (all) this.hills.build(Infinity);
     while (this.work.length && performance.now() < until) if (this.work[0].steps.next().done) this.work.shift();
   }
 
   // 車子附近的分塊都建好了沒有；還沒好就不能開進去
   ready(x, y, reach = 60) { return tilesAround(x, y, reach, this.info.tile, this.known).every((k) => this.city.parts.has(k)); }
-  get settled() { return !this.work.length && (this.rail?.settled ?? true) && (this.freeway?.settled ?? true) && [...this.tiles.values()].every((t) => t.state === 'done'); }
+  get settled() { return !this.work.length && (this.rail?.settled ?? true) && (this.freeway?.settled ?? true) && this.hills.settled && [...this.tiles.values()].every((t) => t.state === 'done'); }
   updateSignals(t) { for (const e of this.tiles.values()) e.updateSignals?.(t); }
 
   * #build(key, entry) {

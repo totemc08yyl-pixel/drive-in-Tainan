@@ -175,7 +175,7 @@ export function* buildStreet({ houses, others, data, origin, small, windows, sho
 
 // ---------- 重複的物件 ----------
 const SCOOTER = [0x9fb3bd, 0xd8d4c8, 0x2c3236, 0x7d1f22, 0x2f5a73, 0xc7b38a, 0x4d6b57, 0xb9c0c4].map((c) => new THREE.Color(c));
-export function foliage(cards = 46) {
+export function foliage(cards = 46, wide = 1.75) {
   const random = seeded(71);
   const parts = [];
   const v = new THREE.Vector3();
@@ -183,7 +183,7 @@ export function foliage(cards = 46) {
     const [a, t] = [random() * 7, Math.acos(1 - random() * 1.55)];
     v.set(Math.sin(t) * Math.cos(a), Math.cos(t), Math.sin(t) * Math.sin(a));
     const r = 0.62 + random() * 0.38;
-    const g = at(new THREE.PlaneGeometry(1.75, 1.75), v.x * 1.9 * r, 4.35 + v.y * 1.35 * r, v.z * 1.9 * r, { rx: random() * 7, ry: random() * 7 });
+    const g = at(new THREE.PlaneGeometry(wide, wide), v.x * 1.9 * r, 4.35 + v.y * 1.35 * r, v.z * 1.9 * r, { rx: random() * 7, ry: random() * 7 });
     // 法線一律朝外，整棵樹的明暗才會柔和
     const n = g.attributes.normal;
     for (let k = 0; k < 4; k++) n.setXYZ(k, v.x * 0.8, v.y * 0.8 + 0.35, v.z * 0.8);

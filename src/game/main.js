@@ -6,7 +6,7 @@ import { createFareScene } from './fare-scene.js';
 import { to3 } from './geometry.js';
 import { Indicator } from './indicator.js';
 import { Glow } from './glow.js';
-import { createInput } from './input.js';
+import { blockZoom, createInput } from './input.js';
 import { FINISH_BEFORE_M } from './journey.js';
 import { createMinimap } from './minimap.js';
 import { LampMap, light, moodOf, MOODS, rainy, savedTime, saveTime, savedWeather, saveWeather } from './mood.js';
@@ -50,7 +50,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops'].map(load));
+  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -99,6 +99,7 @@ async function start() {
   world.civic = civic;
   world.shops = shops;
   world.parks = parks;
+  world.hills.set(hillTiles);
   const crowd = new Crowd(parks);
   world.freeways = freewayData.tiles;
   // 海岸離市區遠，不必等它
@@ -120,7 +121,7 @@ async function start() {
   const models = { car: createCarModel(), moto: createMotoModel() };
   scene.add(models.car.object, models.moto.object);
   const cockpits = { car: createCockpit('car', models.car), moto: createCockpit('moto', models.moto) };
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 900);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 4600);
   let first = savedView(); // 第一人稱
   const particles = new Particles(scene);
   const sound = new Sound();
@@ -337,6 +338,7 @@ async function start() {
     $('#hud').classList.remove('dim');
     document.activeElement?.blur();
   }
+  blockZoom();
   const input = createInput({
     isActive: () => mode === 'driving',
     onPause: () => { if (mode === 'driving') openMenu('paused'); else if (mode === 'paused') drive({ fresh: false }); },
@@ -366,7 +368,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'driving') openMenu('paused'); });
 
   function onHit(hit) {
-    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車', person: '行人', train: '火車', bus: '公車' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
+    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車', person: '行人', train: '火車', bus: '公車', hill: '山坡' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
     if (hit.impactKmh > 6) particles.burst({ x: car.x + Math.cos(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, y: car.y + Math.sin(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, z: car.z }, hit.impactKmh);
     if (hit.person) walkers.bump(hit.person);
     if (hit.impactKmh > 2) sound.hit(hit.impactKmh);

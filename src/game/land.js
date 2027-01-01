@@ -199,6 +199,8 @@ function* banks(list, origin, mask, size) {
 const shapes = {
   trunk: () => fuse([[rod([0, -0.1, 0], [0.06, 2.6, 0.04], 0.13, 5), 0x6f6254], [rod([0.06, 2.2, 0.04], [0.8, 3.7, 0.3], 0.07, 4), 0x6f6254], [rod([0.04, 2.1, 0], [-0.7, 3.6, -0.4], 0.07, 4), 0x6f6254]]),
   round: () => foliage(30),
+  // 遠一點的樹：葉片少、每片大一些
+  far: () => foliage(11, 2.5),
   palm: () => {
     const parts = [[rod([0, -0.1, 0], [0.12, 5.4, 0], 0.13, 6), 0x8b8272]];
     for (let i = 0; i < 9; i++) {
@@ -238,7 +240,7 @@ const edgeAt = { value: 200 };
 const clock = { value: 0 };
 function grown(material, key) {
   material.onBeforeCompile = (s) => {
-    if (key === 'round') softLeaf(s);
+    if (key === 'round' || key === 'far') softLeaf(s);
     s.uniforms.edgeAt = edgeAt;
     s.uniforms.landClock = clock;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float edgeAt, landClock;${key === 'wheel' ? '\nattribute float spin;' : ''}`)
@@ -251,18 +253,28 @@ function grown(material, key) {
   return material;
 }
 
+// 每 8 公尺一圈數有幾棵，找出放得下 cap 棵的最大半徑
+function split(list, cap, reach) {
+  if (list.length <= cap) return [reach];
+  const rings = new Uint32Array(Math.ceil(reach / 8) + 1);
+  for (const [d] of list) rings[Math.floor(d / 8)]++;
+  let [k, sum] = [0, 0];
+  while (k < rings.length && sum + rings[k] <= cap) sum += rings[k++];
+  return [Math.max(8, k * 8)];
+}
+
 export class Land {
   constructor(parent, { small = false } = {}) {
     Object.assign(this, { small, parent, tiles: new Map(), at: null, dirty: false, layers: small ? 4 : 7 });
     this.reach = small ? 150 : 260;
     this.bank = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const caps = small ? { round: 170, palm: 60, wheel: 14, salt: 90 } : { round: 620, palm: 160, wheel: 40, salt: 260 };
+    const caps = small ? { round: 170, far: 520, palm: 60, wheel: 14, salt: 90 } : { round: 620, far: 2400, palm: 160, wheel: 40, salt: 260 };
     caps.trunk = caps.round;
     this.sets = Object.entries(caps).map(([make, cap]) => {
-      const leafy = make === 'round' || make === 'palm';
-      const mesh = new THREE.InstancedMesh(shapes[make](), make === 'round' ? grown(leafMaterial(), make) : grown(new THREE.MeshLambertMaterial({ vertexColors: true, side: make === 'palm' ? THREE.DoubleSide : THREE.FrontSide }), make), cap);
+      const leafy = make === 'round' || make === 'far' || make === 'palm';
+      const mesh = new THREE.InstancedMesh(shapes[make](), make === 'round' || make === 'far' ? grown(leafMaterial(), make) : grown(new THREE.MeshLambertMaterial({ vertexColors: true, side: make === 'palm' ? THREE.DoubleSide : THREE.FrontSide }), make), cap);
       if (leafy) mesh.setColorAt(0, new THREE.Color());
-      Object.assign(mesh, { count: 0, frustumCulled: false, castShadow: leafy && !small });
+      Object.assign(mesh, { count: 0, frustumCulled: false, castShadow: leafy && make !== 'far' && !small });
       parent.add(mesh);
       return { make, cap, mesh, leafy };
     });
@@ -271,7 +283,8 @@ export class Land {
   // 依分塊資料排出作物、土堤和樹。分好幾步做，開車時才不會停頓
   * build(key, data, origin, size, group) {
     const list = data.areas.filter((a) => a.t).concat(data.areas.filter((a) => a.k === 1 && !a.t && a.p.length > 6).map((a) => ({ t: 'river', p: a.p })));
-    if (!list.length && !data.trees?.length) return;
+    const wild = this.hills?.near(origin, size);
+    if (!list.length && !data.trees?.length && !wild) return;
     const mask = maskOf(data, origin, size);
     yield;
     const areas = list.map((a) => ({ t: a.t, p: pairs(a.p) }));
@@ -281,10 +294,11 @@ export class Land {
     if (g) { const m = new THREE.Mesh(g, this.bank); m.position.set(...to3(...origin)); m.receiveShadow = true; group.add(m); }
     yield;
     const cells = new Map();
-    const put = (make, x, y, heading, s, tone) => {
+    // grove 是野生的樹，那裡如果是山坡，改由 hills.js 排樹
+    const put = (make, x, y, heading, s, tone, grove = false) => {
       const k = `${Math.floor(x / CELL)}_${Math.floor(y / CELL)}`;
       if (!cells.has(k)) cells.set(k, { at: [(Math.floor(x / CELL) + 0.5) * CELL, (Math.floor(y / CELL) + 0.5) * CELL], list: [] });
-      cells.get(k).list.push({ make, x, y, heading, size: s, tone });
+      cells.get(k).list.push({ make, x, y, heading, size: s, tone, grove });
     };
     const random = seeded((Math.imul(origin[0] | 0, 7919) ^ Math.imul(origin[1] | 0, 104729)) >>> 1 || 1);
     for (const { t, p } of areas) {
@@ -311,9 +325,25 @@ export class Land {
           const q = [u[0] * da + n[0] * db, u[1] * da + n[1] * db];
           const [s1, tone, turn] = [random(), random(), random()];
           if (!within(q, p) || mask.busy(...q) || (rule.make !== 'salt' && (mask.wet(...q) || mask.busy(q[0] + 2, q[1]) || mask.busy(q[0] - 2, q[1]) || mask.busy(q[0], q[1] + 2) || mask.busy(q[0], q[1] - 2)))) continue;
-          put(rule.make, ...q, turn * 6.28, rule.size[0] + s1 * (rule.size[1] - rule.size[0]), t === 'scrub' ? 0.4 + tone * 0.6 : tone);
+          put(rule.make, ...q, turn * 6.28, rule.size[0] + s1 * (rule.size[1] - rule.size[0]), t === 'scrub' ? 0.4 + tone * 0.6 : tone, !rule.neat);
         }
         if (++count % 12 === 0) yield;
+      }
+    }
+    // 山腳和路之間的樹林：不在田裡、水裡、路上和房子旁邊
+    if (wild) {
+      const STEP = 7.5;
+      const fields = areas.filter((a) => a.t !== 'river').map((a) => ({ p: a.p, box: [0, 1].flatMap((c) => [Math.min(...a.p.map((q) => q[c])), Math.max(...a.p.map((q) => q[c]))]) }));
+      const taken = (x, y) => mask.busy(x, y) || mask.wet(x, y);
+      let rows = 0;
+      for (let a = origin[0] - size / 2 + STEP / 2; a < origin[0] + size / 2; a += STEP) {
+        for (let b = origin[1] - size / 2 + STEP / 2; b < origin[1] + size / 2; b += STEP) {
+          const [x, y, s1, tone, turn] = [a + (random() - 0.5) * 6, b + (random() - 0.5) * 6, random(), random(), random()];
+          if (!this.hills.foot(x, y) || taken(x, y) || taken(x + 3, y) || taken(x - 3, y) || taken(x, y + 3) || taken(x, y - 3) || this.hills.height(x, y) > 0.3) continue;
+          if (fields.some(({ p, box }) => x > box[0] && x < box[1] && y > box[2] && y < box[3] && within([x, y], p))) continue;
+          put('round', x, y, turn * 6.28, 0.6 + s1 * s1 * 0.95, tone);
+        }
+        if (++rows % 8 === 0) yield;
       }
     }
     // 公園的樹
@@ -325,24 +355,35 @@ export class Land {
 
   update(x, y, t) {
     clock.value = t % 1000;
+    if (this.hills && this.hills.changed !== this.seen) { this.seen = this.hills.changed; this.dirty = true; }
     if (!this.dirty && this.at && Math.hypot(x - this.at[0], y - this.at[1]) < 10) return;
     this.dirty = false;
     this.at = [x, y];
     const near = {};
-    for (const cells of this.tiles.values()) for (const c of cells) if (Math.hypot(c.at[0] - x, c.at[1] - y) < this.reach + CELL * 0.71) for (const o of c.list) { const d = Math.hypot(o.x - x, o.y - y); if (d < this.reach) (near[o.make] ??= []).push([d, o]); }
+    for (const q of this.hills?.trees(x, y, this.reach) ?? []) (near.round ??= []).push(q);
+    for (const cells of this.tiles.values()) for (const c of cells) if (Math.hypot(c.at[0] - x, c.at[1] - y) < this.reach + CELL * 0.71) for (const o of c.list) { const d = Math.hypot(o.x - x, o.y - y); if (d < this.reach) { o.z ??= this.hills?.height(o.x, o.y) ?? 0; if (!(o.make === 'round' && o.grove && o.z > 0.3)) (near[o.make] ??= []).push([d, o]); } }
     const pose = new THREE.Object3D();
     const tint = new THREE.Color();
     edgeAt.value = this.reach;
+    // 近的樹用細緻的模型，遠的用簡單的
+    const all = near.round ?? [];
+    const room = Object.fromEntries(this.sets.map((s) => [s.make, s.cap]));
+    const [close] = split(all, room.round, this.reach);
+    const [whole] = split(all, room.round + room.far, this.reach);
+    const swap = Math.min(close, whole);
+    near.round = all.filter(([d]) => d < swap);
+    near.far = all.filter(([d]) => d >= swap && d < whole);
+    edgeAt.value = whole;
     for (const { make, cap, mesh, leafy } of this.sets) {
       let list = near[make === 'trunk' ? 'round' : make] ?? [];
-      if (list.length > cap) { list.sort((a, b) => a[0] - b[0]); list = list.slice(0, cap); if (make === 'round') edgeAt.value = Math.min(edgeAt.value, list.at(-1)[0] - 8); }
+      if (list.length > cap) { list.sort((a, b) => a[0] - b[0]); list = list.slice(0, cap); }
       list.forEach(([, o], i) => {
-        pose.position.set(...to3(o.x, o.y, -0.03));
+        pose.position.set(...to3(o.x, o.y, (o.z ?? 0) - 0.03));
         pose.rotation.y = o.heading;
         pose.scale.setScalar(o.size);
         pose.updateMatrix();
         mesh.setMatrixAt(i, pose.matrix);
-        if (make === 'round') { const k = 0.78 + ((o.tone * 7) % 1) * 0.35; mesh.setColorAt(i, tint.setRGB(k * (0.82 + o.tone * 0.3), k, k * 0.85)); } else if (leafy) mesh.setColorAt(i, tint.setHSL(0.23 + o.tone * 0.07, 0.34 + o.tone * 0.12, 0.2 + ((o.tone * 7) % 1) * 0.09));
+        if (make === 'round' || make === 'far') { const k = 0.78 + ((o.tone * 7) % 1) * 0.35; mesh.setColorAt(i, tint.setRGB(k * (0.82 + o.tone * 0.3), k, k * 0.85)); } else if (leafy) mesh.setColorAt(i, tint.setHSL(0.23 + o.tone * 0.07, 0.34 + o.tone * 0.12, 0.2 + ((o.tone * 7) % 1) * 0.09));
       });
       mesh.count = list.length;
       mesh.instanceMatrix.needsUpdate = true;
