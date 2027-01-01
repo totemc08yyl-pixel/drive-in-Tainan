@@ -1,7 +1,7 @@
 // 老街：神農街、信義街、鹽水橋南街、菁寮、新化中正路，還有藍晒圖。
 // 巷子的路線來自 OpenStreetMap，房子的樣式、顏色和店名是示意，不是實景。
 import * as THREE from 'three';
-import { PANELS, SHOP_SIGNS, wideCell } from './facades.js';
+import { panelCell, PANELS, SHOP_SIGNS, wideCell } from './facades.js';
 import { gap2, SignBook, within } from './houses.js';
 import { seeded } from './textures.js';
 
@@ -155,8 +155,7 @@ export function oldShop(b, { out, add, homes, small, book = new SignBook() }) {
 
 function helpers({ P, n, out, late, book, random, b }) {
   const picture = (col, row, s0, s1, d, h0, h1, color) => {
-    const [x, y, m] = [col / PANELS.cols, 1 - (row + 1) / 2, 0.003];
-    out.panel.picture([P(s0, d, h0), P(s1, d, h0), P(s1, d, h1), P(s0, d, h1)], [...n, 0], [x + m, y + m, x + 1 / PANELS.cols - m, y + 0.5 - m], color ?? { r: 1, g: 1, b: 1, a: late() < 0.5 ? 0 : 1 });
+    out.panel.picture([P(s0, d, h0), P(s1, d, h0), P(s1, d, h1), P(s0, d, h1)], [...n, 0], panelCell(row, col), color ?? { r: 1, g: 1, b: 1, a: late() < 0.5 ? 0 : 1 });
   };
   const kinds = (b.shops ?? []).map((s) => s[2]).filter((k) => SHOP_SIGNS[k]?.some((v) => v[1] >= 0));
   const sign = (s, wide, d, h0, h1) => {

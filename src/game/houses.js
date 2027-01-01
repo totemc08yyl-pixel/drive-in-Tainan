@@ -1,7 +1,8 @@
 // 街屋的外觀：依建物外框，在臨路的每一面做出騎樓、鐵捲門、磁磚牆、招牌和鐵窗，其他面是普通牆面。
 // 位置和樣式是示意，不是實景。只改外觀；碰撞仍照原本的房屋外框。
 import * as THREE from 'three';
-import { COMMON, PANELS, SHOP_SIGNS, signName, STORE_PAINT, tallCell, wideCell } from './facades.js';
+import { COMMON, panelCell, PANELS, SHOP_SIGNS, signName, STORE_PAINT, tallCell, tradeCell, wideCell } from './facades.js';
+import { tradeOf } from './shopfronts.js';
 import { to3 } from './geometry.js';
 import { seeded } from './textures.js';
 import { WALL, wallColor } from './walls.js';
@@ -143,6 +144,7 @@ export class SignBook {
     const name = (i) => signName(i, tall);
     const i = this.choose(COMMON, Math.floor(random() * COMMON.length), at, name);
     this.note(name(i), at);
+    this.last = name(i);
     return tall ? tallCell(i) : wideCell(i);
   }
   brand(list, start, at) {
@@ -165,6 +167,7 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
   // 夜裡哪些門窗亮著。用另一組亂數，街屋的樣子才不會變
   const late = seeded(Math.round(Math.abs(b.p[0][0] * 51 + b.p[0][1] * 133)) + 11);
   const LIT = { r: 1, g: 1, b: 1, a: 0 };
+  const INSIDE = { r: 1, g: 1, b: 1, a: 0.42 }; // 店裡本來就畫得亮，夜裡少亮一點
   const COOL = { r: 1, g: 1, b: 1, a: 0.2 };
   const DIM = { r: 1, g: 1, b: 1, a: 0.45 };
   const pick = (list) => list[Math.floor(random() * list.length)];
@@ -408,8 +411,7 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
     else if (top > 4.9 && e.street.c && random() < 0.5) board(e, e.len / 2 - 2.6, e.len / 2 + 2.6, -0.14, 0, h + 0.1, Math.min(top - 0.1, h + 1.3), false, book.common(false, random, e.P(e.len / 2, 0, 0)));
   }
   function panel(e, row, col, s0, s1, d, h0, h1) {
-    const [x, y, m] = [col / PANELS.cols, 1 - (row + 1) / 2, 0.003];
-    out.panel.picture([e.P(s0, d, h0), e.P(s1, d, h0), e.P(s1, d, h1), e.P(s0, d, h1)], e.n, [x + m, y + m, x + 1 / PANELS.cols - m, y + 0.5 - m], row ? (late() < 0.42 ? [LIT, COOL, DIM][Math.floor(late() * 3)] : WHITE) : PANELS.ground.shop.includes(col) ? LIT : PANELS.ground.half.includes(col) ? DIM : WHITE);
+    out.panel.picture([e.P(s0, d, h0), e.P(s1, d, h0), e.P(s1, d, h1), e.P(s0, d, h1)], e.n, panelCell(row, col), row ? (late() < 0.42 ? [LIT, COOL, DIM][Math.floor(late() * 3)] : WHITE) : PANELS.ground.shop.includes(col) ? LIT : PANELS.ground.half.includes(col) ? DIM : WHITE);
   }
   // 招牌：side 是伸出牆面的直式，兩面都有字；否則貼在牆面上
   function board(e, s0, s1, d0, d1, h0, h1, side, cell) {
@@ -473,12 +475,14 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
     const bay = clear / (bays || 1);
     const open = random() < 0.55 * busy || Boolean(shop);
     if (open && bays) add('spill', e.P((lo + hi) / 2, -1.5, 0), heading, { rank: 0 });
+    const [fronts, closed] = [[], []]; // 等招牌挑好，再決定開不開門、店裡的樣子
     for (let i = 0; i < bays; i++) {
       const garage = shop === 'moto' || shop === 'car';
       const kind = shop && (i === 0 || shop === 'store') ? (garage ? 'half' : 'shop') : i === bays - 1 && bays > (street.c ? 2 : 1) && random() < 0.6 ? 'door' : open ? (random() < 0.75 ? 'shop' : 'half') : 'shutter';
       const w = kind === 'door' ? Math.min(1.5, bay - 0.4) : bay - 0.36;
       const mid = lo + (i + 0.5) * bay;
-      panel(e, 0, pick(PANELS.ground[kind]), mid - w / 2, mid + w / 2, back - 0.05, 0.12, kind === 'door' ? 2.4 : 2.85);
+      const col = pick(PANELS.ground[kind]);
+      if (kind === 'shop' || (shop && kind === 'half')) fronts.push([mid - w / 2, mid + w / 2]); else if (kind === 'shutter') closed.push([mid - w / 2, mid + w / 2, col]); else panel(e, 0, col, mid - w / 2, mid + w / 2, back - 0.05, 0.12, kind === 'door' ? 2.4 : 2.85);
     }
     apron(e, s0, s1);
     const wanted = width > 3.4 && b.floors > 1 && (random() < 0.6 * busy || named) && (named || !b.duty);
@@ -508,6 +512,7 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
       }
     }
     roof(e, s0, width);
+    book.last = null;
     if (b.floors > 1 && (random() < 0.68 * busy || shop)) {
       const high = Math.min(top - FLOOR - 0.7, 2.6 + random() * 1.8);
       const s = random() < 0.5 ? s0 + 0.12 : s1 - 0.32;
@@ -515,6 +520,14 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
     }
     if (shop === 'store' && !named) storeBand(e, s0, s1);
     if (named) { const h = Math.min(top - 0.5, FLOOR + 0.2); const wide = banner || Math.min(width - 0.3, 3.4); plaque(e, middle, h, wide); duty(e, h, wide / 8 + 0.06); } else if (banner) board(e, middle - banner / 2, middle + banner / 2, -0.16, 0, Math.min(FLOOR - 0.35, top - 0.95), Math.min(FLOOR + 0.72, top + 0.12), false, brand ? wideCell(Math.max(0, brand[1])) : book.common(false, random, e.P(middle, 0, 0)));
+    // 掛了招牌的店大多開著，第二個門洞有一半機會拉下鐵捲門
+    const dice = Math.abs(Math.sin(e.P(s0, 0, 0)[0] * 3.7 + e.P(s0, 0, 0)[1] * 9.1)) * 1000;
+    const wake = book.last && !fronts.length && dice % 1 < (street.c ? 0.85 : 0.6);
+    for (const [i, [a, z, col]] of closed.entries()) if (wake && (i === 0 || (dice * 7) % 1 < 0.5)) fronts.push([a, z]); else panel(e, 0, col, a, z, back - 0.05, 0.12, 2.85);
+    if (wake) add('spill', e.P((lo + hi) / 2, -1.5, 0), heading, { rank: 0 });
+    // 店裡的樣子照招牌的行業；沒有招牌的是住家客廳或老店
+    const trade = shop || book.last ? tradeOf(book.last, shop) : named ? 'clinic' : ['home', 'home', 'dry', 'ware'][Math.floor(Math.abs(e.P(s0, 0, 0)[0] * 7)) % 4];
+    for (const [a, z] of fronts) out.panel.picture([e.P(a, back - 0.05, 0.12), e.P(z, back - 0.05, 0.12), e.P(z, back - 0.05, 2.85), e.P(a, back - 0.05, 2.85)], e.n, tradeCell(trade), INSIDE);
     // 門口的盆栽和佔位子的三角錐
     if (!named && bays) {
       const [what, side] = [late(), late() < 0.5];

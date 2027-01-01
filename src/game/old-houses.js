@@ -1,7 +1,7 @@
 // 村子裡的紅瓦厝和三合院：單層、斜屋頂、紅磚或白灰牆。外框照地圖資料，樣式是示意，不是實景。
 // 只改外觀；碰撞仍照原本的房屋外框，所以三合院的院子前面有圍牆和門。
 import * as THREE from 'three';
-import { PANELS } from './facades.js';
+import { panelCell, PANELS } from './facades.js';
 import { to3 } from './geometry.js';
 import { streetAt, within } from './houses.js';
 import { seeded } from './textures.js';
@@ -129,10 +129,9 @@ export function cottage(b, { roads, homes, out, add, small }) {
     const put = onWall(s0, d0, du, dir);
     put(x - w / 2 - 0.1, x + w / 2 + 0.1, h0 - 0.1, h1 + 0.1, 0.02, STONE);
     const col = Math.floor(random() * PANELS.upper.length);
-    const [u0, v0, m] = [PANELS.upper[col] / PANELS.cols, 0, 0.003];
     const lit = late() < 0.45 ? { r: 1, g: 1, b: 1, a: 0 } : { r: 1, g: 1, b: 1, a: 1 };
     const spot = (y, h) => P(s0 + du[0] * y + dir[0] * 0.05, d0 + du[1] * y + dir[1] * 0.05, h);
-    out.panel.picture([spot(x - w / 2, h0), spot(x + w / 2, h0), spot(x + w / 2, h1), spot(x - w / 2, h1)], along(...dir), [u0 + m, v0 + m, u0 + 1 / PANELS.cols - m, v0 + 0.5 - m], lit);
+    out.panel.picture([spot(x - w / 2, h0), spot(x + w / 2, h0), spot(x + w / 2, h1), spot(x - w / 2, h1)], along(...dir), panelCell(1, PANELS.upper[col]), lit);
   };
   const door = (s0, d0, du, dir, x, w, fancy) => {
     const put = onWall(s0, d0, du, dir);

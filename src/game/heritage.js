@@ -1,6 +1,6 @@
 // 廟宇、城門、赤崁樓這些有特色的建築。外框用地圖資料，外觀是簡化的示意。只改外觀；碰撞仍照原本的外框。
 import * as THREE from 'three';
-import { PANELS } from './facades.js';
+import { panelCell, PANELS } from './facades.js';
 import { FRONT_M, gap2 } from './houses.js';
 import { churches, churchOf } from './churches.js';
 import { heirloomOf, heirlooms } from './heirlooms.js';
@@ -232,7 +232,7 @@ export function build(b, { roads, out, add }) {
     if (!n) return;
     const u = [(e[0] - a[0]) / len, (e[1] - a[1]) / len];
     const f = { c: [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2], u, v: [u[1], -u[0]] };
-    for (let k = 0; k < n; k++) { const s = ((k + 0.5) / n - 0.5) * len; if (trim) block(f, s, 0.03, z - 0.15, wide + 0.35, 0.1, high + 0.35, trim); if (color) block(f, s, 0.08, z, wide, 0.06, high, color); else { const [x, m] = [PANELS.upper[0] / PANELS.cols, 0.003]; out.panel.picture([P(f, s - wide / 2, 0.1, z), P(f, s + wide / 2, 0.1, z), P(f, s + wide / 2, 0.1, z + high), P(f, s - wide / 2, 0.1, z + high)], [...f.v, 0], [x + m, m, x + 1 / PANELS.cols - m, 0.5 - m]); } }
+    for (let k = 0; k < n; k++) { const s = ((k + 0.5) / n - 0.5) * len; if (trim) block(f, s, 0.03, z - 0.15, wide + 0.35, 0.1, high + 0.35, trim); if (color) block(f, s, 0.08, z, wide, 0.06, high, color); else { out.panel.picture([P(f, s - wide / 2, 0.1, z), P(f, s + wide / 2, 0.1, z), P(f, s + wide / 2, 0.1, z + high), P(f, s - wide / 2, 0.1, z + high)], [...f.v, 0], panelCell(1, PANELS.upper[0])); } }
   });
   // 往內縮的外框
   const inset = (q, d) => q.map((a, i) => {

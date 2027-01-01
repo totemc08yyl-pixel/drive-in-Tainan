@@ -1,6 +1,7 @@
 // 街屋用到的貼圖：磁磚牆、鐵捲門與門窗、招牌、浪板、樹葉和鐵窗。全部用程式畫，店名都是虛構的。
 import * as THREE from 'three';
 import { canvasTexture } from './geometry.js';
+import { GLAZED, paintShop, TRADES } from './shopfronts.js';
 import { noise, seeded } from './textures.js';
 
 const FONT = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
@@ -59,19 +60,23 @@ export function rooftiles() {
   });
 }
 
-// ---------- 門窗：8 欄 2 列。第 0 列是一樓，第 1 列是樓上 ----------
-export const PANELS = { cols: 8, rows: 2, ground: { shutter: [0, 1, 2, 3], half: [4], shop: [5, 6], door: [7] }, upper: [0, 1, 2, 3, 4, 5], balcony: [6], small: [7] };
+// ---------- 門窗：8 欄 4 列。第 0 列是一樓，第 1 列是樓上，第 2、3 列是各行各業的店面 ----------
+export const PANELS = { cols: 8, rows: 4, ground: { shutter: [0, 1, 2, 3], half: [4], shop: [5, 6], door: [7] }, upper: [0, 1, 2, 3, 4, 5], balcony: [6], small: [7] };
+// 圖集座標：[左, 下, 右, 上]
+export const panelCell = (row, col) => { const [x, y, m] = [col / PANELS.cols, 1 - (row + 1) / PANELS.rows, 0.003]; return [x + m, y + m / 2, x + 1 / PANELS.cols - m, y + 1 / PANELS.rows - m / 2]; };
+export const tradeCell = (trade) => { const i = TRADES.indexOf(trade); return panelCell(2 + (i >> 3), i % 8); };
 const S = 256; // 每格用 256 的座標畫，再縮放
 function eachPanel(g, draw) {
   const k = g.canvas.width / PANELS.cols / S;
-  for (let r = 0; r < 2; r++) for (let c = 0; c < PANELS.cols; c++) { g.save(); g.scale(k, k); g.translate(c * S, r * S); g.beginPath(); g.rect(0, 0, S, S); g.clip(); draw(r, c); g.restore(); }
+  for (let r = 0; r < PANELS.rows; r++) for (let c = 0; c < PANELS.cols; c++) { g.save(); g.scale(k, k); g.translate(c * S, r * S); g.beginPath(); g.rect(0, 0, S, S); g.clip(); draw(r, c); g.restore(); }
 }
 // 樓上窗戶的玻璃位置，給顏色和反光兩張圖共用
 const GLASS = [[[14, 34, 110, 196], [132, 34, 110, 196]], [[14, 34, 110, 196], [132, 34, 110, 196]], [[14, 24, 72, 206], [92, 24, 72, 206], [170, 24, 72, 206]], [[14, 70, 110, 160], [132, 70, 110, 160], [14, 24, 228, 38]], [[14, 34, 110, 196], [132, 34, 110, 196]], [[14, 24, 228, 90], [14, 122, 110, 108], [132, 122, 110, 108]], [[24, 14, 98, 236], [134, 14, 98, 236]], [[20, 20, 216, 216]]];
 export function panels(width) {
-  const height = width / 4;
+  const height = width / 2;
   const random = seeded(65);
   const map = canvasTexture(width, height, (g) => eachPanel(g, (row, c) => {
+    if (row > 1) { paintShop(g, TRADES[(row - 2) * 8 + c]); return; }
     if (row === 1) {
       g.fillStyle = ['#a9adad', '#8f8778', '#5e6260', '#b9bbb6', '#6d5a48', '#a4a8a8', '#8c9090', '#a9adad'][c]; g.fillRect(0, 0, S, S);
       GLASS[c].forEach(([x, y, w, h], i) => {
@@ -111,7 +116,8 @@ export function panels(width) {
   }), false);
   const shine = canvasTexture(width / 2, height / 2, (g) => eachPanel(g, (row, c) => {
     g.fillStyle = 'rgb(0,150,40)'; g.fillRect(0, 0, S, S);
-    if (row === 1) { g.fillStyle = 'rgb(0,24,190)'; for (const p of GLASS[c]) g.fillRect(...p); }
+    if (row > 1) { if (GLAZED.has(TRADES[(row - 2) * 8 + c])) { g.fillStyle = 'rgb(0,20,60)'; for (const x of [8, 134]) g.fillRect(x, 10, 112, 236); } }
+    else if (row === 1) { g.fillStyle = 'rgb(0,24,190)'; for (const p of GLASS[c]) g.fillRect(...p); }
     else if (c === 5 || c === 6) { g.fillStyle = 'rgb(0,20,60)'; for (const x of [10, 90, 170]) g.fillRect(x, 18, 74, 228); }
     else g.fillStyle = 'rgb(0,120,110)';
   }), false);
