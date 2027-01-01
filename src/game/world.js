@@ -212,6 +212,7 @@ export class World {
     const houses = []; // 做成街屋的建物
     const others = []; // 車站另外有模型，這裡只要避開
     const civic = this.civic?.[key] ?? {};
+    const shops = this.shops?.[key] ?? {};
     for (const [n, b] of data.buildings.entries()) {
       if (b.k === 'roof') continue;
       const p = pairs(b.p);
@@ -221,12 +222,12 @@ export class World {
       const name = title ?? (NO_SIGN.test(b.n ?? '') || b.id.includes('#') ? null : b.n ?? null);
       const make = heritageOf(b);
       const style = duty && styleOf(b, p) !== 'tower' ? 'civic' : styleOf(b, p);
-      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make, duty });
+      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make, duty, shops: shops[b.id] });
       if (make !== 'onfort' && make !== 'lookout') skirt.add(p);
       if (n % 20 === 19) yield;
     }
     // 沒有建物資料的市區路段，補上示意的街屋
-    for (const [n, b] of data.filler.entries()) { const p = pairs(b.p); const [duty, name] = civic[`f${n}`] ?? []; houses.push({ p, floors: b.v, style: 'row', front: 0, duty, name }); skirt.add(p); }
+    for (const [n, b] of data.filler.entries()) { const p = pairs(b.p); const [duty, name] = civic[`f${n}`] ?? []; houses.push({ p, floors: b.v, style: 'row', front: 0, duty, name, shops: shops[`f${n}`] }); skirt.add(p); }
     yield;
     const m = skirt.mesh();
     if (m) group.add(m);

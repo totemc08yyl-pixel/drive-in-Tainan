@@ -8,6 +8,7 @@ import { dress, FRONT_M, gap2, Grid, Quads } from './houses.js';
 import { pairs, tileKey } from './tiles.js';
 import { civicShapes } from './civic-shapes.js';
 import { parkShapes } from './parks.js';
+import { roadsideShapes } from './roadside-shapes.js';
 import { placeShapes } from './places-scene.js';
 import { at, fuse, rod, roundBox, scooterParts } from './shapes.js';
 import { finish, glowing, grounded, seeded } from './textures.js';
@@ -42,7 +43,7 @@ export function streetLooks(small) {
 
 // ---------- 路邊 ----------
 const halfOf = (r) => r.l * 1.5 + 0.5;
-function* roadside(data, segs, homes, add, wires) {
+function* roadside(data, segs, homes, add, wires, props) {
   const clearOf = (p, m) => data.signals.every((g) => Math.hypot(g.pole[0] - p[0], g.pole[1] - p[1]) > m);
   // 離每條路的路面、每棟房子和號誌桿都要有距離
   const free = (p, room, wall = 0.7) => segs.at(p).every((s) => gap2(p, s.a, s.b) > (s.half + room) ** 2) && homes.at(p).every((h) => h.every((q, i) => gap2(p, q, h[(i + 1) % h.length]) > wall ** 2)) && clearOf(p, 3.5);
@@ -84,6 +85,40 @@ function* roadside(data, segs, homes, add, wires) {
       }
     }
   }
+  yield;
+  // 消防栓、變電箱、人孔蓋和凸面鏡。用另一組亂數，原本的電線桿和樹才不會變
+  for (const [n, r] of data.roads.entries()) {
+    if (n % 12 === 11) yield;
+    if (r.z) continue;
+    const pts = pairs(r.p);
+    const half = halfOf(r);
+    const random = seeded(Math.round(Math.abs(pts[0][0] * 43 + pts[0][1] * 29)) + 9);
+    let s = 9 + random() * 12;
+    let from = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 0.01) continue;
+      const d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+      const heading = Math.atan2(d[1], d[0]);
+      const spot = (along, out) => [a[0] + d[0] * along - d[1] * out, a[1] + d[1] * along + d[0] * out];
+      // 巷口的凸面鏡，面向巷子裡
+      if (i === 1 && !r.c && len > 9 && random() < 0.3) {
+        const p = spot(3.2, (random() < 0.5 ? 1 : -1) * (half + 0.35));
+        if (free(p, 0.25, 0.3) && clearOf(p, 24) && !under(p)) add('mirror', [...p, 0], heading + (random() - 0.5) * 0.5, { rank: 0 });
+      }
+      for (; s < from + len; s += 17 + random() * 21) {
+        const [what, side, slip] = [random(), random() < 0.5 ? 1 : -1, random()];
+        if (what < 0.42) { if (r.l > 1 || r.c) add('manhole', [...spot(s - from, (slip - 0.5) * (r.l * 3 - 1.6)), 0.046], heading, { rank: slip }); } else if (r.c) {
+          const p = spot(s - from, side * (half + (what < 0.72 ? 0.6 : 0.95)));
+          const room = what < 0.72 ? 0.35 : 0.5;
+          if (!free(p, room, 1.1) || under(p) || props().some((q) => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 1.9)) continue;
+          if (what < 0.72) add('hydrant', [...p, 0], heading - (side * Math.PI) / 2, { rank: 0 }); else if (what < 0.9) add('cabinet', [...p, 0], heading - (side * Math.PI) / 2, { rank: 0 });
+        }
+      }
+      from += len;
+    }
+  }
 }
 // 電線：三條，中間微微下垂
 function wireMesh(wires, origin, material) {
@@ -123,7 +158,10 @@ export function* buildStreet({ houses, others, data, origin, small, windows, sho
   yield;
   for (const [n, b] of houses.entries()) { (b.make ? build : dress)(b, { roads: segs, homes, out: cornerOf(b.p[0]), add, small }); if (b.make || n % 4 === 3) yield; }
   const wires = [];
-  yield* roadside(data, segs, homes, add, wires);
+  // 電線桿、路燈、路樹要先排好，小東西才能避開
+  const fixed = [];
+  const note = (kind, p, ...more) => { add(kind, p, ...more); fixed.push({ kind, p }); };
+  yield* roadside(data, segs, homes, note, wires, () => fixed);
   yield;
   for (const out of corners) for (const [k, q] of Object.entries(out)) {
     if (!q.n) continue;
@@ -227,7 +265,7 @@ export class Props {
 
   prepare() {
     if (this.sets) return;
-    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small)].map((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small)].map((s) => {
       const mesh = new THREE.InstancedMesh(s.geometry, s.material, s.cap);
       if (s.part === 'bulb') this.bulb = s.material;
       if (s.tint) mesh.setColorAt(0, new THREE.Color());

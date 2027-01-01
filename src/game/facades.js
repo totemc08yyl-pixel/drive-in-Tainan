@@ -120,24 +120,43 @@ export function panels(width) {
 }
 
 // ---------- 招牌 ----------
-// 直式 32 格在上半，橫式 32 格在下半。店名都是虛構的，和真實店家無關
+// 圖集由上到下：直式 32 格、橫式 32 格、直式 32 格、橫式 32 格。店名都是虛構的，和真實店家無關
 const TALL = ['禾日早餐', '鹿耳冰室', '青瓦麵館', '雲朵洗衣', '老榕滷味', '木棉理髮', '海風眼鏡', '星砂文具', '半月茶行', '紅磚鎖印', '小南風藥局', '豆芽補習班', '橘子通訊行', '石虎機車行', '風箏旅社', '藍雀水電',
   '松果牙醫', '晴耕書店', '麥穗烘焙', '水鹿影印', '竹影茶坊', '螢火照相', '浮雲按摩', '布穀鳥幼教', '金桔當舖', '月見民宿', '蘆葦針車行', '鳳蝶美髮', '南瓜車修車', '潮汐游泳', '白鶴中藥', '稻浪米行'];
 const WIDE = ['古井邊碗粿', '晒鹽小吃部', '貓頭鷹五金百貨', '糖罐子甜品', '魚麟鮮魚湯', '竹蜻蜓玩具', '鳳凰影印輸出', '巷口桃花米糕', '芒果樹果菜行', '大鼓牛肉湯', '三輪車自行車行', '白鷺鷥便當', '紙飛機文具行', '銅鑼燒餅店', '月桃葉肉粽', '風鈴花花坊',
   '龍眼乾南北貨', '石獅子水果行', '蚵仔殼海產粥', '小板凳鍋燒意麵', '玻璃珠彈珠汽水', '燈塔電器行', '黑糖磚剉冰', '榕樹下古早味', '木屐街鞋行', '青蛙雨傘行', '花布窗簾家飾', '陀螺機車材料', '鐵馬站輪胎行', '蓮霧園青果', '算盤會計事務所', '搖椅寢具行'];
+// 後面 32 個只用在地圖資料有標店家種類的地方
+TALL.push('芒果超商', '夜鷹超商', '翡翠手搖飲', '珍珠貝茶飲', '鯨魚咖啡', '慢郵咖啡', '紙燈籠餐廳', '灶腳貓小館', '竹籬笆食堂', '太陽蛋早餐', '金角炸雞', '胖河馬漢堡', '小元寶水餃', '櫻花蝦壽司', '暖爐火鍋', '鐵牛牛排',
+  '銀杏葉診所', '小草診所', '白貝殼牙醫', '蒲公英藥局', '蝸牛眼鏡', '鳳凰木銀行', '水牛銀行', '菜籃子超市', '向日葵超市', '織女服飾', '春分花坊', '四葉草彩券', '毛線球寵物', '傳聲筒通訊', '木芙蓉美容', '順風車保養');
+WIDE.push('芒果超商 24H', '夜鷹超商 24H', '翡翠手搖飲', '珍珠貝茶飲', '鯨魚咖啡館', '慢郵咖啡館', '紙燈籠家常菜', '灶腳貓小館', '竹籬笆食堂', '太陽蛋早餐店', '金角炸雞', '胖河馬漢堡', '小元寶水餃館', '櫻花蝦壽司', '暖爐小火鍋', '鐵牛牛排館',
+  '銀杏葉診所', '小草診所', '白貝殼牙醫診所', '蒲公英藥局', '蝸牛眼鏡行', '鳳凰木銀行', '布穀鳥幼兒園', '菜籃子超市', '雲朵自助洗衣', '織女服飾店', '麥穗烘焙坊', '四葉草彩券行', '毛線球寵物店', '傳聲筒手機行', '木芙蓉美髮', '順風車汽車保養');
+// 店家種類 → [直式的店名, 橫式的店名]
+const KINDS = {
+  store: '芒果超商 夜鷹超商|芒果超商_24H 夜鷹超商_24H', drinks: '翡翠手搖飲 珍珠貝茶飲 鹿耳冰室 半月茶行|翡翠手搖飲 珍珠貝茶飲 黑糖磚剉冰 糖罐子甜品', cafe: '鯨魚咖啡 慢郵咖啡|鯨魚咖啡館 慢郵咖啡館', breakfast: '太陽蛋早餐 禾日早餐|太陽蛋早餐店 銅鑼燒餅店',
+  dumpling: '小元寶水餃|小元寶水餃館', noodle: '青瓦麵館|小板凳鍋燒意麵', fried: '金角炸雞|金角炸雞', burger: '胖河馬漢堡|胖河馬漢堡', japan: '櫻花蝦壽司|櫻花蝦壽司', hotpot: '暖爐火鍋|暖爐小火鍋', steak: '鐵牛牛排|鐵牛牛排館',
+  meal: '紙燈籠餐廳 灶腳貓小館 竹籬笆食堂 老榕滷味|紙燈籠家常菜 灶腳貓小館 竹籬笆食堂 古井邊碗粿 晒鹽小吃部 大鼓牛肉湯 白鷺鷥便當 蚵仔殼海產粥 榕樹下古早味 魚麟鮮魚湯', bakery: '麥穗烘焙|麥穗烘焙坊', hair: '木棉理髮 鳳蝶美髮 木芙蓉美容|木芙蓉美髮',
+  pharmacy: '蒲公英藥局 小南風藥局|蒲公英藥局', clinic: '銀杏葉診所 小草診所|銀杏葉診所 小草診所', dentist: '白貝殼牙醫 松果牙醫|白貝殼牙醫診所', glasses: '蝸牛眼鏡 海風眼鏡|蝸牛眼鏡行', bank: '鳳凰木銀行 水牛銀行|鳳凰木銀行', super: '菜籃子超市 向日葵超市|菜籃子超市', fruit: '稻浪米行|芒果樹果菜行 石獅子水果行 蓮霧園青果',
+  clothes: '織女服飾|織女服飾店 木屐街鞋行', moto: '石虎機車行|陀螺機車材料 鐵馬站輪胎行', bike: '石虎機車行|三輪車自行車行', car: '順風車保養 南瓜車修車|順風車汽車保養', phone: '傳聲筒通訊 橘子通訊行|傳聲筒手機行 燈塔電器行', book: '星砂文具 晴耕書店 水鹿影印|紙飛機文具行 鳳凰影印輸出 竹蜻蜓玩具',
+  home: '藍雀水電 紅磚鎖印|貓頭鷹五金百貨 搖椅寢具行 花布窗簾家飾', laundry: '雲朵洗衣|雲朵自助洗衣', flower: '春分花坊|風鈴花花坊', pet: '毛線球寵物|毛線球寵物店', kids: '布穀鳥幼教|布穀鳥幼兒園', lottery: '四葉草彩券|四葉草彩券行',
+};
+// 同一家店兩種招牌要同名：brands 是成對的 [直式, 橫式]，沒有的填 -1
+export const SHOP_SIGNS = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => { const [a, b] = v.split('|').map((s) => s.split(' ')); const same = (x, y) => x.slice(0, 2) === y.slice(0, 2); return [k, [...b.map((w) => [TALL.indexOf(a.find((n) => same(n, w))), WIDE.indexOf(w.replace('_', ' '))]), ...a.filter((n) => !b.some((w) => same(n, w))).map((n) => [TALL.indexOf(n), -1])]]; }));
 const PAINT = [['#c22a20', '#fff3d2'], ['#f4c21e', '#8f1712'], ['#1f5b8f', '#ffffff'], ['#f5f1e6', '#b3231b'], ['#1d7a4e', '#fff7dc'], ['#e8742a', '#ffffff'], ['#f7f7f2', '#1f4f86'], ['#5d2a78', '#ffe88a']];
-export const SIGNS = { tall: TALL.length, wide: WIDE.length };
+// 沒有店家資料的地方，只從前 32 個裡面隨機挑
+export const SIGNS = { tall: 32, wide: 32 };
 // 圖集座標：[左, 下, 右, 上]
-export const tallCell = (i) => { const [c, r] = [i % 16, Math.floor(i / 16)]; return [c / 16, 1 - (r + 1) / 4, (c + 1) / 16, 1 - r / 4]; };
-export const wideCell = (i) => { const [c, r] = [i % 4, Math.floor(i / 4)]; return [c / 4, 0.5 - (r + 1) / 16, (c + 1) / 4, 0.5 - r / 16]; };
+export const tallCell = (i) => { const [c, r] = [i % 16, Math.floor(i / 16)]; const y = ((r >> 1) * 4 + (r % 2)) / 8; return [c / 16, 1 - y - 1 / 8, (c + 1) / 16, 1 - y]; };
+export const wideCell = (i) => { const [c, r] = [i % 4, Math.floor(i / 4)]; const y = (r >> 3) / 2 + 0.25 + (r % 8) / 32; return [c / 4, 1 - y - 1 / 32, (c + 1) / 4, 1 - y]; };
+// 便利商店的招牌和色帶，自己配的顏色
+export const STORE_PAINT = ['#0f7a80', '#ffe9a8'];
 export function signs(width) {
   const k = width / 2048;
-  return canvasTexture(width, width, (g) => {
+  return canvasTexture(width, width * 2, (g) => {
     g.scale(k, k);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     TALL.forEach((name, i) => {
-      const [paper, ink] = PAINT[(i * 3 + 1 + (i >> 4)) % 8];
-      const [x, y] = [(i % 16) * 128, Math.floor(i / 16) * 512];
+      const [paper, ink] = name.includes('超商') ? STORE_PAINT : PAINT[(i * 3 + 1 + (i >> 4)) % 8];
+      const [x, y] = [(i % 16) * 128, (Math.floor(i / 16) % 2) * 512 + (i >> 5) * 2048];
       g.fillStyle = paper; g.fillRect(x, y, 128, 512);
       g.strokeStyle = ink; g.lineWidth = 4; g.strokeRect(x + 7, y + 7, 114, 498);
       const step = 476 / name.length;
@@ -145,8 +164,8 @@ export function signs(width) {
       [...name].forEach((ch, n) => g.fillText(ch, x + 64, y + 258 + (n - (name.length - 1) / 2) * step));
     });
     WIDE.forEach((name, i) => {
-      const [paper, ink] = PAINT[(i * 5 + 2 + (i >> 3)) % 8];
-      const [x, y] = [(i % 4) * 512, 1024 + Math.floor(i / 4) * 128];
+      const [paper, ink] = name.includes('超商') ? STORE_PAINT : PAINT[(i * 5 + 2 + (i >> 3)) % 8];
+      const [x, y] = [(i % 4) * 512, 1024 + (Math.floor(i / 4) % 8) * 128 + (i >> 5) * 2048];
       g.fillStyle = paper; g.fillRect(x, y, 512, 128);
       g.fillStyle = ink; g.fillRect(x, y + 116, 512, 6);
       g.font = `900 ${Math.min(80, 476 / name.length)}px ${FONT}`; g.fillText(name, x + 256, y + 50);
