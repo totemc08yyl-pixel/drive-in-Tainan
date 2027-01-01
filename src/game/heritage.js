@@ -5,6 +5,7 @@ import { FRONT_M, gap2 } from './houses.js';
 import { churches, churchOf } from './churches.js';
 import { heirloomOf, heirlooms } from './heirlooms.js';
 import { MUSEUMS, museums } from './museums.js';
+import { palace } from './palace.js';
 import { fabs } from './fabs.js';
 import { shedOf, sheds } from './sheds.js';
 import { STORES, storeOf, stores } from './stores.js';
@@ -347,22 +348,7 @@ export function build(b, { roads, out, add }) {
       if (b.name) add('plaque', [m[0] + (d[0] / l) * 3.4, m[1] + (d[1] / l) * 3.4, 7.6], Math.atan2(d[1], d[0]), { text: `plain0:${b.name}`, wide: 5, rank: 0 });
     },
     // 白色古典外觀：柱廊、山牆和圓頂
-    museum() {
-      const H = 15;
-      prism(p, -0.3, H + 0.3, C.white, out.paint, null);
-      openings(p, 1.5, 1.7, 3.6, 5, null, C.stone); openings(p, 8, 1.7, 3.6, 5, null, C.stone);
-      for (const z of [0, 6.6, H - 0.8]) prism(inset(p, -0.25), z, 0.7, C.white, out.paint, null);
-      slopes(inset(p, -0.4), H, 3.5, 4, C.slate);
-      // 正門在西側凹進去的那一段，面對廣場水池
-      const f = { c: [115, 1516], v: [-1, 0], u: [0, -1], L: 156, W: 170 }; const front = 88;
-      block(f, 0, front, -0.3, 27, 12, 1.5, C.stone);
-      for (let i = 0; i < 6; i++) turned(P(f, -11.5 + i * 4.6, front + 4.5, 0), [[1, 1.2], [0.85, 1.7], [0.8, 12.6], [1.1, 13.2]], 12, C.white);
-      block(f, 0, front, 13.2, 27, 11.5, 1.8, C.white);
-      for (const s of [5.75, -5.75]) out.paint.add([P(f, -13.5, front + s, 15), P(f, 13.5, front + s, 15), P(f, 0, front + s, 20.6)], [f.v[0] * Math.sign(s), f.v[1] * Math.sign(s), 0], [[0, 0], [3, 0], [1.5, 1]], C.white);
-      for (const s of [1, -1]) quad(out.roof, [P(f, s * 14, front + 6.1, 14.9), P(f, s * 14, front - 14, 14.9), P(f, 0, front - 14, 20.8), P(f, 0, front + 6.1, 20.8)], C.slate, [[0, 0], [22, 0], [22, 20], [0, 20]], [f.u[0] * s, f.u[1] * s, 2]);
-      const c = [78, 1516]; turned(c, [[13, H], [13, 24], [13.6, 24.3], [13.6, 25]], 28, C.white); turned(c, [[13, 25], [12.3, 29], [10, 33], [6.5, 36], [2, 37.6], [1.9, 40.5], [0.05, 43]], 28, C.slate);
-      plaque(f, 0, front + 5.9, 14.1, 7, 'plain0');
-    },
+    museum: () => palace(kit),
     // 原臺南測候所：十八角形的平房，中間一支白色圓塔
     pepper() {
       prism(p, -0.3, 4.2, C.tan, out.paint, null);

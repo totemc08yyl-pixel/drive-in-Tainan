@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { canvasTexture } from './geometry.js';
 import { at, fuse, rod, roundBox } from './shapes.js';
 import { pairs } from './tiles.js';
+import { isWonder } from './wonders.js';
 
 const FONT = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
 const STALLS = [['蚵仔煎', 0xc8362b, '#c8281e'], ['鹽酥雞', 0xe0952a, '#d2691e'], ['珍珠奶茶', 0x2f6fb0, '#1d5b9b'], ['烤魷魚', 0xd9c23a, '#9b2c1f'], ['地瓜球', 0x3a8a5c, '#24734a'], ['套圈圈', 0x7a4aa0, '#6a358f']];
@@ -15,7 +16,7 @@ export function parkProps(tile) {
   for (const [x, y, a] of tile?.b ?? []) add('bench', x, y, a);
   for (const [x, y, a] of tile?.l ?? []) add('plamp', x, y, a);
   for (const [x, y, a, size] of tile?.s ?? []) add('pavilion', x, y, a, { scale: [size / 3.6, 1, size / 3.6] });
-  for (const [x, y, a, size] of tile?.w ?? []) add('fountain', x, y, a, { scale: [size / 3.6, 1, size / 3.6] });
+  for (const [x, y, a, size] of tile?.w ?? []) if (!isWonder(x, y)) add('fountain', x, y, a, { scale: [size / 3.6, 1, size / 3.6] });
   for (const [x, y, a, k] of tile?.m ?? []) add(`stall${k}`, x, y, a);
   return out;
 }

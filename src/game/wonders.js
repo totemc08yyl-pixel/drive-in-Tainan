@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Obstacles, rect } from './collision.js';
 import { canvasTexture, to3 } from './geometry.js';
+import { apollo, BASIN, BRIDGE, bridge, DECK_M, god, gods, jets } from './palace.js';
 import { at, fuse, rod } from './shapes.js';
 import { hazy } from './tall.js';
 import { seeded } from './textures.js';
@@ -22,7 +23,7 @@ const edgeOf = ([x, y], p) => { let best = Infinity; for (let i = 0; i < p.lengt
 const near = (x, y, c, r) => Math.hypot(x - c.x, y - c.y) < r;
 const ruinAt = (u, v) => [RUIN.x + Math.cos(RUIN.a) * u - Math.sin(RUIN.a) * v, RUIN.y + Math.sin(RUIN.a) * u + Math.cos(RUIN.a) * v];
 // 這些地方不長樹和雜草
-export const isWonder = (x, y) => near(x, y, SPRING, 12) || (Math.abs(x + 12840) < 60 && Math.abs(y - 25965) < 60 && inside([x, y], MOUND)) || near(x, y, RUIN, 19) || (Math.abs(x + 12080) < 60 && Math.abs(y - 37615) < 110 && inside([x, y], PANS));
+export const isWonder = (x, y) => near(x, y, SPRING, 12) || near(x, y, BASIN, 14) || (Math.abs(x + 12840) < 60 && Math.abs(y - 25965) < 60 && inside([x, y], MOUND)) || near(x, y, RUIN, 19) || (Math.abs(x + 12080) < 60 && Math.abs(y - 37615) < 110 && inside([x, y], PANS));
 
 // 鹽山某一點的高度：離邊緣越遠越高，兩個山頭，表面有雨水沖出來的溝
 const PEAKS = [[-12838, 25968, 1, 34], [-12860, 25948, 0.72, 24]];
@@ -215,11 +216,13 @@ export class Wonders {
       { id: 'spring', ...SPRING, r: sight + 20, make: () => this.#spring() },
       { id: 'ruin', x: RUIN.x, y: RUIN.y, r: sight + 30, make: () => this.#ruin() },
     ];
+    this.list.push({ id: 'olympus', x: -200, y: BRIDGE.y, r: sight + 60, make: () => this.#olympus() });
     this.list.push({ id: 'canal', x: -9170, y: 10895, r: sight, make: () => this.#canal() });
     // 會撞到的外框，依分塊分好
     this.walls = new Map();
     const add = (shape, kind) => { for (const key of new Set(shape.map(([x, y]) => `${Math.floor(x / 500)}_${Math.floor(y / 500)}`))) { if (!this.walls.has(key)) this.walls.set(key, new Obstacles()); this.walls.get(key).add(shape, { kind }); } };
     add(MOUND, 'hill');
+    add(rect(BASIN.x, BASIN.y, 0, BASIN.r * 1.7, BASIN.r * 1.7), 'building');
     add(rect(SPRING.x, SPRING.y, 0, 9, 9), 'hill');
     add(rect(RUIN.x, RUIN.y, RUIN.a, RUIN.l + 0.6, RUIN.w + 0.6), 'building');
   }
@@ -274,6 +277,30 @@ export class Wonders {
     flames.forEach(([x, y, z, s], i) => [0, 1].forEach((k) => { pose.position.set(x, y, z); pose.rotation.y = k * 1.57 + i; pose.scale.setScalar(s); pose.updateMatrix(); fire.setMatrixAt(i * 2 + k, pose.matrix); }));
     fire.renderOrder = 3; fire.frustumCulled = false;
     group.add(fire);
+    return group;
+  }
+
+  // 奇美博物館前的奧林帕斯橋、十二神像和阿波羅噴泉
+  #olympus() {
+    const middle = (BRIDGE.x0 + BRIDGE.x1) / 2;
+    const group = new THREE.Group();
+    group.position.set(...to3(middle, BRIDGE.y, 0));
+    this.#mesh(group, bridge(), this.#solid()).position.y = DECK_M;
+    const list = gods();
+    const pose = new THREE.Object3D();
+    for (let k = 0; k < 3; k++) {
+      const mine = list.filter((g) => g.kind === k);
+      const mesh = new THREE.InstancedMesh(god(k), this.#solid(), mine.length);
+      mine.forEach((g, i) => { pose.position.set(...to3(g.x - middle, g.y - BRIDGE.y, 1.7 + DECK_M)); pose.rotation.set(0, g.face, 0); pose.updateMatrix(); mesh.setMatrixAt(i, pose.matrix); });
+      mesh.castShadow = true; mesh.frustumCulled = false;
+      group.add(mesh);
+    }
+    const spring = new THREE.Group();
+    spring.position.set(...to3(BASIN.x - middle, BASIN.y - BRIDGE.y, 0));
+    this.#mesh(spring, apollo(), this.#solid());
+    this.#mesh(spring, new THREE.CircleGeometry(BASIN.r, 40).rotateX(-Math.PI / 2).translate(0, 0.38, 0), new THREE.MeshStandardMaterial({ color: 0x4d8496, roughness: 0.1 }), { cast: false });
+    spring.add(jets(this.time, this.small));
+    group.add(spring);
     return group;
   }
 
