@@ -10,6 +10,8 @@ import { pairs, tileKey } from './tiles.js';
 import { civicShapes } from './civic-shapes.js';
 import { parkShapes } from './parks.js';
 import { dogShape } from './animals-scene.js';
+import { FENCE_H, faces } from './vacant.js';
+import { vacantShapes } from './vacant-shapes.js';
 import { roadsideShapes } from './roadside-shapes.js';
 import { placeShapes } from './places-scene.js';
 import { at, fuse, rod, roundBox, scooterParts } from './shapes.js';
@@ -144,7 +146,7 @@ function wireMesh(wires, origin, material) {
 
 // 建一個分塊的街景：houses 是要做成街屋的建物，others 是維持原樣、只需要避開的外框。
 // 逐一交出網格，最後回傳要重複擺放的物件；分段執行，開車時才不會卡
-export function* buildStreet({ houses, others, data, origin, small, windows, show }) {
+export function* buildStreet({ houses, others, data, origin, fences = [], small, windows, show }) {
   const look = streetLooks(small);
   // 分成四個角落，看不到或照不到影子的角落就不用畫
   const corners = [0, 1, 2, 3].map(() => Object.fromEntries(['tile', 'cement', 'panel', 'sheet', 'sign', 'roof', 'paint', 'window'].map((k) => [k, new Quads(origin, 256)])));
@@ -160,6 +162,17 @@ export function* buildStreet({ houses, others, data, origin, small, windows, sho
   for (const h of [...houses.map((b) => b.p), ...others, ...(data.near?.h ?? []).map(pairs)]) homes.add(h, h, 3);
   yield;
   for (const [n, b] of houses.entries()) { const tools = { roads: segs, homes, out: cornerOf(b.p[0]), add, small }; if (b.make) build(b, tools); else if (!cottage(b, tools)) dress(b, tools); if (b.make || n % 4 === 3) yield; }
+  // 空地的鐵皮圍籬，浪板加上下兩條鐵管
+  for (const f of fences) for (const [a, b] of faces(f)) {
+    const out = cornerOf(a);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    const front = [u[1], -u[0], 0];
+    const plate = (h0, h1, d, c, list, unit) => list.add([[a[0] + front[0] * d, a[1] + front[1] * d, h0], [b[0] + front[0] * d, b[1] + front[1] * d, h0], [b[0] + front[0] * d, b[1] + front[1] * d, h1], [a[0] + front[0] * d, a[1] + front[1] * d, h1]], d < 0 ? front.map((v) => -v) : front, [[0, h0 / unit], [len / unit, h0 / unit], [len / unit, h1 / unit], [0, h1 / unit]], c);
+    plate(0.06, FENCE_H, 0, FENCES[f.color], out.sheet, 1);
+    for (const d of [0.05, -0.05]) for (const h of [0.35, FENCE_H - 0.12]) plate(h, h + 0.07, d, STEEL, out.paint, 1);
+  }
+  yield;
   const wires = [];
   // 電線桿、路燈、路樹要先排好，小東西才能避開
   const fixed = [];
@@ -179,6 +192,8 @@ export function* buildStreet({ houses, others, data, origin, small, windows, sho
 // ---------- 重複的物件 ----------
 const SCOOTER = [0x9fb3bd, 0xd8d4c8, 0x2c3236, 0x7d1f22, 0x2f5a73, 0xc7b38a, 0x4d6b57, 0xb9c0c4].map((c) => new THREE.Color(c));
 const DOGS = [0xb98a55, 0x2a2624, 0xd9cdb8, 0x7a5638].map((c) => new THREE.Color(c));
+const FENCES = [0x3c7a58, 0x3c7a58, 0x4b7ea6, 0xc9cbc6, 0xa9a08c].map((c) => new THREE.Color(c));
+const STEEL = new THREE.Color(0x7d8487);
 export function foliage(cards = 46, wide = 1.75) {
   const random = seeded(71);
   const parts = [];
@@ -270,7 +285,7 @@ export class Props {
 
   prepare() {
     if (this.sets) return;
-    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small)].map((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes()].map((s) => {
       const mesh = new THREE.InstancedMesh(s.geometry, s.material, s.cap);
       if (s.part === 'bulb') this.bulb = s.material;
       if (s.tint) mesh.setColorAt(0, new THREE.Color());
