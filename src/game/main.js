@@ -7,6 +7,7 @@ import { Tall } from './tall.js';
 import { to3 } from './geometry.js';
 import { Indicator } from './indicator.js';
 import { Glow } from './glow.js';
+import { Chatter } from './chatter.js';
 import { blockZoom, createInput } from './input.js';
 import { Journal, SIGHTS } from './journal.js';
 import { FINISH_BEFORE_M } from './journey.js';
@@ -34,6 +35,7 @@ import { RoadSigns } from './road-signs.js';
 import { Session } from './session.js';
 import { Sound } from './sound.js';
 import { createReflection, createSky, HORIZON, SUN } from './sky.js';
+import { isNightFare } from './taxi-settings.js';
 import { finish } from './textures.js';
 import { Traffic } from './traffic.js';
 import { createTrafficScene } from './traffic-scene.js';
@@ -220,7 +222,7 @@ async function start() {
   const startAt = () => starts[Number($('#from').value)];
   let ride = 'car'; // car 或 moto
   const spawn = (p) => ({ ...createCar(p.x, p.y, p.heading, ride === 'moto' ? MOTO : CAR), z: p.z ?? 0 });
-  const newSession = () => new Session({ net, stops, moto: ride === 'moto', trips: Number($('#quota').value), ...($('#play').value === 'taxi' ? {} : { goal, prefer: new Set(practice.via) }) });
+  const newSession = () => new Session({ net, stops, moto: ride === 'moto', night: isNightFare($('#time').value, new Date().getHours()), trips: Number($('#quota').value), ...($('#play').value === 'taxi' ? {} : { goal, prefer: new Set(practice.via) }) });
   function fillStarts() {
     const list = STARTS[$('#play').value];
     $('#from').replaceChildren(...list.map(([label, i]) => new Option(label, String(i))));
@@ -314,6 +316,8 @@ async function start() {
   }
   // ---------- 行車日誌 ----------
   const journal = new Journal({ getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
+  const chatter = new Chatter();
+  let talk = null; // 乘客想說的話，也等其他提示消失
   let passing = null; // 剛經過的景點，等其他提示消失再說
   function showJournal(on) {
     $('#menu > div').classList.toggle('reading', on);
@@ -375,6 +379,7 @@ async function start() {
       traffic.clear(); walkers.clear(); rail.clear(); finished = false; clock = 0; closing = 0; owed = 0;
       nav = session.guide.update(car, 0, session.stop);
       fareScene.clear();
+      chatter.leave(); talk = passing = null;
       $('#trip').hidden = !taxi;
     }
     mode = 'driving';
@@ -433,6 +438,7 @@ async function start() {
       if (e.type === 'board') sound.door();
       if (e.type === 'pay') { sound.door(); sound.coin(); }
       if (e.type === 'board') toast(`${words.to(e.name)}${shift.job.id === 'taxi' ? fareScene.who.say ?? '' : ''}`, { keep: true, seconds: 4, title: words.board });
+      if (e.type === 'board' && shift.job.id === 'taxi') chatter.board(fareScene.who, [shift.from.name, shift.to.name], { wet: weather === 'rain', night: shift.rate.times > 1 });
       if (e.type === 'missed') toast(shift.target ? words.next(shift.target.name) : words.none, { keep: true, seconds: 5, title: words.missed });
       if (e.type === 'passed') toast(`開過${e.name}了，已重新規劃路線`, { keep: true });
       if (e.type === 'fault' && e.kind === 'brake') notice('急煞');
@@ -440,16 +446,18 @@ async function start() {
       if (e.type === 'pay') {
         if (shift.job.id === 'taxi') fareScene.alight(car);
         toast(`「${e.trip.quote}」`, { keep: true, seconds: 5, title: `收 ${e.trip.fare} 元　★${e.trip.stars.toFixed(1)}` });
+        chatter.leave(); talk = null;
         journal.trip(e.trip);
         if (e.last) closing = 4;
       }
     }
+    if (shift.state === 'ride') talk = chatter.update(car, shift.metres / shift.direct) ?? talk;
     if (hint && !toastKept) toast(hint, { seconds: 0.4 });
     const riding = shift.state === 'ride';
     $('#trip').classList.toggle('riding', riding);
     setText('#trip-state', riding ? words.riding(shift.to.name) : shift.target ? words.empty : words.idle);
     setText('#trip-fare', riding ? `${shift.fare} 元` : `${shift.income} 元`);
-    setText('#trip-note', riding ? `★${shift.stars.toFixed(1)}` : `已跑 ${shift.trips.length}／${shift.quota} 趟`);
+    setText('#trip-note', riding ? `★${shift.stars.toFixed(1)}${shift.rate.times > 1 ? '　夜間' : ''}` : `已跑 ${shift.trips.length}／${shift.quota} 趟`);
   }
   function showRules({ limit, over }) {
     $('#limit').classList.toggle('none', limit === null);
@@ -687,6 +695,7 @@ async function start() {
       if (closing > 0 && (closing -= dt) <= 0) { finished = true; openMenu('finished'); }
       if (toastTimer > 0 && (toastTimer -= dt) <= 0) { $('#toast').hidden = true; toastKept = false; }
       if (passing && !toastKept) { toast(`已記到行車日誌（${journal.seen.size}／${SIGHTS.length}）`, { keep: true, seconds: 3, title: `經過${passing.name}` }); passing = null; }
+      else if (talk && !toastKept) { toast(`「${talk}」`, { keep: true, seconds: 3.5, title: '乘客' }); talk = null; }
       if (!toastKept) {
         if (rules.hint) toast(rules.hint, { seconds: 0.4 });
         if (nav.off) toast(`偏離路線了，照箭頭開回去，或${RESET}`, { seconds: 0.4 });

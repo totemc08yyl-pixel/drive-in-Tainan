@@ -5,9 +5,9 @@ import { DELIVERY, Shift, TAXI } from './taxi.js';
 
 export class Session {
   // goal 是駕駛練習的終點 { edge, along, name }；沒有 goal 就是計程車模式
-  constructor({ net, stops, goal = null, prefer = null, trips, random, moto = false }) {
+  constructor({ net, stops, goal = null, prefer = null, trips, random, moto = false, night = false }) {
     Object.assign(this, { net, goal, prefer, moto });
-    this.shift = goal ? null : new Shift(stops, (from, stop) => net.leg(from, stop, { moto }), { trips, random, job: moto ? DELIVERY : TAXI });
+    this.shift = goal ? null : new Shift(stops, (from, stop) => net.leg(from, stop, { moto }), { trips, random, night, job: moto ? DELIVERY : TAXI });
   }
 
   begin(car) {

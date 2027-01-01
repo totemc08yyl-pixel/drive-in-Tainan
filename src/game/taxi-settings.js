@@ -1,6 +1,10 @@
 // 計程車玩法的可調數字。車資是台南市 2022 年起的日間費率：
 // 1.25 公里 85 元，之後每 200 公尺 5 元，時速 5 公里以下每 100 秒 5 元。
 export const FARE = { base: 85, baseM: 1250, stepM: 200, step: 5, slowKmh: 5, slowS: 100 };
+// 夜間（23 時到翌晨 6 時）依日間運價加 2 成
+export const NIGHT_FARE = { ...FARE, times: 1.2 };
+// choice 是選單的時間；「依現在時間」才看幾點
+export const isNightFare = (choice, hour) => (choice === 'now' ? hour >= 23 || hour < 6 : choice === 'night');
 
 // 機車外送的跑單費是遊戲設定，不是任何平台的實際費率
 export const DELIVERY_FARE = { base: 45, baseM: 1000, stepM: 250, step: 5, slowKmh: 0, slowS: 100 };

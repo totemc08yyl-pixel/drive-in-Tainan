@@ -1,5 +1,5 @@
 // 計程車的一個班次：派客、上下車、跳表、評價。只算狀態，不碰畫面。
-import { BRAKE, DELIVERY_FARE, FARE, HOLD_S, PASSED_M, PICKUP_M, STARS, SWERVE, TRIP_M, TRIPS, ZONE_M } from './taxi-settings.js';
+import { BRAKE, DELIVERY_FARE, FARE, HOLD_S, NIGHT_FARE, PASSED_M, PICKUP_M, STARS, SWERVE, TRIP_M, TRIPS, ZONE_M } from './taxi-settings.js';
 
 const REASON = { red: '闖紅燈', hit: '發生碰撞', speed: '超速', turn: '沒打方向燈', lane: '車道偏移', brake: '急煞', swerve: '急轉', hook: '沒有兩段式左轉', inner: '騎禁行機車道', detour: '繞路', passed: '坐過頭', late: '太晚到' };
 const QUOTE = {
@@ -22,14 +22,14 @@ export const DELIVERY = {
   stop: { pickup: (name) => `到${name}取餐`, ride: (name) => `送到${name}` },
 };
 
-export const fareFor = (metres, slowS, fare = FARE) => fare.base + fare.step * (Math.ceil(Math.max(0, metres - fare.baseM) / fare.stepM) + Math.floor(slowS / fare.slowS));
+export const fareFor = (metres, slowS, fare = FARE) => Math.round((fare.base + fare.step * (Math.ceil(Math.max(0, metres - fare.baseM) / fare.stepM) + Math.floor(slowS / fare.slowS))) * (fare.times ?? 1));
 
 const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export class Shift {
   // plan(從哪裡, 停靠點) 回傳行車路線 leg，到不了就回傳 null
-  constructor(stops, plan, { trips = TRIPS, random = Math.random, job = TAXI } = {}) {
-    Object.assign(this, { stops, plan, quota: trips, random, job });
+  constructor(stops, plan, { trips = TRIPS, random = Math.random, job = TAXI, night = false } = {}) {
+    Object.assign(this, { stops, plan, quota: trips, random, job, rate: night && job === TAXI ? NIGHT_FARE : job.fare });
   }
 
   start(car) {
@@ -43,7 +43,7 @@ export class Shift {
 
   get goal() { return this.state === 'pickup' ? this.from : this.state === 'ride' ? this.to : null; }
   get target() { return this.goal && { ...this.goal, atM: this.leg.targetM }; }
-  get fare() { return fareFor(this.metres, this.slow, this.job.fare); }
+  get fare() { return fareFor(this.metres, this.slow, this.rate); }
   get stars() { return Math.max(1, Math.round((5 - this.faults.reduce((sum, f) => sum + STARS[f], 0)) * 10) / 10); }
   get income() { return this.trips.reduce((sum, t) => sum + t.fare, 0); }
   get average() { return this.trips.length ? this.trips.reduce((sum, t) => sum + t.stars, 0) / this.trips.length : null; }
