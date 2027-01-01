@@ -1,5 +1,6 @@
 // 台南街景：全部路段的街屋、電線桿、路燈、行道樹和停放的機車。街屋的外觀在 houses.js。
 // 位置和樣式是示意，不是實景。
+import { light } from './mood.js';
 import * as THREE from 'three';
 import { bars, cement, corrugated, hedge, leaves, panels, rooftiles, signs } from './facades.js';
 import { to3 } from './geometry.js';
@@ -241,12 +242,27 @@ function cageShape() {
 // 葉片兩面用同一個法線
 export const softLeaf = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;'); };
 let leafMap = null;
+// 樹冠的葉片：側對著鏡頭的那幾片慢慢收掉，才不會變成一條條拉長的線；樹冠下方暗一點，隨風輕輕搖
+export const airyLeaf = (s) => {
+  softLeaf(s);
+  s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', `vec3 leafSide = cross(dFdx(vViewPosition), dFdy(vViewPosition));
+    diffuseColor.a *= smoothstep(0.18, 0.58, abs(dot(leafSide, vViewPosition)) / max(1e-9, length(leafSide) * length(vViewPosition)));
+    diffuseColor.rgb *= vLeafLit;
+    #include <alphatest_fragment>`).replace('#include <common>', '#include <common>\nvarying float vLeafLit;');
+  s.uniforms.leafTime = light.rainTime;
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float leafTime; varying float vLeafLit;')
+    .replace('#include <project_vertex>', `vLeafLit = mix(0.66, 1.1, smoothstep(-0.55, 0.85, normal.y));
+    #ifdef USE_INSTANCING
+    { float at = instanceMatrix[3].x * 0.13 + instanceMatrix[3].z * 0.11; transformed.xz += (vec2(sin(leafTime * 0.9 + at), cos(leafTime * 0.7 + at * 1.3)) * 0.05 + vec2(sin(leafTime * 2.3 + normal.x * 5.0 + at), cos(leafTime * 2.0 + normal.z * 5.0)) * 0.025) * smoothstep(0.8, 4.0, position.y); }
+    #endif
+    #include <project_vertex>`);
+};
 export const leafMaterial = () => new THREE.MeshLambertMaterial({ map: (leafMap ??= leaves()), side: THREE.DoubleSide, alphaTest: 0.42 });
 function shapes() {
   const vertex = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.05, ...o });
   const alpha = (map, o) => new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.42, ...o });
   const leaf = leafMaterial();
-  leaf.onBeforeCompile = softLeaf;
+  leaf.onBeforeCompile = airyLeaf;
   const scooter = scooterParts({ detail: 0.5 });
   const legs = [];
   for (const [x, z] of [[0.42, 0.42], [0.42, -0.42], [-0.42, 0.42], [-0.42, -0.42]]) legs.push([rod([x, 0, z], [x, 0.85, z], 0.035, 5), 0x8b9194]);
@@ -314,7 +330,7 @@ export class Props {
 
   prepare() {
     if (this.sets) return;
-    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes(), ...waysideShapes(this.small), ...coverShapes(this.small), ...fieldShapes(this.small), ...medianShapes(), ...treeShapes(this.small, softLeaf)].flatMap((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes(), ...waysideShapes(this.small), ...coverShapes(this.small), ...fieldShapes(this.small), ...medianShapes(), ...treeShapes(this.small, airyLeaf)].flatMap((s) => {
       const cell = FAR_CELL[s.kind];
       if (!cell) return [s];
       const split = this.small ? 24 : 50;

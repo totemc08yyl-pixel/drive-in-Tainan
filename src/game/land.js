@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { to3 } from './geometry.js';
 import { at, fuse, rod, roundBox } from './shapes.js';
 import { light } from './mood.js';
-import { foliage, leafMaterial, softLeaf } from './street.js';
+import { airyLeaf, foliage, leafMaterial, softLeaf } from './street.js';
 import { isWonder } from './wonders.js';
 import { fruitAt, fruitShape, FRUITS } from './orchards.js';
 import { layered } from './overlap.js';
@@ -305,7 +305,7 @@ const ownAt = Object.fromEntries(Object.keys(OWN_REACH).map((k) => [k, { value: 
 const clock = { value: 0 };
 function grown(material, key) {
   material.onBeforeCompile = (s) => {
-    if (key === 'round' || key === 'far' || key === 'tuft' || key === 'reed' || SORTS.includes(key)) softLeaf(s);
+    if (key === 'round' || key === 'far' || (SORTS.includes(key) && key !== 'tomb')) airyLeaf(s); else if (key === 'tuft' || key === 'reed' || key === 'tomb') softLeaf(s);
     s.uniforms.edgeAt = key === 'tuft' ? tuftAt : ownAt[key] ?? edgeAt;
     s.uniforms.landClock = clock;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float edgeAt, landClock;${key === 'wheel' ? '\nattribute float spin;' : ''}`)
