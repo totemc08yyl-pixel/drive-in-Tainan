@@ -6,6 +6,7 @@ import { to3 } from './geometry.js';
 import { build } from './heritage.js';
 import { dress, FRONT_M, gap2, Grid, Quads, SignBook } from './houses.js';
 import { cottage } from './old-houses.js';
+import { BLUEPRINT, blueprint, oldShop } from './old-street.js';
 import { pairs, tileKey } from './tiles.js';
 import { civicShapes } from './civic-shapes.js';
 import { parkShapes } from './parks.js';
@@ -171,7 +172,7 @@ export function* buildStreet({ houses, others, data, origin, fences = [], campus
   for (const [n, h] of [...houses.map((b) => b.p), ...others, ...(data.near?.h ?? []).map(pairs)].entries()) { homes.add(h, h, 3); if (n % 150 === 149) yield; }
   yield;
   const book = new SignBook();
-  for (const [n, b] of houses.entries()) { const tools = { book, roads: segs, homes, out: cornerOf(b.p[0]), add, small }; if (b.make) build(b, tools); else if (!cottage(b, tools)) dress(b, tools); if (b.make || n % 4 === 3) yield; }
+  for (const [n, b] of houses.entries()) { const tools = { book, roads: segs, homes, out: cornerOf(b.p[0]), add, small }; if (b.make) build(b, tools); else if (b.id === BLUEPRINT) blueprint(b, tools); else if (!oldShop(b, tools) && !cottage(b, tools)) dress(b, tools); if (b.make || n % 4 === 3) yield; }
   // 空地的鐵皮圍籬，浪板加上下兩條鐵管
   for (const f of fences) for (const [a, b] of faces(f)) {
     const out = cornerOf(a);

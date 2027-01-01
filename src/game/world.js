@@ -4,6 +4,7 @@ import { canvasTexture, cut, Decals, Flat, lengths, shift, Skirt, to3 } from './
 import { STATION_ID } from './journey.js';
 import { heritageOf } from './heritage.js';
 import { Hills } from './hills.js';
+import { addOldHouses, onWalk, walksAt } from './old-street.js';
 import { lowShops, Wonders } from './wonders.js';
 import { addLandmarks } from './landmarks.js';
 import { CROPS, groundTile, Land, wildAt } from './land.js';
@@ -174,6 +175,7 @@ export class World {
       await this.hills.ready(west - 50, south - 50, west + this.info.tile + 50, south + this.info.tile + 50);
       this.offline = false;
       if (this.tiles.get(key) !== entry) return; // 載入途中已經開遠了
+      addOldHouses(key, data);
       if (key === '-26_51' || key === '-26_52') lowShops(data.buildings);
       entry.data = data;
       this.city.set(key, tileObstacles(data));
@@ -246,6 +248,7 @@ export class World {
     for (const a of data.areas) if (a.t === 'salt') layers.pan.polygon(pairs(a.p)); else if (!(a.t in CROPS)) (a.k ? layers.water : layers.green).polygon(pairs(a.p));
     yield;
     for (const [n, r] of data.roads.entries()) { const k = Math.floor(r.p.length / 4) * 2; this.#road(r, wildAt(data, origin, this.info.tile, r.p[k], r.p[k + 1]) > 0.6 ? { ...layers, pavement: layers.verge } : layers); if (n % 25 === 24) yield; }
+    for (const s of walksAt(key)) layers.pavement.ribbon(s.p, s.walk);
     // 過河橋護欄到車道之間鋪橋面。第五個數字是寬度，正值在右手邊
     data.rails = this.rails?.[key];
     for (const [x1, y1, x2, y2, w] of data.rails ?? []) { const len = Math.hypot(x2 - x1, y2 - y1) || 1; const n = [((y2 - y1) / len) * w, (-(x2 - x1) / len) * w]; layers.pavement.polygon([[x1, y1], [x2, y2], [x2 + n[0], y2 + n[1]], [x1 + n[0], y1 + n[1]]]); }
@@ -304,7 +307,7 @@ export class World {
     const school = new Campus(this.campus?.[key]);
     const track = (x, y) => this.tracks?.onTrack(x, y);
     const keep = [...stop, ...(this.stops?.around(...origin, this.info.tile).map((s) => ({ x: s.x, y: s.y, r: 8 })) ?? [])];
-    const taken = (x, y) => lots?.(x, y) || track(x, y) || school.near([x, y], 0.8) || this.hills.height(x, y) > 0.05;
+    const taken = (x, y) => lots?.(x, y) || onWalk(x, y) || track(x, y) || school.near([x, y], 0.8) || this.hills.height(x, y) > 0.05;
     // 空地的圍籬和看板，只在市區和城郊
     const vacant = rural0 < 6 ? yield* vacantLots(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || school.inside([x, y]) }) : { fences: [], boards: [], stalls: [] };
     const cars = yield* parkedAt(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || byFence(vacant, [x, y], 0.4) });
