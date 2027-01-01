@@ -12,6 +12,7 @@ import { parkShapes } from './parks.js';
 import { dogShape } from './animals-scene.js';
 import { campusWalls } from './campus.js';
 import { FENCE_H, faces } from './vacant.js';
+import { treeShapes, treeSort } from './trees.js';
 import { vacantShapes } from './vacant-shapes.js';
 import { roadsideShapes } from './roadside-shapes.js';
 import { placeShapes } from './places-scene.js';
@@ -66,6 +67,7 @@ function* roadside(data, segs, homes, add, wires, props) {
     if (r.z || (!r.c && r.l < 2)) continue;
     const pts = pairs(r.p);
     const half = halfOf(r);
+    const sort = r.c === 2 ? treeSort(pts) : null;
     const random = seeded(Math.round(Math.abs(pts[0][0] * 31 + pts[0][1] * 57)) + 3);
     for (const side of [1, -1]) {
       let s = 6;
@@ -88,7 +90,7 @@ function* roadside(data, segs, homes, add, wires, props) {
           } else if (r.c === 2 && step % 4 === 3) {
             const p = spot(half + 1.25);
             // 路口前後不種樹，才不會擋住紅綠燈
-            if (free(p, 0.9, 1.6) && clearOf(p, 28) && !bridge(p) && !under(p)) add('tree', [...p, 0], random() * 7, { rank: random(), size: 0.78 + random() * 0.3 });
+            if (free(p, 0.9, 1.6) && clearOf(p, 28) && !bridge(p) && !under(p)) add('tree', [...p, 0], random() * 7, { rank: random(), size: 0.78 + random() * 0.3, sort });
           }
         }
         from += len;
@@ -297,7 +299,7 @@ export class Props {
 
   prepare() {
     if (this.sets) return;
-    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes()].flatMap((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes(), ...treeShapes(this.small, softLeaf)].flatMap((s) => {
       const cell = FAR_CELL[s.kind];
       if (!cell) return [s];
       const split = this.small ? 24 : 50;
@@ -324,7 +326,7 @@ export class Props {
     const near = { };
     for (const p of this.#around(x, y, this.reach)) {
       const d = Math.hypot(p.p[0] - x, p.p[1] - y);
-      if (d < this.reach * FAR && p.rank <= this.share) (near[p.kind] ??= []).push([d, p]);
+      if (d < this.reach * FAR && p.rank <= this.share) (near[p.sort ?? p.kind] ??= []).push([d, p]);
     }
     for (const list of Object.values(near)) list.sort((a, b) => a[0] - b[0]);
     const pose = new THREE.Object3D();
