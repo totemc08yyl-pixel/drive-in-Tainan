@@ -176,7 +176,9 @@ function normal(a, b) {
 export const lengths = (points) => { const c = [0]; for (let i = 1; i < points.length; i++) c.push(c[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])); return c; };
 export function cut(points, cum, from, to) {
   const at = (s) => {
-    const i = Math.max(1, cum.findIndex((c) => c >= s - 1e-6));
+    // 距離四捨五入後可能比全長多一點點，這時用最後一段
+    const found = cum.findIndex((c) => c >= s - 1e-6);
+    const i = found < 0 ? points.length - 1 : Math.max(1, found);
     const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
     return [0, 1, 2].map((k) => (points[i - 1][k] ?? 0) + ((points[i][k] ?? 0) - (points[i - 1][k] ?? 0)) * t);
   };

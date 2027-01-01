@@ -5,6 +5,7 @@ import { FRONT_M, gap2 } from './houses.js';
 import { churches, churchOf } from './churches.js';
 import { heirloomOf, heirlooms } from './heirlooms.js';
 import { MUSEUMS, museums } from './museums.js';
+import { fabs } from './fabs.js';
 import { shedOf, sheds } from './sheds.js';
 import { seeded } from './textures.js';
 
@@ -378,7 +379,7 @@ export function build(b, { roads, out, add }) {
     },
   };
   const kit = { b, p, whole, fill, out, block, quad, prism, cap, openings, inset, slopes, roof, turned, hall, P, plaque };
-  const plain = sheds(kit)[b.make];
+  const plain = b.make === 'fab' ? fabs(kit).fab : sheds(kit)[b.make];
   if (plain) return plain();
   (make[b.make] ?? museums(kit)[b.make] ?? heirlooms(kit)[b.make] ?? churches(kit)[b.make])();
   // 夜裡的投射燈：廟只照正面，地標四面都照

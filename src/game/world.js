@@ -325,7 +325,7 @@ export class World {
       const { floors, height, color } = guessLook(b);
       const [duty, title] = civic[b.id] ?? [];
       const name = title ?? (canopy || NO_SIGN.test(b.n ?? '') || b.id.includes('#') ? null : b.n ?? null);
-      const make = heritageOf(b);
+      const make = this.covers?.[b.id] === 'fab' ? 'fab' : heritageOf(b);
       const style = duty && styleOf(b, p) !== 'tower' ? 'civic' : styleOf(b, p);
       houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make, duty, shops: shops[b.id], v: b.v, k: b.k, posts: canopy ? canopyPosts(p, data.roads) : null, solar: canopy && this.solar?.roofs.includes(b.id), rural: style === 'row' && !name && !duty && !shops[b.id] && !(b.v > 1) && !(b.h > 5) ? rural : 0 });
       if (make !== 'onfort' && make !== 'lookout' && !canopy) skirt.add(p);

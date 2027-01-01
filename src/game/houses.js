@@ -153,6 +153,8 @@ export class SignBook {
   }
 }
 
+const SKYLIGHT = new THREE.Color(0xc9d6d3);
+const VENT = new THREE.Color(0xb9bfbf);
 // b：p 外框、floors、height、style（row 透天街屋、tower 大樓、plant 廠房、civic 學校醫院等）、front 一定臨路的那一面、color 大樓牆色
 export function dress(b, { roads, homes, out, add, small, book = new SignBook() }) {
   const area = b.p.reduce((s, p, i) => { const q = b.p[(i + 1) % b.p.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
@@ -252,9 +254,44 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
   // 屋頂
   const cap = plant ? [out.sheet, own, 1] : [out.cement, bare, 6];
   const flatCap = (poly) => cap[0].add(poly.map((p) => [...p, top]), [0, 0, 1], poly.map((p) => [(p[0] - pts[0][0]) / cap[2], (p[1] - pts[0][1]) / cap[2]]), cap[1]);
-  if (square) flatCap(pts); else for (const t of THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(...p)), [])) flatCap(t.map((k) => pts[k]));
+  if (plant && square && area * area > 120 ** 2) ridges(); else if (square) flatCap(pts); else for (const t of THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(...p)), [])) flatCap(t.map((k) => pts[k]));
 
   crown();
+
+  // 鐵皮廠房的斜屋頂：太寬就好幾棟並排，有的是一邊採光的鋸齒屋頂；屋脊上有通風球，坡面有透光的長條
+  function ridges() {
+    const [A, B] = edges[0].len >= edges[1].len ? [edges[0], edges[1]] : [edges[1], edges[2]];
+    const [L, W] = [A.len, B.len];
+    const pick2 = seeded(Math.round(Math.abs(pts[0][0] * 31 + pts[0][1] * 57)) + 19);
+    const saw = L > 30 && W > 30 && pick2() < 0.22;
+    const spans = Math.max(1, Math.round(W / (saw ? 11 : 24)));
+    const w = W / spans;
+    const rise = saw ? Math.min(3, w * 0.24) : Math.min(3.4, (w / 2) * (0.14 + pick2() * 0.1));
+    // 從 A 邊往裡面算 d，沿著 A 邊算 s；四個角不一定完全方正，所以在兩邊中間內插
+    const C = edges[(edges.indexOf(A) + 2) % 4];
+    const at = (s, d, h) => { const [p, q] = [A.P(s * L, 0, 0), C.P((1 - s) * C.len, 0, 0)]; return [p[0] + (q[0] - p[0]) * d, p[1] + (q[1] - p[1]) * d, h]; };
+    const slope = (d0, h0, d1, h1, list, color, s0 = 0, s1 = 1, lift = 0) => { const run = (d1 - d0) * W; const k = (h1 - h0) / run; const up = [A.n[0] * k, A.n[1] * k, 1]; list.add([at(s0, d0, h0 + lift), at(s1, d0, h0 + lift), at(s1, d1, h1 + lift), at(s0, d1, h1 + lift)], up, [[0, 0], [(s1 - s0) * L, 0], [(s1 - s0) * L, Math.hypot(run, h1 - h0)], [0, Math.hypot(run, h1 - h0)]], color); };
+    for (let i = 0; i < spans; i++) {
+      const [d0, d1] = [i / spans, (i + 1) / spans];
+      const mid = saw ? d1 : (d0 + d1) / 2;
+      slope(d0, top, mid, top + rise, out.sheet, own);
+      if (saw) out.paint.add([at(0, d1, top), at(1, d1, top), at(1, d1, top + rise), at(0, d1, top + rise)], [-A.n[0], -A.n[1], 0], [[0, 0], [1, 0], [1, 1], [0, 1]], SKYLIGHT);
+      else slope(mid, top + rise, d1, top, out.sheet, own);
+      for (const s of [0, 1]) { const n = s ? A.u : A.left; out.sheet.add([at(s, d0, top), at(s, d1, top), at(s, mid, top + rise), at(s, mid, top + rise)], [n[0], n[1], 0], [[0, 0], [w, 0], [saw ? w : w / 2, rise], [saw ? w : w / 2, rise]], own); }
+      if (saw || L < 16) continue;
+      const q = [[0, 0], [1, 0], [1, 1], [0, 1]];
+      for (let k = 0, n = Math.min(8, Math.floor(L / 12)); k < n; k++) {
+        const s = (k + 0.5) / n;
+        const half = 0.5 / L;
+        // 透光浪板
+        for (const [a, b, ha, hb] of [[d0 + (mid - d0) * 0.18, d0 + (mid - d0) * 0.85, 0.18, 0.85], [d1 - (d1 - mid) * 0.18, d1 - (d1 - mid) * 0.85, 0.18, 0.85]]) { const k1 = (rise / (w / 2)) * (b > a ? 1 : -1); out.paint.add([at(s - half, a, top + rise * ha + 0.06), at(s + half, a, top + rise * ha + 0.06), at(s + half, b, top + rise * hb + 0.06), at(s - half, b, top + rise * hb + 0.06)], [A.n[0] * k1, A.n[1] * k1, 1], q, SKYLIGHT); }
+        // 通風球
+        if (k % 2) continue;
+        const c = at(Math.min(0.98, s + 3 / L), mid, top + rise - 0.1);
+        for (let j = 0; j < 6; j++) { const [x, y] = [(j / 6) * Math.PI * 2, ((j + 1) / 6) * Math.PI * 2]; const p = (t, r, h) => [c[0] + Math.cos(t) * r, c[1] + Math.sin(t) * r, c[2] + h]; const n = [Math.cos((x + y) / 2), Math.sin((x + y) / 2), 0.1]; out.paint.add([p(x, 0.3, 0), p(y, 0.3, 0), p(y, 0.46, 0.62), p(x, 0.46, 0.62)], n, q, VENT); out.paint.add([p(x, 0.46, 0.62), p(y, 0.46, 0.62), p(0, 0, 0.98), p(0, 0, 0.98)], [n[0], n[1], 1], q, VENT); }
+      }
+    }
+  }
 
   // 大樓屋頂：女兒牆、電梯機房和水塔
   function crown() {
@@ -361,6 +398,8 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
   function shed(e) {
     wall(out.sheet, e, 0, e.len, 0, -0.3, top, own, 1);
     if (e.street) apron(e, 0, e.len);
+    // 屋簷下一長條採光浪板
+    if (e.len > 16 && top > 5.4) wall(out.paint, e, 1.2, e.len - 1.2, -0.04, top - 1.35, top - 0.55, SKYLIGHT, 3);
     if (!e.street || e.len < 5) return;
     const doors = Math.max(1, Math.floor(e.len / 11));
     const h = Math.min(4.2, top - 0.5);
