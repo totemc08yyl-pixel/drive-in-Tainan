@@ -71,7 +71,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges, rural, tall, campus, sightStops, boats, solar, covers, plots, airport, fields, islands, clearings, builtup, courts, isles] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges', 'net/rural', 'net/tall', 'net/campus', 'net/sights', 'net/boats', 'net/solar', 'net/covers', 'net/plots', 'net/airport', 'net/fields', 'net/medians', 'net/clearings', 'net/builtup', 'net/courts', 'net/isles'].map(load));
+  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges, rural, tall, campus, sightStops, boats, solar, covers, plots, airport, fields, islands, clearings, builtup, courts, isles, works] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges', 'net/rural', 'net/tall', 'net/campus', 'net/sights', 'net/boats', 'net/solar', 'net/covers', 'net/plots', 'net/airport', 'net/fields', 'net/medians', 'net/clearings', 'net/builtup', 'net/courts', 'net/isles', 'net/works'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -126,6 +126,7 @@ async function start() {
   world.clearings = clearings;
   world.builtup = builtup;
   world.courts = courts;
+  world.works = works;
   world.isles = isles;
   world.railLegs = legsByTile(railData, info.tile);
   world.airport = airport;
@@ -487,7 +488,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'driving') openMenu('paused'); });
 
   function onHit(hit) {
-    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車', person: '行人', train: '火車', bus: '公車', hill: '山坡', fence: '圍籬', board: '看板', solar: '太陽能板', plane: '飛機', campus: '圍牆', stall: '攤子', hut: '農舍小屋', tiller: '搬運車', bike: '公共自行車站', statue: '雕像', stele: '紀念碑', post: '郵筒', lighthouse: '燈塔' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
+    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', works: '工地的機具或材料', car: '其他車輛', moto: '其他機車', person: '行人', train: '火車', bus: '公車', hill: '山坡', fence: '圍籬', board: '看板', solar: '太陽能板', plane: '飛機', campus: '圍牆', stall: '攤子', hut: '農舍小屋', tiller: '搬運車', bike: '公共自行車站', statue: '雕像', stele: '紀念碑', post: '郵筒', lighthouse: '燈塔' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
     if (hit.impactKmh > 6) particles.burst({ x: car.x + Math.cos(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, y: car.y + Math.sin(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, z: car.z }, hit.impactKmh);
     if (hit.person) walkers.bump(hit.person);
     if (hit.impactKmh > 2) sound.hit(hit.impactKmh);

@@ -26,6 +26,7 @@ import { Coast, railMesh } from './coast.js';
 import { corridor, freewaySigns } from './freeway.js';
 import { parkGround, parkProps } from './parks.js';
 import { courtGround, courtObstacles, courtProps } from './courts.js';
+import { workFences, workGround, workObstacles, workProps, workYards } from './works.js';
 import { parkedAt, parkedObstacles, parkedProps, underCar } from './parked.js';
 import { dogSpots, egretSpots, spoonSpots } from './animals.js';
 import { Animals } from './animals-scene.js';
@@ -84,6 +85,7 @@ export class World {
       court: ground(0xffffff, 3, { grain: 0.35, stain: 0.5, bump: 0.5, roughness: 0.85, vertexColors: true }),
       courtTop: ground(0xffffff, 4, { grain: 0.35, stain: 0.5, bump: 0.5, roughness: 0.85, vertexColors: true }),
       turf: natural(0x6f9146, 3, { grain: 0.75, stain: 0.4, bump: 1.6 }), lawn: natural(0x7ea552, 4, { grain: 0.5, stain: 0.25, bump: 1 }), dirt: natural(0xa9734c, 3.5, { grain: 0.5, stain: 0.5, bump: 0.7 }), mound: natural(0xb07a52, 4.5, { grain: 0.5, stain: 0.4, bump: 0.7 }), bunker: natural(0xd9cba6, 3.5, { grain: 0.4, stain: 0.3, bump: 0.8 }),
+      earth: natural(0x857159, 3, { grain: 0.8, stain: 0.8, bump: 1.6 }),
       slab: ground(0x9b9a93, 3, { grain: 0.5, stain: 0.6, bump: 0.6, roughness: 0.88 }),
       shoulder: natural(0x8c8271, 4.5, { rim: true, grain: 0.9, stain: 0.5, bump: 1.6, transparent: true, depthWrite: false }),
       asphalt: ground(0x565858, 4, { grain: 0.6, stain: 0.62, bump: 1.1, roughness: 0.9 }),
@@ -226,7 +228,7 @@ export class World {
       data.trails = park?.f;
       data.pools = park?.z;
       data.pads = places ? pads(places) : [];
-      data.stone = [...(court?.c ?? []), ...(park?.g ?? [])];
+      data.stone = [...(court?.c ?? []), ...(park?.g ?? []), ...(this.works?.[key]?.a ?? [])];
       const isles = this.isles?.[key];
       data.isles = [...(isles?.g ?? []), ...(isles?.w ?? [])];
       data.glades = isles?.x?.map(pairs);
@@ -277,6 +279,7 @@ export class World {
     this.city.remove(`${key}m`);
     this.city.remove(`${key}j`);
     this.city.remove(`${key}k`);
+    this.city.remove(`${key}g`);
     this.city.remove(`${key}u`);
     this.city.remove(`${key}v`);
     this.city.remove(`${key}h`);
@@ -314,7 +317,7 @@ export class World {
     const flat = (y, material) => new Flat(origin, y, material);
     const earth = groundTile(data, origin, this.info.tile, Y.ground + 0.01, look.open, this.small ? 26 : 41);
     if (earth) group.add(earth);
-    const layers = { verge: flat(Y.pavement - 0.005, look.green), green: flat(Y.area, look.green), forest: flat(Y.area + 0.006, look.forest), water: flat(Y.area + 0.02, look.water), pan: flat(Y.area + 0.02, look.pan), isle: flat(Y.area + 0.026, look.isle), grove: flat(Y.area + 0.026, look.grove), lawnyard: flat(Y.area + 0.003, look.green), flags: flat(Y.area + 0.012, look.flags), pavement: flat(Y.pavement, look.pavement), slab: flat(Y.pavement + 0.005, look.slab), turf: flat(Y.pavement - 0.004, look.turf), dirt: flat(Y.pavement + 0.002, look.dirt), bunker: flat(Y.pavement + 0.002, look.bunker), lawn: flat(Y.pavement + 0.008, look.lawn), mound: flat(Y.pavement + 0.014, look.mound), hazard: flat(Y.pavement, look.water), asphalt: flat(Y.asphalt, look.asphalt), white: flat(Y.paint, look.white), yellow: flat(Y.paint, look.yellow), red: flat(Y.paint, look.red), text: new Decals(origin, Y.paint + 0.005, look.text, 4) };
+    const layers = { verge: flat(Y.pavement - 0.005, look.green), green: flat(Y.area, look.green), forest: flat(Y.area + 0.006, look.forest), water: flat(Y.area + 0.02, look.water), pan: flat(Y.area + 0.02, look.pan), isle: flat(Y.area + 0.026, look.isle), grove: flat(Y.area + 0.026, look.grove), lawnyard: flat(Y.area + 0.003, look.green), flags: flat(Y.area + 0.012, look.flags), pavement: flat(Y.pavement, look.pavement), slab: flat(Y.pavement + 0.005, look.slab), turf: flat(Y.pavement - 0.004, look.turf), earth: flat(Y.area + 0.01, look.earth), dirt: flat(Y.pavement + 0.002, look.dirt), bunker: flat(Y.pavement + 0.002, look.bunker), lawn: flat(Y.pavement + 0.008, look.lawn), mound: flat(Y.pavement + 0.014, look.mound), hazard: flat(Y.pavement, look.water), asphalt: flat(Y.asphalt, look.asphalt), white: flat(Y.paint, look.white), yellow: flat(Y.paint, look.yellow), red: flat(Y.paint, look.red), text: new Decals(origin, Y.paint + 0.005, look.text, 4) };
     for (const a of data.areas) if (a.t === 'salt') layers.pan.polygon(pairs(a.p)); else if (!(a.t in CROPS)) (a.k ? layers.water : a.t === 'wood' ? layers.forest : layers.green).polygon(pairs(a.p));
     yield;
     for (const [n, r] of data.roads.entries()) { const k = Math.floor(r.p.length / 4) * 2; this.#road(r, wildAt(data, origin, this.info.tile, r.p[k], r.p[k + 1]) > 0.6 ? { ...layers, pavement: layers.verge } : layers); if (n % 25 === 24) yield; }
@@ -333,6 +336,7 @@ export class World {
     for (const p of this.isles?.[key]?.w ?? []) layers.grove.polygon(pairs(p));
     parkGround(this.parks?.[key], layers);
     courtGround(this.courts?.[key], layers);
+    workGround(this.works?.[key], layers);
     entry.updateSignals = addSignals(group, data.signals, origin, layers.white);
     // 機車待轉格
     for (const g of data.signals) {
@@ -407,14 +411,18 @@ export class World {
     const taken = (x, y) => bazaars.some((p) => within([x, y], p)) || lots?.(x, y) || onWalk(x, y) || track(x, y) || school.near([x, y], 0.8) || this.medians?.at(x, y, 0.8) || this.hills.height(x, y) > 0.05;
     // 大賣場、展覽館、市場和體育館門口不圍圍籬
     const doors = data.buildings.filter((b) => storeOf(b) || publicOf(b) || hubOf(b) || officeOf(civic[b.id]?.[0], b)).map((b) => { const p = pairs(b.p); return [0, 1].flatMap((c) => [Math.min(...p.map((q) => q[c])) - 22, Math.max(...p.map((q) => q[c])) + 22]); });
-    const atDoor = (x, y) => cleared.some((p) => within([x, y], p)) || doors.some((d) => x > d[0] && x < d[1] && y > d[2] && y < d[3]);
+    const yards = workYards(this.works?.[key]);
+    const atDoor = (x, y) => yards.some((p) => within([x, y], p)) || cleared.some((p) => within([x, y], p)) || doors.some((d) => x > d[0] && x < d[1] && y > d[2] && y < d[3]);
     // 空地的圍籬和看板，只在市區和城郊
     const vacant = rural0 < 6 ? yield* vacantLots(data, origin, this.info.tile, { keep, taken: (x, y) => atDoor(x, y) || taken(x, y) || school.inside([x, y]) }) : yield* waysides(data, origin, this.info.tile, { keep, taken: (x, y) => atDoor(x, y) || taken(x, y) || school.inside([x, y]) }); // 鄉下是另一套
-    const cars = yield* parkedAt(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || byFence(vacant, [x, y], 0.4) || byWayside(vacant, [x, y], 0.6) });
+    vacant.fences.push(...workFences(this.works?.[key]));
+    const site = workObstacles(this.works?.[key]);
+    if (site) this.city.set(`${key}g`, site);
+    const cars = yield* parkedAt(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || yards.some((p) => within([x, y], p)) || byFence(vacant, [x, y], 0.4) || byWayside(vacant, [x, y], 0.6) });
     if (this.tiles.get(key) !== entry) return;
     this.city.set(`${key}c`, parkedObstacles(cars));
     this.city.set(`${key}v`, waysideObstacles(vacantObstacles(vacant), vacant));
-    data.paved = (x, y) => lots?.(x, y) || track(x, y) || underCar(cars, [x, y]) || byFence(vacant, [x, y], 0.3) || byWayside(vacant, [x, y], 0.2) || school.near([x, y], 0.35) || school.inside([x, y]) || Boolean(this.medians?.at(x, y, 0.2));
+    data.paved = (x, y) => yards.some((p) => within([x, y], p)) || lots?.(x, y) || track(x, y) || underCar(cars, [x, y]) || byFence(vacant, [x, y], 0.3) || byWayside(vacant, [x, y], 0.2) || school.near([x, y], 0.35) || school.inside([x, y]) || Boolean(this.medians?.at(x, y, 0.2));
     yield* this.land.build(key, data, origin, this.info.tile, group, rural0);
     if (this.tiles.get(key) !== entry) { this.land.drop(key); return; }
     const props = yield* buildStreet({ houses, others, data, origin, fences: vacant.fences, campus: this.campus?.[key], medians: this.medians, key, turf: look.turf, small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
@@ -425,7 +433,7 @@ export class World {
     yield;
     const near = props.filter((q) => q.kind === 'scooter' || q.kind === 'pots');
     const dogs = yield* dogSpots(data, (p) => underCar(cars, p, 1) || data.paved(...p) || near.some((q) => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 1.5));
-    open.push(...parkProps(this.parks?.[key]), ...courtProps(this.courts?.[key]), ...placeProps(places), ...data.covered, ...fieldProps(this.fields?.parks[key]), ...parkedProps(cars), ...boardProps(vacant), ...waysideProps(vacant), ...dogs.map(([x, y, a, color]) => ({ kind: 'dog', p: [x, y, -0.03], heading: a, rank: 0, color })), ...freewaySigns(this.freeways?.[key]));
+    open.push(...parkProps(this.parks?.[key]), ...courtProps(this.courts?.[key]), ...workProps(this.works?.[key]), ...placeProps(places), ...data.covered, ...fieldProps(this.fields?.parks[key]), ...parkedProps(cars), ...boardProps(vacant), ...waysideProps(vacant), ...dogs.map(([x, y, a, color]) => ({ kind: 'dog', p: [x, y, -0.03], heading: a, rank: 0, color })), ...freewaySigns(this.freeways?.[key]));
     yield;
     if (this.tiles.get(key) === entry) { this.props.set(key, open); yield; const shaded = solarAt(data.solar?.rows, this.solar ?? {}); const busy = (x, y) => track(x, y) || shaded(x, y) || this.hills.height(x, y) > 0.05; this.animals.egrets.set(key, [...egretSpots(data, origin, this.info.tile, busy), ...spoonSpots(data, origin, this.info.tile, busy)]); }
     if (this.rails?.[key]) group.add(railMesh(this.rails[key], origin, look.concrete));

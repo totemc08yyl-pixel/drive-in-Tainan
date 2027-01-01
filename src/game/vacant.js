@@ -64,7 +64,7 @@ export function* vacantLots(data, [cx, cy], size, { keep = [], taken = () => fal
 }
 
 // 圍籬的每一面：正面一道，兩端各往內折一段
-export const faces = (f) => { const inward = (p) => [p[0] - f.n[0] * f.back, p[1] - f.n[1] * f.back]; return [[f.a, f.b], [f.a, inward(f.a)], [f.b, inward(f.b)]]; };
+export const faces = (f) => { const inward = (p) => [p[0] - f.n[0] * f.back, p[1] - f.n[1] * f.back]; return f.back ? [[f.a, f.b], [f.a, inward(f.a)], [f.b, inward(f.b)]] : [[f.a, f.b]]; };
 const posts = (b) => [-1, 1].map((k) => [b.x - Math.sin(b.a) * k * BOARD.wide * 0.36, b.y + Math.cos(b.a) * k * BOARD.wide * 0.36]);
 
 const sizeOf = (s) => (s.kind === 'betel' ? KIOSK : CART);

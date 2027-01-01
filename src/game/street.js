@@ -23,6 +23,7 @@ import { campusWalls } from './campus.js';
 import { FENCE_H, faces } from './vacant.js';
 import { treeShapes, treeSort } from './trees.js';
 import { vacantShapes } from './vacant-shapes.js';
+import { workShapes } from './works.js';
 import { roadsideShapes } from './roadside-shapes.js';
 import { placeShapes } from './places-scene.js';
 import { skinned } from './skins.js';
@@ -334,7 +335,7 @@ export class Props {
 
   prepare() {
     if (this.sets) return;
-    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...courtShapes(), ...fortShapes(), ...roadsideShapes(this.small), ...vacantShapes(), ...waysideShapes(this.small), ...coverShapes(this.small), ...fieldShapes(this.small), ...medianShapes(), ...treeShapes(this.small, airyLeaf)].flatMap((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...courtShapes(), ...fortShapes(), ...roadsideShapes(this.small), ...vacantShapes(), ...workShapes(), ...waysideShapes(this.small), ...coverShapes(this.small), ...fieldShapes(this.small), ...medianShapes(), ...treeShapes(this.small, airyLeaf)].flatMap((s) => {
       const cell = FAR_CELL[s.kind];
       if (!cell) return [s];
       const split = this.small ? 24 : 50;
