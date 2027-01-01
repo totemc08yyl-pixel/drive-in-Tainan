@@ -386,7 +386,7 @@ async function start() {
     for (const e of events) {
       if (e.type === 'board') sound.door();
       if (e.type === 'pay') { sound.door(); sound.coin(); }
-      if (e.type === 'board') toast(words.to(e.name), { keep: true, seconds: 4, title: words.board });
+      if (e.type === 'board') toast(`${words.to(e.name)}${shift.job.id === 'taxi' ? fareScene.who.say ?? '' : ''}`, { keep: true, seconds: 4, title: words.board });
       if (e.type === 'missed') toast(shift.target ? words.next(shift.target.name) : words.none, { keep: true, seconds: 5, title: words.missed });
       if (e.type === 'passed') toast(`開過${e.name}了，已重新規劃路線`, { keep: true });
       if (e.type === 'fault' && e.kind === 'brake') notice('急煞');
@@ -657,7 +657,7 @@ async function start() {
     trafficScene.update([...traffic.cars, ...world.freeway.cars(car.x, car.y, clock, phone ? 5 : 12)], clock, mode === 'driving' && !waiting ? dt : 0);
     lampMap.update(car.x, car.y);
     peopleScene.update([...walkers.list, ...(mood.signs > 0.2 ? crowd.around(car.x, car.y, clock, phone ? 12 : 34) : [])], { wet: weather === 'rain' });
-    fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0);
+    fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0, weather === 'rain');
     if (Math.hypot(car.x - treesAt[0], car.y - treesAt[1]) > 15) { treesAt = [car.x, car.y]; trees = world.props.trees(car.x, car.y); }
     particles.update(mode === 'driving' && !waiting ? dt : 0, { car, z: car.z, moto: ride === 'moto', off: nav.off, trees, height: renderer.domElement.height, wet: weather === 'rain' });
     if (mode !== 'paused' && !waiting) { light.rainTime.value = (light.rainTime.value + dt) % 600; rain.update(dt, { car, z: car.z, inside: first && mode === 'driving', moto: ride === 'moto', height: renderer.domElement.height }); }
