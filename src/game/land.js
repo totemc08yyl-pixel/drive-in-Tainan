@@ -6,6 +6,8 @@ import { at, fuse, rod, roundBox } from './shapes.js';
 import { light } from './mood.js';
 import { foliage, leafMaterial, softLeaf } from './street.js';
 import { isWonder } from './wonders.js';
+import { fruitAt, fruitShape, FRUITS } from './orchards.js';
+import { layered } from './overlap.js';
 import { Crops, DICE, LOT, LOTS } from './crops.js';
 import { PARK_SORTS, parkSort, parkTree, petalMaterial } from './trees.js';
 import { seeded } from './textures.js';
@@ -47,10 +49,10 @@ function along(p) {
 }
 
 // ---------- 馬路、房子、水面在這個分塊的位置 ----------
-// 紅色是馬路和房子（作物和樹要避開），綠色是水面
+// 紅色是馬路和房子（作物和樹要避開），綠色是水面，藍色是疊在大塊田上面的小塊田
 // 分塊是一個接一個建的，所以可以共用一張畫布；分段畫，開車時才不會卡
 let pad = null;
-function* maskOf(data, [cx, cy], size) {
+function* maskOf(data, [cx, cy], size, inner = []) {
   pad ??= Object.assign(document.createElement('canvas'), { width: MASK, height: MASK }).getContext('2d', { willReadFrequently: true });
   const g = pad;
   const k = MASK / size;
@@ -64,6 +66,8 @@ function* maskOf(data, [cx, cy], size) {
   const flush = () => g.getImageData(0, 0, 1, 1);
   g.fillStyle = '#0f0';
   for (const a of data.areas) if (a.k) { draw(a.p, true); g.fill(); }
+  g.fillStyle = '#00f';
+  for (const p of inner) { g.beginPath(); for (const q of p) g.lineTo(...q); g.closePath(); g.fill(); }
   g.fillStyle = g.strokeStyle = '#f00';
   g.lineJoin = 'round';
   g.lineCap = 'butt';
@@ -80,7 +84,7 @@ function* maskOf(data, [cx, cy], size) {
   yield;
   const { data: px } = g.getImageData(0, 0, MASK, MASK);
   const get = (x, y, c) => { const [i, j] = [Math.floor((x - cx) * k + MASK / 2), Math.floor((y - cy) * k + MASK / 2)]; return i < 0 || j < 0 || i >= MASK || j >= MASK ? 0 : px[(j * MASK + i) * 4 + c]; };
-  return { px, busy: (x, y) => get(x, y, 0) > 60, wet: (x, y) => get(x, y, 1) > 120 };
+  return { px, busy: (x, y) => get(x, y, 0) > 60, wet: (x, y) => get(x, y, 1) > 120, inner: (x, y) => get(x, y, 2) > 120 };
 }
 
 // ---------- 作物：疊好幾層，每層只留下長得到那個高度的部分 ----------
@@ -93,14 +97,16 @@ export function cropMaterial(layers) {
     s.uniforms.mask = m.userData.mask;
     s.uniforms.home = m.userData.home;
     s.uniforms.sway = light.rainTime;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 soil;\nattribute vec4 crop;\nattribute float tall;\nattribute float level;\nvarying vec3 vSoil;\nvarying vec4 vCrop;\nvarying vec3 vField;\nvarying float vTall;')
-      .replace('#include <begin_vertex>', 'vec3 transformed = position;\ntransformed.y += tall * level;\nvSoil = soil; vCrop = crop; vField = vec3(position.xz, level); vTall = tall;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 soil;\nattribute vec4 crop;\nattribute float tall;\nattribute float over;\nattribute float level;\nvarying float vOver;\nvarying vec3 vSoil;\nvarying vec4 vCrop;\nvarying vec3 vField;\nvarying float vTall;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = position;\ntransformed.y += tall * level;\nvSoil = soil; vCrop = crop; vField = vec3(position.xz, level); vTall = tall; vOver = over;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vSoil; varying vec4 vCrop; varying vec3 vField; varying float vTall; uniform sampler2D mask; uniform vec2 home;
+      varying vec3 vSoil; varying vec4 vCrop; varying vec3 vField; varying float vTall; varying float vOver; uniform sampler2D mask; uniform vec2 home;
       ${DICE}`)
       .replace('#include <color_fragment>', `
       float level = vField.z;
-      float taken = texture2D(mask, vec2(vField.x, -vField.y) / 500.0 + 0.5).r;
+      vec2 told = texture2D(mask, vec2(vField.x, -vField.y) / 500.0 + 0.5).rg;
+      float taken = told.r;
+      if (vOver > 0.5 && told.g > 0.5) discard; // 重疊的地方讓給小塊的田
       float edge = 1.0 - smoothstep(0.1, 0.55, taken);
       vec2 run = vCrop.xy, pace = vCrop.zw;
       vec2 f = vec2(dot(vField.xy, run), dot(vField.xy, vec2(-run.y, run.x)));
@@ -117,7 +123,7 @@ export function cropMaterial(layers) {
       bool paddy = vTall > 0.45 && vTall < 0.7, garden = vTall > 0.2 && vTall < 0.4;
       float grow = mix(paddy ? 0.55 : 0.62, 1.0, b_);
       vec3 hue = vec3(1.0), earth = vSoil;
-      if (paddy) { hue = mix(vec3(0.84, 1.1, 0.7), vec3(1.26, 1.1, 0.8), c_); if (a_ < 0.1) { grow = 0.3; earth = vec3(0.3, 0.37, 0.4); } else if (a_ > 0.9) { grow = 0.0; earth = vec3(0.34, 0.27, 0.14) * (0.85 + 0.3 * abs(fract(f.y / pace.y) - 0.5) * (1.0 - min(1.0, fine * 3.0))); } }
+      if (paddy) { hue = mix(vec3(0.84, 1.1, 0.7), vec3(1.26, 1.1, 0.8), c_); if (a_ < 0.1) { grow = 0.3; if (vTall > 0.56) hue *= vec3(0.42, 0.86, 0.7); earth = vec3(0.3, 0.37, 0.4); } else if (a_ > 0.9) { grow = 0.0; earth = vec3(0.34, 0.27, 0.14) * (0.85 + 0.3 * abs(fract(f.y / pace.y) - 0.5) * (1.0 - min(1.0, fine * 3.0))); } }
       else if (garden) { hue = mix(vec3(0.72, 1.0, 0.86), vec3(1.35, 1.16, 0.66), c_); if (a_ < 0.24) earth = mix(vec3(0.4, 0.42, 0.44), vSoil, smoothstep(0.34, 0.42, abs(fract(f.y / pace.y) - 0.5))); else if (a_ > 0.82) grow = 0.0; }
       // 休耕地：翻過的土夾著雜草，沒有一株一株的作物
       bool idle = vTall < 0.2;
@@ -150,14 +156,14 @@ export function cropMaterial(layers) {
   return m;
 }
 function cropMesh(list, [cx, cy], layers, mask) {
-  const [pos, color, soil, crop, tall, index] = [[], [], [], [], [], []];
+  const [pos, color, soil, crop, tall, upon, index] = [[], [], [], [], [], [], []];
   const [a, b] = [new THREE.Color(), new THREE.Color()];
-  for (const { p, t } of list) {
+  for (const { p, t, over } of list) {
     const c = CROPS[t];
     a.set(c.color); b.set(c.soil);
     const u = along(p);
     const start = pos.length / 3;
-    for (const [x, y] of p) { pos.push(...to3(x - cx, y - cy, Y.crop)); color.push(a.r, a.g, a.b); soil.push(b.r, b.g, b.b); crop.push(u[0], -u[1], c.gap, c.row); tall.push(c.tall); }
+    for (const [x, y] of p) { pos.push(...to3(x - cx, y - cy, Y.crop)); color.push(a.r, a.g, a.b); soil.push(b.r, b.g, b.b); crop.push(u[0], -u[1], c.gap, c.row); tall.push(c.tall); upon.push(over ? 1 : 0); }
     for (const tri of THREE.ShapeUtils.triangulateShape(p.map(([x, y]) => new THREE.Vector2(x, y)), [])) {
       const [i, j, k] = tri;
       const turn = (p[j][0] - p[i][0]) * (p[k][1] - p[i][1]) - (p[j][1] - p[i][1]) * (p[k][0] - p[i][0]);
@@ -166,15 +172,15 @@ function cropMesh(list, [cx, cy], layers, mask) {
   }
   const g = new THREE.InstancedBufferGeometry();
   const set = (name, v, n) => g.setAttribute(name, new THREE.Float32BufferAttribute(v, n));
-  set('position', pos, 3); set('normal', pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3); set('color', color, 3); set('soil', soil, 3); set('crop', crop, 4); set('tall', tall, 1);
+  set('position', pos, 3); set('normal', pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3); set('color', color, 3); set('soil', soil, 3); set('crop', crop, 4); set('tall', tall, 1); set('over', upon, 1);
   // 最上層先畫，下面被擋住的就不用再算
   g.setAttribute('level', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: layers + 1 }, (_, i) => 1 - i / layers)).map((v) => v * 0.95), 1));
   g.setIndex(index);
   g.instanceCount = layers + 1;
   const material = cropMaterial(layers);
-  const red = new Uint8Array(MASK * MASK);
-  for (let i = 0; i < red.length; i++) red[i] = Math.max(mask.px[i * 4], mask.px[i * 4 + 1]);
-  const tex = new THREE.DataTexture(red, MASK, MASK, THREE.RedFormat);
+  const red = new Uint8Array(MASK * MASK * 2);
+  for (let i = 0; i < MASK * MASK; i++) { red[i * 2] = Math.max(mask.px[i * 4], mask.px[i * 4 + 1]); red[i * 2 + 1] = mask.px[i * 4 + 2]; }
+  const tex = new THREE.DataTexture(red, MASK, MASK, THREE.RGFormat);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   material.userData.mask.value = tex;
@@ -287,6 +293,7 @@ const shapes = {
     g.setAttribute('spin', new THREE.BufferAttribute(spin, 1));
     return g;
   },
+  ...Object.fromEntries(FRUITS.map((k) => [k, () => fruitShape(k)])),
   tuft: tuftShape,
   reed: reedShape,
   salt: () => fuse([[at(new THREE.ConeGeometry(0.62, 0.5, 9, 1), 0, 0.22, 0), 0xffffff]]),
@@ -332,6 +339,7 @@ export class Land {
     for (const k of PARK_SORTS) caps[k] = k === 'royal' ? (small ? 14 : 50) : small ? 45 : 170;
     for (const k of GARDEN) caps[k] = k === 'areca' ? (small ? 40 : 130) : small ? 14 : 50;
     Object.assign(caps, small ? { bamboo: 70, bush: 360, mangrove: 260, reed: 260, tomb: 260 } : { bamboo: 300, bush: 1800, mangrove: 1100, reed: 1100, tomb: 1000 });
+    for (const k of FRUITS) caps[k] = small ? 26 : 110;
     this.sets = Object.entries(caps).map(([make, cap]) => {
       const leafy = make === 'round' || make === 'far' || make === 'palm' || make === 'tuft' || make === 'reed' || SORTS.includes(make);
       const mesh = new THREE.InstancedMesh(shapes[make]?.() ?? parkTree(make), SORTS.includes(make) ? grown(petalMaterial(), make) : make === 'tuft' || make === 'reed' ? grown(new THREE.MeshLambertMaterial({ map: make === 'reed' ? reedBlades() : grassBlades(), side: THREE.DoubleSide, alphaTest: 0.4 }), make) : make === 'round' || make === 'far' ? grown(leafMaterial(), make) : grown(new THREE.MeshLambertMaterial({ vertexColors: true, side: make === 'palm' ? THREE.DoubleSide : THREE.FrontSide }), make), cap);
@@ -348,23 +356,23 @@ export class Land {
     const wild = this.hills?.near(origin, size);
     const plots = (this.plots?.[key] ?? []).map((a) => ({ t: a.t, p: pairs(a.p) }));
     if (!list.length && !plots.length && !data.trees?.length && !wild && !data.roads.length) return;
-    const mask = yield* maskOf(data, origin, size);
+    const areas = layered(list.map((a) => ({ t: a.t, p: pairs(a.p) })));
+    const mask = yield* maskOf(data, origin, size, areas.filter((a) => a.inner).map((a) => a.p));
     yield;
-    const areas = list.map((a) => ({ t: a.t, p: pairs(a.p) }));
     const crops = areas.filter((a) => CROPS[a.t] && area(a.p) > 30);
     if (crops.length) { const m = cropMesh(crops, origin, this.layers, mask); m.userData.layers = this.layers; group.add(m); yield; }
     const g = yield* banks(areas.filter((a) => ((a.t === 'fish' || a.t === 'pond' || a.t === 'salt') && area(a.p) > 60) || (a.t === 'river' && area(a.p) > 900)), origin, mask, size, this.quays?.[key]);
     if (g) { const m = new THREE.Mesh(g, this.bank); m.position.set(...to3(...origin)); m.receiveShadow = true; group.add(m); }
     yield;
     const plants = areas.filter((a) => area(a.p) > 30);
-    if (plants.length) this.crops.set(key, plants.map((a) => ({ ...a, u: along(a.p) })), (x, y) => mask.busy(x, y) || mask.wet(x, y), origin);
+    if (plants.length) this.crops.set(key, plants.map((a) => ({ ...a, u: along(a.p) })), (x, y, over) => mask.busy(x, y) || mask.wet(x, y) || (over && mask.inner(x, y)), origin);
     const cells = new Map();
     // grove 是野生的樹，那裡如果是山坡，改由 hills.js 排樹
-    const put = (make, x, y, heading, s, tone, grove = false) => {
+    const put = (make, x, y, heading, s, tone, grove = false, fruit = null) => {
       if (isWonder(x, y)) return;
       const k = `${Math.floor(x / CELL)}_${Math.floor(y / CELL)}`;
       if (!cells.has(k)) cells.set(k, { at: [(Math.floor(x / CELL) + 0.5) * CELL, (Math.floor(y / CELL) + 0.5) * CELL], list: [] });
-      cells.get(k).list.push({ make, x, y, heading, size: s, tone, grove });
+      cells.get(k).list.push({ make, x, y, heading, size: s, tone, grove, fruit });
     };
     // 樹底下的灌木
     const low = seeded((Math.imul(origin[0] | 0, 6151) ^ Math.imul(origin[1] | 0, 92821)) >>> 1 || 1);
@@ -379,7 +387,7 @@ export class Land {
       }
     };
     const random = seeded((Math.imul(origin[0] | 0, 7919) ^ Math.imul(origin[1] | 0, 104729)) >>> 1 || 1);
-    for (const { t, p } of [...areas, ...plots]) {
+    for (const { t, p, over } of [...areas, ...plots]) {
       const rule = GROVES[t] ?? (t === 'salt' ? { step: 7, make: 'salt', size: [0.7, 1.1], neat: true } : null);
       const u = along(p);
       const n = [-u[1], u[0]];
@@ -394,6 +402,7 @@ export class Land {
       const s = p.map((q) => [q[0] * u[0] + q[1] * u[1], q[0] * n[0] + q[1] * n[1]]);
       const box = [0, 1].map((c) => [Math.min(...s.map((q) => q[c])), Math.max(...s.map((q) => q[c]))]);
       const wild = rule.neat ? 0.12 : 0.8;
+      const fruit = t === 'fruit' ? fruitAt(...p[0]) : null;
       let count = 0;
       // 對齊全地圖的格線，被分塊切開的同一片果園才接得起來
       const first = (v) => Math.ceil(v / rule.step) * rule.step;
@@ -402,12 +411,12 @@ export class Land {
           const [da, db] = [a + (random() - 0.5) * rule.step * wild, b + (random() - 0.5) * rule.step * wild];
           const q = [u[0] * da + n[0] * db, u[1] * da + n[1] * db];
           const [s1, tone, turn] = [random(), random(), random()];
-          if (!within(q, p) || mask.busy(...q) || (rule.make !== 'salt' && (mask.wet(...q) || mask.busy(q[0] + 2, q[1]) || mask.busy(q[0] - 2, q[1]) || mask.busy(q[0], q[1] + 2) || mask.busy(q[0], q[1] - 2)))) continue;
+          if (!within(q, p) || mask.busy(...q) || (over && mask.inner(...q)) || (rule.make !== 'salt' && (mask.wet(...q) || mask.busy(q[0] + 2, q[1]) || mask.busy(q[0] - 2, q[1]) || mask.busy(q[0], q[1] + 2) || mask.busy(q[0], q[1] - 2)))) continue;
           if (rule.sparse > (tone * 31) % 1) continue;
           const kind = t === 'marsh' ? marshAt(...q) : t === 'golf' ? (marshAt(q[0] * 1.7, q[1] * 1.7) === 'mangrove' ? 'round' : null) : t === 'tomb' && (tone * 53) % 1 < 0.05 ? 'round' : rule.make;
           if (!kind || (t === 'scrub' && plots.some((m) => m.t === 'marsh' && within(q, m.p)))) continue;
           const reed = t === 'wood' && bambooAt(...q);
-          put(reed ? 'bamboo' : kind, ...q, rule.face ? Math.atan2(u[1], u[0]) + (turn - 0.5) * 0.35 : turn * 6.28, reed ? 0.8 + s1 * 0.5 : rule.size[0] + s1 * (rule.size[1] - rule.size[0]), t === 'scrub' ? 0.4 + tone * 0.6 : tone, !rule.neat);
+          put(reed ? 'bamboo' : kind, ...q, rule.face ? Math.atan2(u[1], u[0]) + (turn - 0.5) * 0.35 : turn * 6.28, reed ? 0.8 + s1 * 0.5 : rule.size[0] + s1 * (rule.size[1] - rule.size[0]), t === 'scrub' ? 0.4 + tone * 0.6 : tone, !rule.neat, fruit);
           if (t === 'wood') under(...q, p);
         }
         if (++count % 12 === 0) yield;
@@ -466,6 +475,7 @@ export class Land {
     const [reeds] = split(near.bamboo ?? [], room.bamboo, this.reach);
     for (const q of near.bamboo ?? []) if (q[0] >= reeds) (near.round ??= []).push(q);
     near.bamboo = (near.bamboo ?? []).filter(([d]) => d < reeds);
+    for (const q of near.round ?? []) if (q[1].fruit) (near[q[1].fruit] ??= []).push(q);
     for (const [k, far] of Object.entries(OWN_REACH)) { [ownAt[k].value] = split(near[k] ?? [], room[k], far[this.small ? 0 : 1]); near[k] = (near[k] ?? []).filter(([d]) => d < ownAt[k].value); }
     // 近的樹用細緻的模型，遠的用簡單的
     const all = near.round ?? [];

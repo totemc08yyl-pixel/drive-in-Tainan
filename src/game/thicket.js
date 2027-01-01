@@ -5,7 +5,7 @@ import { seeded } from './textures.js';
 
 export const THICKET = ['bamboo', 'bush', 'mangrove', 'tomb'];
 // 自己決定看得到多遠的種類：[手機, 電腦] 公尺
-export const OWN_REACH = { bush: [70, 150], mangrove: [120, 230], reed: [90, 190], tomb: [110, 220] };
+export const OWN_REACH = { bush: [70, 150], mangrove: [120, 230], reed: [90, 190], tomb: [110, 220], mango: [55, 110], pomelo: [50, 100], orange: [45, 90] };
 // 濕地：一片一片的紅樹林，中間是蘆葦，留一些空的泥地
 export const marshAt = (x, y) => { const w = Math.sin(x * 0.019 + Math.sin(y * 0.023) * 1.7) + Math.sin(y * 0.027 - x * 0.008); return w > 0.35 ? 'mangrove' : w > -0.75 ? 'reed' : null; };
 const HILLS_X = 9500; // 平地的樹林不長刺竹

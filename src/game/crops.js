@@ -69,7 +69,7 @@ export function plantsNear(fields, x, y, reach, cap) {
       const d = (a - s) ** 2 + (b - t) ** 2;
       if (d > reach * reach) continue;
       const q = [a * u - b * v, a * v + b * u];
-      if (q[0] < f.box[0] || q[0] > f.box[1] || q[1] < f.box[2] || q[1] > f.box[3] || !spin(q, f.p) || f.busy(...q)) continue;
+      if (q[0] < f.box[0] || q[0] > f.box[1] || q[1] < f.box[2] || q[1] > f.box[3] || !spin(q, f.p) || f.busy(...q, f.over)) continue;
       out.push([d, q[0], q[1], luck, f, k]);
     }
   }
@@ -107,7 +107,7 @@ export class Crops {
         if (home.z < 3.5) {
           bool paddy = home.z < 1.5, garden = home.z > 1.5 && home.z < 2.5;
           grow = mix(paddy ? 0.55 : 0.62, 1.0, b_);
-          if (paddy) { hue = mix(vec3(0.84, 1.1, 0.7), vec3(1.26, 1.1, 0.8), c_); if (a_ < 0.1) grow = 0.3; else if (a_ > 0.9) grow = 0.0; }
+          if (paddy) { hue = mix(vec3(0.84, 1.1, 0.7), vec3(1.26, 1.1, 0.8), c_); if (a_ < 0.1) { grow = 0.3; if (home.z > 0.5) hue *= vec3(0.42, 0.86, 0.7); } else if (a_ > 0.9) grow = 0.0; }
           else if (garden) { hue = mix(vec3(0.72, 1.0, 0.86), vec3(1.35, 1.16, 0.66), c_); if (a_ > 0.82) grow = 0.0; }
           if (side.y < 0.62 || side.x < 1.6) grow = 0.0;
         }
