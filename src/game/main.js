@@ -286,9 +286,10 @@ async function start() {
     const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
     if (hit.impactKmh > 6) particles.burst({ x: car.x + Math.cos(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, y: car.y + Math.sin(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, z: car.z }, hit.impactKmh);
     const [charged] = session.referee.collide(what, hit.impactKmh, nav.here, clock);
-    if (charged) charges.push(charged); else session.shift?.relocate();
-    toast(`${phone ? '按住煞車' : '按 ↓ '}倒車，或${RESET}${phone ? '' : ' 回到車道'}`, { keep: true });
+    if (charged) { charges.push(charged); notice(charged.title); } else session.shift?.relocate();
   }
+  // 違規、急煞、急轉只用小提示寫名稱，原因和改正方法留在暫停與收班的紀錄
+  const notice = (text) => toast(text, { keep: true, seconds: 2 });
   let charges = []; // 這一幀的違規，乘客評價也要用
   function onTaxi({ events, hint }) {
     const { shift } = session;
@@ -297,6 +298,8 @@ async function start() {
       if (e.type === 'board') toast(words.to(e.name), { keep: true, seconds: 4, title: words.board });
       if (e.type === 'missed') toast(shift.target ? words.next(shift.target.name) : words.none, { keep: true, seconds: 5, title: words.missed });
       if (e.type === 'passed') toast(`開過${e.name}了，已重新規劃路線`, { keep: true });
+      if (e.type === 'fault' && e.kind === 'brake') notice('急煞');
+      if (e.type === 'fault' && e.kind === 'swerve') notice('急轉');
       if (e.type === 'pay') {
         if (shift.job.id === 'taxi') fareScene.alight(car);
         toast(`「${e.trip.quote}」`, { keep: true, seconds: 5, title: `收 ${e.trip.fare} 元　★${e.trip.stars.toFixed(1)}` });
@@ -522,6 +525,7 @@ async function start() {
       const { here } = nav;
       if (rules.changed) lamp.laneChanged(rules.changed);
       if (rerouted) toast('已重新規劃路線', { seconds: 2 });
+      if (rules.fresh.length) notice(rules.fresh.map((v) => v.title).join('、'));
       showRules(rules);
       if (job) onTaxi(job);
       if (closing > 0 && (closing -= dt) <= 0) { finished = true; openMenu('finished'); }
