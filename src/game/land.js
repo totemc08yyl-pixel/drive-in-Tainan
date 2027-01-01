@@ -5,6 +5,7 @@ import { to3 } from './geometry.js';
 import { at, fuse, rod, roundBox } from './shapes.js';
 import { light } from './mood.js';
 import { foliage, leafMaterial, softLeaf } from './street.js';
+import { isWonder } from './wonders.js';
 import { PARK_SORTS, parkSort, parkTree, petalMaterial } from './trees.js';
 import { seeded } from './textures.js';
 import { pairs } from './tiles.js';
@@ -308,6 +309,7 @@ export class Land {
     const cells = new Map();
     // grove 是野生的樹，那裡如果是山坡，改由 hills.js 排樹
     const put = (make, x, y, heading, s, tone, grove = false) => {
+      if (isWonder(x, y)) return;
       const k = `${Math.floor(x / CELL)}_${Math.floor(y / CELL)}`;
       if (!cells.has(k)) cells.set(k, { at: [(Math.floor(x / CELL) + 0.5) * CELL, (Math.floor(y / CELL) + 0.5) * CELL], list: [] });
       cells.get(k).list.push({ make, x, y, heading, size: s, tone, grove });
@@ -360,7 +362,7 @@ export class Land {
     }
     // 空地的雜草
     const spots = yield* weeds(data, mask, origin, size, (a, b) => wildAt(data, origin, size, a, b));
-    for (const [x, y, s, tone] of spots) if (!this.hills || this.hills.height(x, y) < 0.2) { put('tuft', x, y, tone * 6.28, s, tone); const { list } = cells.get(`${Math.floor(x / CELL)}_${Math.floor(y / CELL)}`); list.at(-1).z = -0.02; }
+    for (const [x, y, s, tone] of spots) if (!isWonder(x, y) && (!this.hills || this.hills.height(x, y) < 0.2)) { put('tuft', x, y, tone * 6.28, s, tone); const { list } = cells.get(`${Math.floor(x / CELL)}_${Math.floor(y / CELL)}`); list.at(-1).z = -0.02; }
     // 公園的樹
     for (let i = 0; i + 2 < (data.trees?.length ?? 0); i += 3) { const [x, y, s] = data.trees.slice(i, i + 3); put(parkSort(x, y), x, y, (x * 7.3 + y * 3.1) % 6.28, s / 100, Math.abs(Math.sin(x * 3.7 + y * 9.1))); }
     if (cells.size) { this.tiles.set(key, [...cells.values()]); this.dirty = true; }

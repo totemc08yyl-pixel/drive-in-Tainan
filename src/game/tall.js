@@ -9,7 +9,7 @@ const CELL = 500;
 const DEG = Math.PI / 180;
 
 // 越遠越淡，最後透明。低處和路邊的景物一樣被霧蓋住
-function hazy(material, reach, thin) {
+export function hazy(material, reach, thin) {
   material.transparent = true;
   material.onBeforeCompile = (s) => {
     s.uniforms.reach = reach;

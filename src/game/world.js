@@ -4,6 +4,7 @@ import { canvasTexture, cut, Decals, Flat, lengths, shift, Skirt, to3 } from './
 import { STATION_ID } from './journey.js';
 import { heritageOf } from './heritage.js';
 import { Hills } from './hills.js';
+import { lowShops, Wonders } from './wonders.js';
 import { addLandmarks } from './landmarks.js';
 import { CROPS, groundTile, Land, wildAt } from './land.js';
 import { addSignals } from './signal-models.js';
@@ -77,6 +78,7 @@ export class World {
     this.coast = new Coast(this.object, this.look, { small, sight });
     this.animals = new Animals(this.object, { small });
     this.beacons = new Beacons(this.object);
+    this.wonders = new Wonders(this.object, { small, sight });
   }
 
   // 切換畫質：路面凹凸和窗戶反光。已經建好的分塊也一起換
@@ -137,6 +139,7 @@ export class World {
     this.freeway?.update(x, y);
     this.coast.update(x, y);
     this.hills.update(x, y);
+    this.wonders.update(x, y, performance.now() / 1000);
     this.tall?.update(x, y);
     this.land.update(x, y, performance.now() / 1000);
     this.#hideFar(x, y);
@@ -171,6 +174,7 @@ export class World {
       await this.hills.ready(west - 50, south - 50, west + this.info.tile + 50, south + this.info.tile + 50);
       this.offline = false;
       if (this.tiles.get(key) !== entry) return; // 載入途中已經開遠了
+      if (key === '-26_51' || key === '-26_52') lowShops(data.buildings);
       entry.data = data;
       this.city.set(key, tileObstacles(data));
       const places = this.places?.[key];
@@ -184,6 +188,7 @@ export class World {
       data.paved = places ? (x, y) => covers(places, [x, y]) : null;
       if (places || rails || walls || park) this.city.set(`${key}p`, placeObstacles(places ?? [], [...(rails ?? []), ...(walls ?? [])], parkObstacles(park)));
       this.city.set(`${key}h`, this.hills.walls(west, south, this.info.tile));
+      if (this.wonders.walls.has(key)) this.city.set(`${key}w`, this.wonders.walls.get(key));
       if (this.tall?.walls.has(key)) this.city.set(`${key}t`, this.tall.walls.get(key));
       entry.state = 'building';
       this.work.push({ key, entry, steps: this.#build(key, entry) });
@@ -204,6 +209,7 @@ export class World {
     this.city.remove(`${key}v`);
     this.city.remove(`${key}h`);
     this.city.remove(`${key}t`);
+    this.city.remove(`${key}w`);
     this.props.drop(key);
     this.animals.egrets.drop(key);
     this.beacons.drop(key);
