@@ -8,6 +8,8 @@ import { MUSEUMS, museums } from './museums.js';
 import { fabs } from './fabs.js';
 import { shedOf, sheds } from './sheds.js';
 import { STORES, storeOf, stores } from './stores.js';
+import { HUBS, hubOf, hubs } from './hubs.js';
+import { PUBLICS, publicOf, publics } from './publics.js';
 import { seeded } from './textures.js';
 
 const C = Object.fromEntries(Object.entries({
@@ -39,7 +41,7 @@ export function heritageOf(b) {
   if (SPECIAL[b.id]) return SPECIAL[b.id];
   if (['temple', 'religious', 'gatehouse', 'yes'].includes(b.k) && /(牌坊|牌樓|山門|大成門|大成坊|禮門|義路|泮宮)$/.test(b.n ?? '')) return 'arch';
   const sect = ['temple', 'religious', 'shrine'].includes(b.k) || (b.k === 'church' && /[宮廟寺]$/.test(b.n ?? '')); // 有的廟在地圖上被標成教堂
-  const shop = storeOf(b);
+  const shop = storeOf(b) ?? publicOf(b) ?? hubOf(b);
   if (shop) return shop;
   if (b.v > 4) return null;
   if (NOT_TEMPLE.test(b.n ?? '')) return null;
@@ -382,7 +384,7 @@ export function build(b, { roads, out, add }) {
     },
   };
   const kit = { b, p, whole, fill, out, block, quad, prism, cap, openings, inset, slopes, roof, turned, hall, P, plaque };
-  const plain = b.make === 'fab' ? fabs(kit).fab : STORES.includes(b.make) ? stores(kit)[b.make] : sheds(kit)[b.make];
+  const plain = b.make === 'fab' ? fabs(kit).fab : STORES.includes(b.make) ? stores(kit)[b.make] : PUBLICS.includes(b.make) ? publics(kit)[b.make] : HUBS.includes(b.make) ? hubs(kit)[b.make] : sheds(kit)[b.make];
   if (plain) return plain();
   (make[b.make] ?? museums(kit)[b.make] ?? heirlooms(kit)[b.make] ?? churches(kit)[b.make])();
   // 夜裡的投射燈：廟只照正面，地標四面都照
