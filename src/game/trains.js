@@ -6,6 +6,7 @@ export const TRAINS = {
   hsr: { cars: 10, length: 25, width: 3.35, speed: 70, wait: [15, 45] },
 };
 const WARN_S = 13; // 火車到之前幾秒放下柵欄
+const cellKey = (k, i, j) => (k * 4096 + i + 2048) * 4096 + j + 2048;
 const AHEAD = 760; // 從霧外開進來
 
 export class Rail {
@@ -17,9 +18,9 @@ export class Rail {
       for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(r.p[i * 3] - r.p[i * 3 - 3], r.p[i * 3 + 1] - r.p[i * 3 - 2]);
       return { kind: r.k, p: r.p, n, cum, rest: this.random() * 15, gates: [] };
     });
-    // 每 200 公尺一格，快速找到附近的鐵軌
+    // 每 200 公尺一格、每條鐵軌分開記，快速找到附近的那幾段
     this.cells = new Map();
-    this.runs.forEach((r, k) => { for (let i = 1; i < r.n; i++) { const key = `${Math.floor(r.p[i * 3] / 200)},${Math.floor(r.p[i * 3 + 1] / 200)}`; if (!this.cells.has(key)) this.cells.set(key, []); this.cells.get(key).push([k, i]); } });
+    this.runs.forEach((r, k) => { for (let i = 1; i < r.n; i++) { const key = cellKey(k, Math.floor(r.p[i * 3] / 200), Math.floor(r.p[i * 3 + 1] / 200)); if (!this.cells.has(key)) this.cells.set(key, []); this.cells.get(key).push(i); } });
     this.ground = new Set();
     for (const l of data.lines) for (let i = 3; i < l.p.length; i += 3) {
       if (l.p[i + 2] > 2) continue;
@@ -53,8 +54,7 @@ export class Rail {
     const { p, cum } = this.runs[k];
     let best = null;
     const c = (v) => Math.floor(v / 200);
-    for (let i = c(x - reach - 20); i <= c(x + reach + 20); i++) for (let j = c(y - reach - 20); j <= c(y + reach + 20); j++) for (const [q, m] of this.cells.get(`${i},${j}`) ?? []) {
-      if (q !== k) continue;
+    for (let i = c(x - reach - 20); i <= c(x + reach + 20); i++) for (let j = c(y - reach - 20); j <= c(y + reach + 20); j++) for (const m of this.cells.get(cellKey(k, i, j)) ?? []) {
       const [ax, ay, bx, by] = [p[m * 3 - 3], p[m * 3 - 2], p[m * 3], p[m * 3 + 1]];
       const d2 = (bx - ax) ** 2 + (by - ay) ** 2;
       const f = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (d2 || 1)));

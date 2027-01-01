@@ -50,7 +50,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges'].map(load));
+  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges, rural] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges', 'net/rural'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -98,6 +98,7 @@ async function start() {
   world.rails = rails;
   world.civic = civic;
   world.shops = shops;
+  world.rural = rural;
   world.parks = parks;
   world.hills.set(hillTiles);
   const crowd = new Crowd(parks);

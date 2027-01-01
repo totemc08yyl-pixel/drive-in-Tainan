@@ -145,7 +145,8 @@ export class Pedestrians {
     let from = null;
     for (const { o, pts, half } of this.#coming(player, cars)) {
       if (Math.abs(o.x - x) + Math.abs(o.y - y) > 70) continue;
-      for (const q of pts) if (q.t < soon && Math.hypot(q.x - x, q.y - y) < half + room) { soon = q.t; from = q; }
+      const wide = half + room;
+      for (const q of pts) if (q.t < soon && Math.abs(q.x - x) < wide && Math.abs(q.y - y) < wide && Math.hypot(q.x - x, q.y - y) < wide) { soon = q.t; from = q; }
     }
     return { soon, from };
   }

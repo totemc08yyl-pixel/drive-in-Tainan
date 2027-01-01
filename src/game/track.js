@@ -1,6 +1,8 @@
 // 沿路線取位置，以及把目前位置對回路線。
 export class Track {
   #lanes = [];
+  #last = 1; // 上次找到的那一段；多半是沿著路一路問下去，先從這裡看起
+  #turn = []; // 每一段的方向，算過就記住
 
   // heights 是各點的路面高度，沒有高架時省略
   constructor(line, segments, heights = null) {
@@ -18,7 +20,7 @@ export class Track {
     const [a, b] = [this.line[i - 1], this.line[i]];
     const t = (s - this.cum[i - 1]) / (this.cum[i] - this.cum[i - 1]);
     const z = this.heights ? this.heights[i - 1] + (this.heights[i] - this.heights[i - 1]) * t : 0;
-    return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, z, heading: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+    return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, z, heading: (this.#turn[i] ??= Math.atan2(b[1] - a[1], b[0] - a[0])) };
   }
 
   // 行車方向最右側車道的中心。單行道的線在車道群中央，雙向道路的線在分向線上，兩者最右車道的位置相同。
@@ -87,9 +89,12 @@ export class Track {
   toRoute(s) { const i = Math.max(1, Math.min(this.cum.length - 1, this.#index(s))); const k = (s - this.cum[i - 1]) / (this.cum[i] - this.cum[i - 1]); return this.origin[i - 1] + (this.origin[i] - this.origin[i - 1]) * k; }
 
   #index(s) {
-    let [lo, hi] = [0, this.cum.length - 1];
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (this.cum[mid] >= s) hi = mid; else lo = mid + 1; }
-    return lo;
+    const { cum } = this;
+    for (let i = this.#last; i <= this.#last + 1 && i < cum.length; i++) if (cum[i] >= s && cum[i - 1] < s) return (this.#last = i);
+    let lo = 0;
+    let hi = cum.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] >= s) hi = mid; else lo = mid + 1; }
+    return (this.#last = Math.max(1, lo), lo);
   }
 
   // 行車方向這一側的車道範圍（橫向位置，正值在左）。車道等寬 3 公尺，整條路以路線為中心。

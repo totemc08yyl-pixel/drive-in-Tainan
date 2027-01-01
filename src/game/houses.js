@@ -81,7 +81,7 @@ export class Quads {
 
 // ---------- 找出哪一面臨路 ----------
 export const gap2 = (p, a, b) => { const [dx, dy] = [b[0] - a[0], b[1] - a[1]]; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return (p[0] - a[0] - dx * t) ** 2 + (p[1] - a[1] - dy * t) ** 2; };
-const within = (p, pts) => { let odd = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [a, b] = [pts[i], pts[j]]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd; } return odd; };
+export const within = (p, pts) => { let odd = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [a, b] = [pts[i], pts[j]]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd; } return odd; };
 
 // 方格索引：只看附近的東西，不必每次掃過整個分塊
 export class Grid {
@@ -104,7 +104,7 @@ const NONE = [];
 
 // 路越大，房子可以離得越遠還算臨路
 export const FRONT_M = [8, 14, 18];
-function streetAt(mid, n, roads) {
+export function streetAt(mid, n, roads) {
   let best = null;
   for (const s of roads.at(mid)) {
     const [dx, dy] = [s.b[0] - s.a[0], s.b[1] - s.a[1]];

@@ -5,6 +5,7 @@ import { bars, cement, corrugated, leaves, panels, rooftiles, signs, tileWall } 
 import { to3 } from './geometry.js';
 import { build } from './heritage.js';
 import { dress, FRONT_M, gap2, Grid, Quads } from './houses.js';
+import { cottage } from './old-houses.js';
 import { pairs, tileKey } from './tiles.js';
 import { civicShapes } from './civic-shapes.js';
 import { parkShapes } from './parks.js';
@@ -156,7 +157,7 @@ export function* buildStreet({ houses, others, data, origin, small, windows, sho
   const homes = new Grid();
   for (const h of [...houses.map((b) => b.p), ...others, ...(data.near?.h ?? []).map(pairs)]) homes.add(h, h, 3);
   yield;
-  for (const [n, b] of houses.entries()) { (b.make ? build : dress)(b, { roads: segs, homes, out: cornerOf(b.p[0]), add, small }); if (b.make || n % 4 === 3) yield; }
+  for (const [n, b] of houses.entries()) { const tools = { roads: segs, homes, out: cornerOf(b.p[0]), add, small }; if (b.make) build(b, tools); else if (!cottage(b, tools)) dress(b, tools); if (b.make || n % 4 === 3) yield; }
   const wires = [];
   // 電線桿、路燈、路樹要先排好，小東西才能避開
   const fixed = [];

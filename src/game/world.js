@@ -223,6 +223,8 @@ export class World {
     const others = []; // 車站另外有模型，這裡只要避開
     const civic = this.civic?.[key] ?? {};
     const shops = this.shops?.[key] ?? {};
+    // 村子裡沒有名稱、沒有店、也沒標樓高的矮房子，有一部分會做成紅瓦老房子
+    const rural = this.ruralAt(key);
     for (const [n, b] of data.buildings.entries()) {
       if (b.k === 'roof') continue;
       const p = pairs(b.p);
@@ -232,12 +234,12 @@ export class World {
       const name = title ?? (NO_SIGN.test(b.n ?? '') || b.id.includes('#') ? null : b.n ?? null);
       const make = heritageOf(b);
       const style = duty && styleOf(b, p) !== 'tower' ? 'civic' : styleOf(b, p);
-      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make, duty, shops: shops[b.id] });
+      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make, duty, shops: shops[b.id], rural: style === 'row' && !name && !duty && !shops[b.id] && !(b.v > 1) && !(b.h > 5) ? rural : 0 });
       if (make !== 'onfort' && make !== 'lookout') skirt.add(p);
       if (n % 20 === 19) yield;
     }
     // 沒有建物資料的市區路段，補上示意的街屋
-    for (const [n, b] of data.filler.entries()) { const p = pairs(b.p); const [duty, name] = civic[`f${n}`] ?? []; houses.push({ p, floors: b.v, style: 'row', front: 0, duty, name, shops: shops[`f${n}`] }); skirt.add(p); }
+    for (const [n, b] of data.filler.entries()) { const p = pairs(b.p); const [duty, name] = civic[`f${n}`] ?? []; houses.push({ p, floors: b.v, style: 'row', front: 0, duty, name, shops: shops[`f${n}`], rural: duty || name || shops[`f${n}`] ? 0 : rural }); skirt.add(p); }
     yield;
     const m = skirt.mesh();
     if (m) group.add(m);
@@ -252,6 +254,14 @@ export class World {
     if (this.rails?.[key]) group.add(railMesh(this.rails[key], origin, look.concrete));
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));
     entry.state = 'done';
+  }
+
+  // 這個分塊有多鄉下，0 到 9
+  ruralAt(key) {
+    if (!this.rural) return 0;
+    const [i, j] = key.split('_').map(Number);
+    const { x0, y0, w, v } = this.rural;
+    return i < x0 || i >= x0 + w ? 0 : Number(v[(j - y0) * w + i - x0] ?? 0);
   }
 
   #road(r, { pavement, asphalt, white, yellow, text }) {
