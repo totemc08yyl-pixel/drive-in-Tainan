@@ -7,6 +7,7 @@ import { Hills } from './hills.js';
 import { addOldHouses, onWalk, walksAt } from './old-street.js';
 import { Boats } from './boats.js';
 import { solarAt, solarMeshes, solarObstacles } from './solar.js';
+import { coverBoxes, coverThings } from './covers.js';
 import { canopyPosts, isCanopy, postBoxes, shedOf } from './sheds.js';
 import { lowShops, Wonders } from './wonders.js';
 import { addLandmarks } from './landmarks.js';
@@ -200,7 +201,9 @@ export class World {
       data.solar = sun ? { rows: sun, pitch: this.solar.pitch } : null;
       if (sun) this.city.set(`${key}u`, solarObstacles(sun, this.solar));
       const posts = postBoxes(data);
-      if (posts.length) { const o = new Obstacles(); for (const q of posts) o.add(q, { kind: 'pole' }); this.city.set(`${key}r`, o); }
+      // 大棚底下的菜攤、機車和汽車
+      data.covered = data.buildings.filter((b) => this.covers?.[b.id] && shedOf(b)).flatMap((b) => coverThings(pairs(b.p), this.covers[b.id], data.roads));
+      if (posts.length) { const o = new Obstacles(); for (const q of posts) o.add(q, { kind: 'pole' }); for (const [q, what] of coverBoxes(data.covered)) o.add(q, what); this.city.set(`${key}r`, o); }
       this.city.set(`${key}h`, this.hills.walls(west, south, this.info.tile));
       if (this.wonders.walls.has(key)) this.city.set(`${key}w`, this.wonders.walls.get(key));
       if (this.tall?.walls.has(key)) this.city.set(`${key}t`, this.tall.walls.get(key));
@@ -347,7 +350,7 @@ export class World {
     yield;
     const near = props.filter((q) => q.kind === 'scooter' || q.kind === 'pots');
     const dogs = yield* dogSpots(data, (p) => underCar(cars, p, 1) || data.paved(...p) || near.some((q) => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 1.5));
-    open.push(...parkProps(this.parks?.[key]), ...placeProps(places), ...parkedProps(cars), ...boardProps(vacant), ...dogs.map(([x, y, a, color]) => ({ kind: 'dog', p: [x, y, -0.03], heading: a, rank: 0, color })), ...freewaySigns(this.freeways?.[key]));
+    open.push(...parkProps(this.parks?.[key]), ...placeProps(places), ...data.covered, ...parkedProps(cars), ...boardProps(vacant), ...dogs.map(([x, y, a, color]) => ({ kind: 'dog', p: [x, y, -0.03], heading: a, rank: 0, color })), ...freewaySigns(this.freeways?.[key]));
     yield;
     if (this.tiles.get(key) === entry) { this.props.set(key, open); yield; const shaded = solarAt(data.solar?.rows, this.solar ?? {}); const busy = (x, y) => track(x, y) || shaded(x, y) || this.hills.height(x, y) > 0.05; this.animals.egrets.set(key, [...egretSpots(data, origin, this.info.tile, busy), ...spoonSpots(data, origin, this.info.tile, busy)]); }
     if (this.rails?.[key]) group.add(railMesh(this.rails[key], origin, look.concrete));

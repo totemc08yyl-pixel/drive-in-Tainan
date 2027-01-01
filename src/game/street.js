@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { bars, cement, corrugated, hedge, leaves, panels, rooftiles, signs, tileWall } from './facades.js';
 import { to3 } from './geometry.js';
+import { coverShapes } from './covers.js';
 import { build } from './heritage.js';
 import { panelMaterial } from './solar.js';
 import { dress, FRONT_M, gap2, Grid, Quads, SignBook } from './houses.js';
@@ -301,7 +302,7 @@ export class Props {
 
   prepare() {
     if (this.sets) return;
-    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes(), ...treeShapes(this.small, softLeaf)].flatMap((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes(), ...coverShapes(this.small), ...treeShapes(this.small, softLeaf)].flatMap((s) => {
       const cell = FAR_CELL[s.kind];
       if (!cell) return [s];
       const split = this.small ? 24 : 50;
