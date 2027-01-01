@@ -4,6 +4,7 @@ import { canvasTexture, cut, Decals, Flat, lengths, shift, Skirt, to3 } from './
 import { STATION_ID } from './journey.js';
 import { heritageOf } from './heritage.js';
 import { addLandmarks } from './landmarks.js';
+import { CROPS, groundTile, Land, wildAt } from './land.js';
 import { addSignals } from './signal-models.js';
 import { FLOOR } from './houses.js';
 import { buildStreet, Props, streetLooks } from './street.js';
@@ -41,8 +42,10 @@ export class World {
       simple: grounded(new THREE.MeshLambertMaterial({ map: windowTexture(size, false), vertexColors: true }), 'window', lit),
     };
     this.look = {
+      open: ground(0xffffff, 0.5, { grain: 0.8, stain: 0.7, bump: 1.4, vertexColors: true }),
       green: ground(0x71874f, 1, { grain: 0.95, stain: 0.7, bump: 2 }),
       water: finish.add(ground(0x2f5563, 2, { grain: 0.1, stain: 0.2, period: 10, bump: 0.12, roughness: 0.12 }), 1),
+      pan: finish.add(ground(0x8a9698, 2, { grain: 0.25, stain: 0.5, period: 9, bump: 0.2, roughness: 0.2 }), 0.8),
       pavement: ground(0xb3aba0, 3, { detail: paver, period: 2.5, grain: 0.62, stain: 0.35, bump: 0.9, roughness: 0.88 }),
       asphalt: ground(0x565858, 4, { grain: 0.6, stain: 0.62, bump: 1.1, roughness: 0.9 }),
       white: ground(0xe9e9e2, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }), yellow: ground(0xe0a51d, 5, { grain: 0.22, stain: 0.3, bump: 0.4, roughness: 0.7 }),
@@ -55,6 +58,7 @@ export class World {
     this.object.add(this.ground);
     addLandmarks(this.object, info);
     this.small = small;
+    this.land = new Land(this.object, { small });
     this.props = new Props(this.object);
   }
 
@@ -75,8 +79,10 @@ export class World {
     skirt.add([[0, 0], [1, 0], [1, 1], [0, 1]]);
     below.add(skirt.mesh());
     samples.add(below);
+    const free = this.land.sample(samples);
     this.object.add(samples);
     draw();
+    free();
     samples.removeFromParent();
     g.dispose();
   }
@@ -101,6 +107,7 @@ export class World {
     const keep = new Set(tilesAround(x, y, this.sight + 300, this.info.tile, this.known));
     for (const key of this.tiles.keys()) if (!keep.has(key)) this.#drop(key);
     this.props.update(x, y);
+    this.land.update(x, y, performance.now() / 1000);
   }
 
   async #load(key) {
@@ -128,10 +135,11 @@ export class World {
     this.tiles.delete(key);
     this.city.remove(key);
     this.props.drop(key);
+    this.land.drop(key);
     this.work = this.work.filter((w) => w.key !== key);
     if (!group) return;
     this.object.remove(group);
-    group.traverse((m) => { if (m.isInstancedMesh) { m.material.dispose(); m.dispose(); } else m.geometry?.dispose(); });
+    group.traverse((m) => { if (m.userData.free) { m.userData.free(); m.geometry.dispose(); } else if (m.isInstancedMesh) { m.material.dispose(); m.dispose(); } else m.geometry?.dispose(); });
   }
 
   // 每一幀呼叫：在時間預算內繼續建立分塊。all 為 true 時一次做完
@@ -153,10 +161,12 @@ export class World {
     const [i, j] = key.split('_').map(Number);
     const origin = [(i + 0.5) * this.info.tile, (j + 0.5) * this.info.tile];
     const flat = (y, material) => new Flat(origin, y, material);
-    const layers = { green: flat(Y.area, look.green), water: flat(Y.area + 0.02, look.water), pavement: flat(Y.pavement, look.pavement), asphalt: flat(Y.asphalt, look.asphalt), white: flat(Y.paint, look.white), yellow: flat(Y.paint, look.yellow), text: new Decals(origin, Y.paint + 0.005, look.text, 2) };
-    for (const a of data.areas) (a.k ? layers.water : layers.green).polygon(pairs(a.p));
+    const earth = groundTile(data, origin, this.info.tile, Y.ground + 0.01, look.open);
+    if (earth) group.add(earth);
+    const layers = { verge: flat(Y.pavement - 0.005, look.green), green: flat(Y.area, look.green), water: flat(Y.area + 0.02, look.water), pan: flat(Y.area + 0.02, look.pan), pavement: flat(Y.pavement, look.pavement), asphalt: flat(Y.asphalt, look.asphalt), white: flat(Y.paint, look.white), yellow: flat(Y.paint, look.yellow), text: new Decals(origin, Y.paint + 0.005, look.text, 2) };
+    for (const a of data.areas) if (a.t === 'salt') layers.pan.polygon(pairs(a.p)); else if (!(a.t in CROPS)) (a.k ? layers.water : layers.green).polygon(pairs(a.p));
     yield;
-    for (const [n, r] of data.roads.entries()) { this.#road(r, layers); if (n % 25 === 24) yield; }
+    for (const [n, r] of data.roads.entries()) { const k = Math.floor(r.p.length / 4) * 2; this.#road(r, wildAt(data, origin, this.info.tile, r.p[k], r.p[k + 1]) > 0.6 ? { ...layers, pavement: layers.verge } : layers); if (n % 25 === 24) yield; }
     entry.updateSignals = addSignals(group, data.signals, origin, layers.white);
     // 機車待轉格
     for (const g of data.signals) {
@@ -191,6 +201,8 @@ export class World {
     const m = skirt.mesh();
     if (m) group.add(m);
     yield;
+    yield* this.land.build(key, data, origin, this.info.tile, group);
+    if (this.tiles.get(key) !== entry) { this.land.drop(key); return; }
     const props = yield* buildStreet({ houses, others, data, origin, small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
     if (this.tiles.get(key) === entry) this.props.set(key, props);
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));

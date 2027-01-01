@@ -1,0 +1,391 @@
+// 田野風景：有高度的稻田和菜園、果樹、樹林、魚塭的土堤和水車、鹽田的鹽堆。
+// 位置和種類來自地圖資料；農田沒寫作物的，作物是推定的。只影響畫面，不擋車。
+import * as THREE from 'three';
+import { to3 } from './geometry.js';
+import { at, fuse, rod, roundBox } from './shapes.js';
+import { light } from './mood.js';
+import { foliage, leafMaterial, softLeaf } from './street.js';
+import { seeded } from './textures.js';
+import { pairs } from './tiles.js';
+
+// 作物：顏色、土色、行距、株距、高度（公尺）
+export const CROPS = {
+  rice: { color: 0x71893f, soil: 0x4f5936, row: 0.34, gap: 0.3, tall: 0.5 },
+  ripe: { color: 0xad9650, soil: 0x6a5f3a, row: 0.34, gap: 0.3, tall: 0.62 },
+  veg: { color: 0x5a7a45, soil: 0x7c6a50, row: 1.1, gap: 0.55, tall: 0.34 },
+  pine: { color: 0x7f9a80, soil: 0x86694a, row: 1.25, gap: 0.62, tall: 0.72 },
+  bare: { color: 0x8c8a55, soil: 0x85735a, row: 0.9, gap: 0.8, tall: 0.1 },
+};
+// 樹：間距、大小、模型
+const GROVES = {
+  fruit: { step: 6.5, size: [0.62, 0.85], make: 'round', neat: true },
+  wood: { step: 8.5, size: [1.05, 1.75], make: 'round' },
+  scrub: { step: 11, size: [0.3, 0.62], make: 'round' },
+  palm: { step: 6, size: [0.85, 1.15], make: 'palm', neat: true },
+};
+const Y = { crop: -0.03, bank: -0.06 };
+const MASK = 256;
+const CELL = 60;
+const area = (p) => Math.abs(p.reduce((s, q, i) => { const r = p[(i + 1) % p.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0)) / 2;
+const within = ([x, y], p) => p.reduce((odd, a, i) => { const b = p[(i + 1) % p.length]; return (a[1] > y) !== (b[1] > y) && x < a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]) ? !odd : odd; }, false);
+// 田埂和果樹的方向跟最長的一邊平行
+function along(p) {
+  let best = [0, 1, 0];
+  p.forEach((a, i) => { const b = p[(i + 1) % p.length]; const d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d > best[0]) best = [d, (b[0] - a[0]) / d, (b[1] - a[1]) / d]; });
+  return best.slice(1);
+}
+
+// ---------- 馬路、房子、水面在這個分塊的位置 ----------
+// 紅色是馬路和房子（作物和樹要避開），綠色是水面
+let pad = null;
+function maskOf(data, [cx, cy], size) {
+  pad ??= Object.assign(document.createElement('canvas'), { width: MASK, height: MASK }).getContext('2d', { willReadFrequently: true });
+  const g = pad;
+  const k = MASK / size;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#000'; g.fillRect(0, 0, MASK, MASK);
+  g.setTransform(k, 0, 0, k, MASK / 2 - cx * k, MASK / 2 - cy * k);
+  g.globalCompositeOperation = 'lighter';
+  const draw = (p, fill) => { g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); if (fill) g.closePath(); };
+  g.fillStyle = '#0f0';
+  for (const a of data.areas) if (a.k) { draw(a.p, true); g.fill(); }
+  g.fillStyle = g.strokeStyle = '#f00';
+  g.lineJoin = 'round';
+  g.lineCap = 'butt';
+  for (const b of [...data.buildings, ...data.filler]) { draw(b.p, true); g.fill(); g.lineWidth = 3; g.stroke(); }
+  for (const r of data.roads) { draw(r.p); g.lineWidth = r.l * 3 + 1 + (r.c === 2 ? 5 : 3.4); g.stroke(); }
+  for (const r of data.near?.r ?? []) { draw(r.slice(0, 4)); g.lineWidth = r[4] * 2 + (r[5] === 2 ? 5 : 3.4); g.stroke(); }
+  const { data: px } = g.getImageData(0, 0, MASK, MASK);
+  const get = (x, y, c) => { const [i, j] = [Math.floor((x - cx) * k + MASK / 2), Math.floor((y - cy) * k + MASK / 2)]; return i < 0 || j < 0 || i >= MASK || j >= MASK ? 0 : px[(j * MASK + i) * 4 + c]; };
+  return { px, busy: (x, y) => get(x, y, 0) > 60, wet: (x, y) => get(x, y, 1) > 120 };
+}
+
+// ---------- 作物：疊好幾層，每層只留下長得到那個高度的部分 ----------
+function cropMaterial(layers) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.userData.mask = { value: null };
+  m.onBeforeCompile = (s) => {
+    s.uniforms.mask = m.userData.mask;
+    s.uniforms.sway = light.rainTime;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 soil;\nattribute vec4 crop;\nattribute float tall;\nattribute float level;\nvarying vec3 vSoil;\nvarying vec4 vCrop;\nvarying vec3 vField;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = position;\ntransformed.y += tall * level;\nvSoil = soil; vCrop = crop; vField = vec3(position.xz, level);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vSoil; varying vec4 vCrop; varying vec3 vField; uniform sampler2D mask;
+      float dice(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+      .replace('#include <color_fragment>', `
+      float level = vField.z;
+      float taken = texture2D(mask, vec2(vField.x, -vField.y) / 500.0 + 0.5).r;
+      float edge = 1.0 - smoothstep(0.1, 0.55, taken);
+      if (level > 0.0 && level > edge) discard;
+      vec2 run = vCrop.xy, pace = vCrop.zw;
+      vec2 f = vec2(dot(vField.xy, run), dot(vField.xy, vec2(-run.y, run.x)));
+      // 大片的深淺不同，才不像一整塊地毯
+      float patch_ = sin(f.x * 0.11 + sin(f.y * 0.07) * 2.0) * sin(f.y * 0.13 + 1.7) * 0.5 + 0.5;
+      vec2 cellAt = f / pace, id = floor(cellAt), q = fract(cellAt) - 0.5;
+      float r = dice(id);
+      q += (vec2(r, fract(r * 91.7)) - 0.5) * 0.35;
+      float ang = atan(q.y, q.x);
+      float leaf = 0.62 + 0.38 * cos(ang * 5.0 + r * 40.0);
+      float h = (0.72 + 0.28 * fract(r * 37.3)) * (1.0 - smoothstep(0.1, 0.62, length(q) * (1.55 - leaf * 0.75)));
+      float blur = smoothstep(0.22, 0.75, max(fwidth(cellAt.x), fwidth(cellAt.y)));
+      h = mix(h, 0.74, blur);
+      if (level > 0.0 && h < level) discard;
+      float shade_ = level > 0.0 ? 0.5 + level * 0.62 : mix(0.0, 0.92, blur);
+      vec3 plant = vColor.rgb * (0.84 + patch_ * 0.24 + (fract(r * 17.1) - 0.5) * 0.3 * (1.0 - blur));
+      diffuseColor.rgb = level > 0.0 ? plant * shade_ : mix(vSoil * (0.72 + patch_ * 0.3), plant * 0.9, blur * step(0.15, edge));
+      diffuseColor.rgb *= 1.0 - wetness * 0.25;`);
+  };
+  m.customProgramCacheKey = () => `crop${layers}`;
+  return m;
+}
+function cropMesh(list, [cx, cy], layers, mask) {
+  const [pos, color, soil, crop, tall, index] = [[], [], [], [], [], []];
+  const [a, b] = [new THREE.Color(), new THREE.Color()];
+  for (const { p, t } of list) {
+    const c = CROPS[t];
+    a.set(c.color); b.set(c.soil);
+    const u = along(p);
+    const start = pos.length / 3;
+    for (const [x, y] of p) { pos.push(...to3(x - cx, y - cy, Y.crop)); color.push(a.r, a.g, a.b); soil.push(b.r, b.g, b.b); crop.push(u[0], -u[1], c.gap, c.row); tall.push(c.tall); }
+    for (const tri of THREE.ShapeUtils.triangulateShape(p.map(([x, y]) => new THREE.Vector2(x, y)), [])) {
+      const [i, j, k] = tri;
+      const turn = (p[j][0] - p[i][0]) * (p[k][1] - p[i][1]) - (p[j][1] - p[i][1]) * (p[k][0] - p[i][0]);
+      index.push(...(turn > 0 ? [i, j, k] : [i, k, j]).map((v) => v + start));
+    }
+  }
+  const g = new THREE.InstancedBufferGeometry();
+  const set = (name, v, n) => g.setAttribute(name, new THREE.Float32BufferAttribute(v, n));
+  set('position', pos, 3); set('normal', pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3); set('color', color, 3); set('soil', soil, 3); set('crop', crop, 4); set('tall', tall, 1);
+  // 最上層先畫，下面被擋住的就不用再算
+  g.setAttribute('level', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: layers + 1 }, (_, i) => 1 - i / layers)).map((v) => v * 0.95), 1));
+  g.setIndex(index);
+  g.instanceCount = layers + 1;
+  const material = cropMaterial(layers);
+  const red = new Uint8Array(MASK * MASK);
+  for (let i = 0; i < red.length; i++) red[i] = Math.max(mask.px[i * 4], mask.px[i * 4 + 1]);
+  const tex = new THREE.DataTexture(red, MASK, MASK, THREE.RedFormat);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  material.userData.mask.value = tex;
+  const mesh = new THREE.Mesh(g, material);
+  mesh.position.set(...to3(cx, cy));
+  mesh.receiveShadow = true;
+  g.computeBoundingSphere();
+  mesh.userData.free = () => { tex.dispose(); material.dispose(); };
+  return mesh;
+}
+
+// ---------- 魚塭和鹽田的土堤 ----------
+const BANK = [[-1.25, 0], [-0.5, 0.5], [0.5, 0.5], [1.15, 0]];
+const TONES = { grass: [0x6f7d48, 0x8d8a63, 0x8f9088], salt: [0x8d8878, 0xa39d8c, 0x8d8b84] };
+function* banks(list, origin, mask, size) {
+  const [pos, normal, color] = [[], [], []];
+  const seen = new Set();
+  const fresh = [];
+  const tone = Object.fromEntries(Object.entries(TONES).map(([k, v]) => [k, v.map((c) => new THREE.Color(c))]));
+  const onBorder = (a, b) => [0, 1].some((c) => Math.abs(a[c] - b[c]) < 0.02 && Math.abs(a[c] / size - Math.round(a[c] / size)) < 1e-4);
+  let n = 0;
+  for (const { p, t } of list) {
+    const turn = p.reduce((s, q, i) => { const r = p[(i + 1) % p.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0) > 0 ? 1 : -1;
+    const tall = t === 'salt' ? 0.5 : 1;
+    for (let i = 0; i < p.length; i++) {
+      const [a, b] = [p[i], p[(i + 1) % p.length]];
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (d < 0.3 || onBorder(a, b)) continue;
+      const u = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+      const out = [u[1] * turn, -u[0] * turn];
+      const parts = Math.max(1, Math.round(d / 6));
+      const spot = (s) => [a[0] + u[0] * s, a[1] + u[1] * s];
+      for (let k = 0; k < parts; k++) {
+        const [s0, s1] = [(d * k) / parts, (d * (k + 1)) / parts];
+        const mid = spot((s0 + s1) / 2);
+        // 馬路邊不做；兩池共用的堤只做一次
+        if ([spot(s0), mid, spot(s1)].some(([x, y]) => mask.busy(x, y))) continue;
+        const key = (dx, dy) => `${Math.floor(mid[0] / 3) + dx},${Math.floor(mid[1] / 3) + dy},${Math.round(((Math.atan2(u[1], u[0]) + Math.PI * 2) % Math.PI) / 0.6) % 5}`;
+        if ([-1, 0, 1].some((x) => [-1, 0, 1].some((y) => seen.has(key(x, y))))) continue;
+        fresh.push(key(0, 0));
+        const row = (s) => BANK.map(([w, h]) => { const q = spot(s); return to3(q[0] - out[0] * w - origin[0], q[1] - out[1] * w - origin[1], Y.bank + h * tall); });
+        const [r0, r1] = [row(s0 - 0.3), row(s1 + 0.3)];
+        for (let m = 0; m < 3; m++) {
+          const c = tone[t === 'salt' ? 'salt' : 'grass'][m];
+          const up = m === 1 ? [0, 1, 0] : (() => { const w = m === 0 ? 1 : -1; const v = to3(out[0] * w * 0.55, out[1] * w * 0.55, 0.83); return v; })();
+          const [A, B, D] = [r0[m], r1[m], r1[m + 1]];
+          const [e, f] = [[0, 1, 2].map((q) => B[q] - A[q]), [0, 1, 2].map((q) => D[q] - A[q])];
+          // 面要朝外，背光面才不會變黑
+          const face = (e[1] * f[2] - e[2] * f[1]) * up[0] + (e[2] * f[0] - e[0] * f[2]) * up[1] + (e[0] * f[1] - e[1] * f[0]) * up[2];
+          for (const v of face > 0 ? [A, B, D, A, D, r0[m + 1]] : [A, D, B, A, r0[m + 1], D]) { pos.push(...v); normal.push(...up); color.push(c.r, c.g, c.b); }
+        }
+      }
+      if (++n % 40 === 0) yield;
+    }
+    for (const k of fresh) seen.add(k);
+    fresh.length = 0;
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  return g;
+}
+
+// ---------- 樹、水車、鹽堆的模型 ----------
+const shapes = {
+  trunk: () => fuse([[rod([0, -0.1, 0], [0.06, 2.6, 0.04], 0.13, 5), 0x6f6254], [rod([0.06, 2.2, 0.04], [0.8, 3.7, 0.3], 0.07, 4), 0x6f6254], [rod([0.04, 2.1, 0], [-0.7, 3.6, -0.4], 0.07, 4), 0x6f6254]]),
+  round: () => foliage(30),
+  palm: () => {
+    const parts = [[rod([0, -0.1, 0], [0.12, 5.4, 0], 0.13, 6), 0x8b8272]];
+    for (let i = 0; i < 9; i++) {
+      // 一片葉子：先往上再垂下的兩段
+      const leaf = new THREE.PlaneGeometry(2.3, 0.6, 3, 1).rotateX(-Math.PI / 2).translate(1.15, 0, 0);
+      const p = leaf.attributes.position;
+      for (let k = 0; k < p.count; k++) { const x = p.getX(k); p.setY(k, 0.75 * x - 0.48 * x * x - Math.abs(p.getZ(k)) * 0.35); p.setZ(k, p.getZ(k) * (1 - Math.max(0, x - 1.1) * 0.6)); }
+      leaf.computeVertexNormals();
+      parts.push([at(leaf, 0.12, 5.35 - (i % 2) * 0.12, 0, { ry: (i / 9) * Math.PI * 2 }), i % 2 ? 0xe6efd8 : 0xffffff]);
+    }
+    return fuse(parts);
+  },
+  // 魚塭的水車：兩個浮筒、馬達和四組葉片
+  wheel: () => {
+    const parts = [];
+    for (const z of [-0.55, 0.55]) parts.push([at(roundBox(1.7, 0.2, 0.26, 0.08, 1), 0, 0.1, z), 0x2f6fae]);
+    parts.push([at(roundBox(0.5, 0.34, 0.34, 0.08, 1), 0, 0.52, 0), 0xd9dcda], [rod([0, 0.42, -1.25], [0, 0.42, 1.25], 0.03, 5), 0x8d9497]);
+    for (const x of [-0.5, 0.5]) parts.push([rod([x, 0.2, -0.55], [x * 0.3, 0.46, 0], 0.025, 4), 0x8d9497], [rod([x, 0.2, 0.55], [x * 0.3, 0.46, 0], 0.025, 4), 0x8d9497]);
+    const foam = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
+    for (const z of [-1, 1]) parts.push([at(foam.clone(), -0.25, 0.035, z * 0.98, { s: [1.5, 1, 0.55] }), 0xdfe8e6]);
+    const still = parts.length;
+    for (const z of [-1.05, -0.85, 0.85, 1.05]) for (let i = 0; i < 6; i++) parts.push([at(new THREE.BoxGeometry(0.16, 0.34, 0.14), 0, 0.3, 0).rotateZ((i / 6) * Math.PI * 2).translate(0, 0.42, z), 0xf0f1ec]);
+    // 被打起來的水花
+    const random = seeded(9);
+    for (let i = 0; i < 16; i++) parts.push([new THREE.OctahedronGeometry(0.03 + random() * 0.04).translate(-0.3 - random() * 0.7, 0.15 + random() * 0.6, (i % 2 ? 1 : -1) * (0.8 + random() * 0.4)), 0xffffff]);
+    const g = fuse(parts);
+    const spin = new Float32Array(g.attributes.position.count);
+    let k = 0;
+    parts.forEach(([q], i) => { const n = (q.index ? q.index.count : q.attributes.position.count); spin.fill(i < still ? 0 : i < still + 24 ? 1 : 2 + random(), k, k + n); k += n; });
+    g.setAttribute('spin', new THREE.BufferAttribute(spin, 1));
+    return g;
+  },
+  salt: () => fuse([[at(new THREE.ConeGeometry(0.62, 0.5, 9, 1), 0, 0.22, 0), 0xffffff]]),
+};
+// 距離接近邊界的樹慢慢縮小，才不會突然冒出來
+const edgeAt = { value: 200 };
+const clock = { value: 0 };
+function grown(material, key) {
+  material.onBeforeCompile = (s) => {
+    if (key === 'round') softLeaf(s);
+    s.uniforms.edgeAt = edgeAt;
+    s.uniforms.landClock = clock;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float edgeAt, landClock;${key === 'wheel' ? '\nattribute float spin;' : ''}`)
+      .replace('#include <begin_vertex>', `vec3 transformed = position;
+        ${key === 'wheel' ? 'if (spin > 0.5 && spin < 1.5) { float a = landClock * 5.0; vec2 q = transformed.xy - vec2(0.0, 0.42); transformed.xy = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)) + vec2(0.0, 0.42); } else if (spin > 1.5) { float f = fract(landClock * 1.7 + spin * 5.0); transformed.x -= f * 0.6; transformed.y += 2.6 * f * (1.0 - f) - 0.25; }' : ''}
+        vec3 rootAt = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        transformed *= 1.0 - smoothstep(edgeAt * 0.86, edgeAt, distance(rootAt.xz, cameraPosition.xz));`);
+  };
+  material.customProgramCacheKey = () => `grown${key}`;
+  return material;
+}
+
+export class Land {
+  constructor(parent, { small = false } = {}) {
+    Object.assign(this, { small, parent, tiles: new Map(), at: null, dirty: false, layers: small ? 4 : 7 });
+    this.reach = small ? 150 : 260;
+    this.bank = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const caps = small ? { round: 170, palm: 60, wheel: 14, salt: 90 } : { round: 620, palm: 160, wheel: 40, salt: 260 };
+    caps.trunk = caps.round;
+    this.sets = Object.entries(caps).map(([make, cap]) => {
+      const leafy = make === 'round' || make === 'palm';
+      const mesh = new THREE.InstancedMesh(shapes[make](), make === 'round' ? grown(leafMaterial(), make) : grown(new THREE.MeshLambertMaterial({ vertexColors: true, side: make === 'palm' ? THREE.DoubleSide : THREE.FrontSide }), make), cap);
+      if (leafy) mesh.setColorAt(0, new THREE.Color());
+      Object.assign(mesh, { count: 0, frustumCulled: false, castShadow: leafy && !small });
+      parent.add(mesh);
+      return { make, cap, mesh, leafy };
+    });
+  }
+
+  // 依分塊資料排出作物、土堤和樹。分好幾步做，開車時才不會停頓
+  * build(key, data, origin, size, group) {
+    const list = data.areas.filter((a) => a.t);
+    if (!list.length) return;
+    const mask = maskOf(data, origin, size);
+    yield;
+    const areas = list.map((a) => ({ t: a.t, p: pairs(a.p) }));
+    const crops = areas.filter((a) => CROPS[a.t] && area(a.p) > 30);
+    if (crops.length) { const m = cropMesh(crops, origin, this.layers, mask); m.userData.layers = this.layers; group.add(m); yield; }
+    const g = yield* banks(areas.filter((a) => (a.t === 'fish' || a.t === 'pond' || a.t === 'salt') && area(a.p) > 60), origin, mask, size);
+    if (g) { const m = new THREE.Mesh(g, this.bank); m.position.set(...to3(...origin)); m.receiveShadow = true; group.add(m); }
+    yield;
+    const cells = new Map();
+    const put = (make, x, y, heading, s, tone) => {
+      const k = `${Math.floor(x / CELL)}_${Math.floor(y / CELL)}`;
+      if (!cells.has(k)) cells.set(k, { at: [(Math.floor(x / CELL) + 0.5) * CELL, (Math.floor(y / CELL) + 0.5) * CELL], list: [] });
+      cells.get(k).list.push({ make, x, y, heading, size: s, tone });
+    };
+    const random = seeded((Math.imul(origin[0] | 0, 7919) ^ Math.imul(origin[1] | 0, 104729)) >>> 1 || 1);
+    for (const { t, p } of areas) {
+      const rule = GROVES[t] ?? (t === 'salt' ? { step: 7, make: 'salt', size: [0.7, 1.1], neat: true } : null);
+      const u = along(p);
+      const n = [-u[1], u[0]];
+      if (!rule) {
+        if (t !== 'fish') continue;
+        // 每個魚塭放一到四台水車
+        const want = Math.min(4, Math.floor(area(p) / 1500));
+        const c = p.reduce((s, q) => [s[0] + q[0] / p.length, s[1] + q[1] / p.length], [0, 0]);
+        for (let i = 0; i < want; i++) { const d = (i - (want - 1) / 2) * 16; const q = [c[0] + u[0] * d, c[1] + u[1] * d]; if (within(q, p) && !mask.busy(...q)) put('wheel', ...q, Math.atan2(u[1], u[0]) + (i % 2) * Math.PI, 1, 0); }
+        continue;
+      }
+      const s = p.map((q) => [q[0] * u[0] + q[1] * u[1], q[0] * n[0] + q[1] * n[1]]);
+      const box = [0, 1].map((c) => [Math.min(...s.map((q) => q[c])), Math.max(...s.map((q) => q[c]))]);
+      const wild = rule.neat ? 0.12 : 0.8;
+      let count = 0;
+      // 對齊全地圖的格線，被分塊切開的同一片果園才接得起來
+      const first = (v) => Math.ceil(v / rule.step) * rule.step;
+      for (let a = first(box[0][0]); a < box[0][1]; a += rule.step) {
+        for (let b = first(box[1][0]); b < box[1][1]; b += rule.step) {
+          const [da, db] = [a + (random() - 0.5) * rule.step * wild, b + (random() - 0.5) * rule.step * wild];
+          const q = [u[0] * da + n[0] * db, u[1] * da + n[1] * db];
+          const [s1, tone, turn] = [random(), random(), random()];
+          if (!within(q, p) || mask.busy(...q) || (rule.make !== 'salt' && (mask.wet(...q) || mask.busy(q[0] + 2, q[1]) || mask.busy(q[0] - 2, q[1]) || mask.busy(q[0], q[1] + 2) || mask.busy(q[0], q[1] - 2)))) continue;
+          put(rule.make, ...q, turn * 6.28, rule.size[0] + s1 * (rule.size[1] - rule.size[0]), t === 'scrub' ? 0.4 + tone * 0.6 : tone);
+        }
+        if (++count % 12 === 0) yield;
+      }
+    }
+    if (cells.size) { this.tiles.set(key, [...cells.values()]); this.dirty = true; }
+  }
+
+  drop(key) { if (this.tiles.delete(key)) this.dirty = true; }
+
+  update(x, y, t) {
+    clock.value = t % 1000;
+    if (!this.dirty && this.at && Math.hypot(x - this.at[0], y - this.at[1]) < 10) return;
+    this.dirty = false;
+    this.at = [x, y];
+    const near = {};
+    for (const cells of this.tiles.values()) for (const c of cells) if (Math.hypot(c.at[0] - x, c.at[1] - y) < this.reach + CELL * 0.71) for (const o of c.list) { const d = Math.hypot(o.x - x, o.y - y); if (d < this.reach) (near[o.make] ??= []).push([d, o]); }
+    const pose = new THREE.Object3D();
+    const tint = new THREE.Color();
+    edgeAt.value = this.reach;
+    for (const { make, cap, mesh, leafy } of this.sets) {
+      let list = near[make === 'trunk' ? 'round' : make] ?? [];
+      if (list.length > cap) { list.sort((a, b) => a[0] - b[0]); list = list.slice(0, cap); if (make === 'round') edgeAt.value = Math.min(edgeAt.value, list.at(-1)[0] - 8); }
+      list.forEach(([, o], i) => {
+        pose.position.set(...to3(o.x, o.y, -0.03));
+        pose.rotation.y = o.heading;
+        pose.scale.setScalar(o.size);
+        pose.updateMatrix();
+        mesh.setMatrixAt(i, pose.matrix);
+        if (make === 'round') { const k = 0.78 + ((o.tone * 7) % 1) * 0.35; mesh.setColorAt(i, tint.setRGB(k * (0.82 + o.tone * 0.3), k, k * 0.85)); } else if (leafy) mesh.setColorAt(i, tint.setHSL(0.23 + o.tone * 0.07, 0.34 + o.tone * 0.12, 0.2 + ((o.tone * 7) % 1) * 0.09));
+      });
+      mesh.count = list.length;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (leafy) mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  // 開場先畫一次，開車途中才不會為了準備材質而停頓
+  sample(group) {
+    const p = [0, 0, 1, 0, 1, 1, 0, 1];
+    const m = cropMesh([{ t: 'rice', p: pairs(p) }], [0, 0], this.layers, { px: new Uint8ClampedArray(MASK * MASK * 4) });
+    const g = new THREE.PlaneGeometry(0.01, 0.01);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3));
+    const b = new THREE.Mesh(g, this.bank);
+    b.receiveShadow = true;
+    m.frustumCulled = b.frustumCulled = false;
+    group.add(m, b);
+    for (const { mesh, leafy } of this.sets) { mesh.count = 1; mesh.setMatrixAt(0, new THREE.Matrix4().makeScale(0.001, 0.001, 0.001)); if (leafy) mesh.instanceColor.needsUpdate = true; mesh.instanceMatrix.needsUpdate = true; }
+    this.at = null;
+    this.keep = m.material; // 留著，編譯好的程式才不會被丟掉
+    return () => { m.geometry.dispose(); for (const { mesh } of this.sets) mesh.count = 0; };
+  }
+}
+
+// 地面顏色：市區是水泥土色，越空曠草越多。數字由建置程式算好，相鄰分塊接得起來
+const [SOIL, GRASS] = [new THREE.Color(0xa39d8b), new THREE.Color(0x7d8b58)];
+export const wildAt = (data, origin, size, x, y) => {
+  if (!data.g) return 0;
+  const n = Math.sqrt(data.g.length);
+  const c = (v, o) => Math.max(0, Math.min(n - 1, Math.round(((v - o) / size + 0.5) * (n - 1))));
+  return Number(data.g[c(y, origin[1]) * n + c(x, origin[0])]) / 9;
+};
+export function groundTile(data, origin, size, y, material) {
+  if (!data.g || /^0*$/.test(data.g)) return null;
+  const n = Math.sqrt(data.g.length);
+  const [pos, color, index] = [[], [], []];
+  const c = new THREE.Color();
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    pos.push(...to3((i / (n - 1) - 0.5) * size, (j / (n - 1) - 0.5) * size, y));
+    c.copy(SOIL).lerp(GRASS, Number(data.g[j * n + i]) / 9);
+    color.push(c.r, c.g, c.b);
+    if (i && j) { const k = j * n + i; index.push(k - n - 1, k - n, k, k - n - 1, k, k - 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  g.setIndex(index);
+  const m = new THREE.Mesh(g, material);
+  m.position.set(...to3(...origin));
+  m.receiveShadow = true;
+  return m;
+}

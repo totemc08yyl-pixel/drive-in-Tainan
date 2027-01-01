@@ -130,11 +130,11 @@ export function* buildStreet({ houses, others, data, origin, small, windows, sho
 
 // ---------- 重複的物件 ----------
 const SCOOTER = [0x9fb3bd, 0xd8d4c8, 0x2c3236, 0x7d1f22, 0x2f5a73, 0xc7b38a, 0x4d6b57, 0xb9c0c4].map((c) => new THREE.Color(c));
-function foliage() {
+export function foliage(cards = 46) {
   const random = seeded(71);
   const parts = [];
   const v = new THREE.Vector3();
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < cards; i++) {
     const [a, t] = [random() * 7, Math.acos(1 - random() * 1.55)];
     v.set(Math.sin(t) * Math.cos(a), Math.cos(t), Math.sin(t) * Math.sin(a));
     const r = 0.62 + random() * 0.38;
@@ -151,12 +151,15 @@ function cageShape() {
   const face = (w, h) => new THREE.PlaneGeometry(w, h);
   return fuse([[at(face(1, 1), 0.55, 0, 0, { ry: Math.PI / 2 }), 0xffffff], [at(face(0.55, 1), 0.275, 0, 0.5), 0xffffff], [at(face(0.55, 1), 0.275, 0, -0.5), 0xffffff], [at(face(0.55, 1), 0.275, 0.5, 0, { rx: Math.PI / 2 }), 0xffffff], [at(face(0.55, 1), 0.275, -0.5, 0, { rx: Math.PI / 2 }), 0xffffff]], { uv: true });
 }
+// 葉片兩面用同一個法線
+export const softLeaf = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;'); };
+let leafMap = null;
+export const leafMaterial = () => new THREE.MeshLambertMaterial({ map: (leafMap ??= leaves()), side: THREE.DoubleSide, alphaTest: 0.42 });
 function shapes() {
   const vertex = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.05, ...o });
   const alpha = (map, o) => new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.42, ...o });
-  const leaf = alpha(leaves());
-  // 葉片兩面用同一個法線
-  leaf.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;'); };
+  const leaf = leafMaterial();
+  leaf.onBeforeCompile = softLeaf;
   const scooter = scooterParts({ detail: 0.5 });
   const legs = [];
   for (const [x, z] of [[0.42, 0.42], [0.42, -0.42], [-0.42, 0.42], [-0.42, -0.42]]) legs.push([rod([x, 0, z], [x, 0.85, z], 0.035, 5), 0x8b9194]);
