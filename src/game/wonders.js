@@ -1,4 +1,4 @@
-// 幾個開過去一定要認得出來的景點：七股鹽山、井仔腳瓦盤鹽田、關子嶺水火同源、安平樹屋。
+// 幾個開過去一定要認得出來的景點：七股鹽山、井仔腳瓦盤鹽田、關子嶺水火同源、安平樹屋、四草綠色隧道。
 // 位置和範圍來自 OpenStreetMap；高度、樓梯、石壁和牆的樣子是示意。只畫靠近的那幾個。
 import * as THREE from 'three';
 import { Obstacles, rect } from './collision.js';
@@ -12,6 +12,9 @@ const MOUND = [[-12848, 26007], [-12842, 26008], [-12835, 26005], [-12830, 26007
 const PANS = [[-12092, 37700], [-12117, 37616], [-12110, 37614], [-12129, 37532], [-12069, 37518], [-12035, 37700]];
 const SPRING = { x: 26638.5, y: 44669.5 }; // 火口朝北，對著馬路
 const RUIN = { x: -6724, y: 9233, a: 1.35, l: 34, w: 15 };
+// 四草的水道中線（在地圖的水面裡），兩岸的樹往水上靠攏；後面是停竹筏的地方和方向
+export const CANAL = [[-9217, 10926], [-9211, 10916], [-9201, 10906], [-9201.5, 10893], [-9199, 10886.5], [-9186, 10885], [-9172, 10885.5]];
+export const RAFTS = [[-9129, 10884, 0.1], [-9131, 10896, 0.3], [-9201.5, 10899, 1.6], [-9184, 10885, 0.05]];
 const MOUND_M = 20; // 鹽山約六層樓高
 
 const inside = ([x, y], p) => { let hit = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) hit = !hit; return hit; };
@@ -179,6 +182,29 @@ function ruin() {
   return { parts, walls, trees };
 }
 
+// 膠筏：一排塑膠管、兩排長椅、綠色的遮陽棚
+function raft() {
+  const parts = [];
+  for (let i = 0; i < 9; i++) parts.push([rod([-4.6, 0.1, -1.2 + i * 0.3], [4.3, 0.1, -1.2 + i * 0.3], 0.13, 7), i % 2 ? 0xd7ddd6 : 0xc5cdc8], [rod([4.3, 0.1, -1.2 + i * 0.3], [5.2, 0.5, -1.2 + i * 0.3], 0.13, 7), 0x3f7a5a]);
+  parts.push([at(new THREE.BoxGeometry(8.4, 0.05, 2.3), -0.2, 0.26, 0), 0x9a7a52]);
+  for (const z of [-0.8, 0.8]) { parts.push([at(new THREE.BoxGeometry(6.6, 0.06, 0.4), 0, 0.66, z), 0xb98f5c]); for (const x of [-3, -1, 1, 3]) parts.push([at(new THREE.BoxGeometry(0.08, 0.4, 0.34), x, 0.46, z), 0x8d9497]); for (let k = 0; k < 7; k++) parts.push([at(new THREE.BoxGeometry(0.34, 0.42, 0.12), -2.8 + k * 0.93, 0.9, z * 1.18), 0xe8792b]); }
+  for (const x of [-3.6, 0, 3.6]) for (const z of [-1.1, 1.1]) parts.push([rod([x, 0.2, z], [x, 2.25, z], 0.03, 5), 0xb8bec0]);
+  for (const s of [1, -1]) parts.push([at(new THREE.BoxGeometry(7.8, 0.05, 1.36), 0, 2.4, s * 0.64, { rx: s * 0.24 }), 0x2f7f5c]);
+  return parts;
+}
+// 兩岸每隔幾公尺一棵，往水道中間斜
+export function canalTrees() {
+  const random = seeded(97);
+  const out = [];
+  for (let i = 1; i < CANAL.length; i++) {
+    const [a, b] = [CANAL[i - 1], CANAL[i]];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    for (let s = 1.5; s < len; s += 4.2) for (const side of [1, -1]) { const d = 6.1 + random() * 0.9; out.push({ x: a[0] + u[0] * s - u[1] * d * side, y: a[1] + u[1] * s + u[0] * d * side, lean: [u[1] * side, -u[0] * side], size: 1.3 + random() * 0.4 }); }
+  }
+  return out.filter((t) => CANAL.every((a, i) => { if (!i) return true; const b = CANAL[i - 1]; const d = [b[0] - a[0], b[1] - a[1]]; const k = Math.max(0, Math.min(1, ((t.x - a[0]) * d[0] + (t.y - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2))); return Math.hypot(a[0] + d[0] * k - t.x, a[1] + d[1] * k - t.y) > 5.5; }));
+}
+
 export class Wonders {
   constructor(parent, { small = false, sight = 650 } = {}) {
     Object.assign(this, { parent, small, live: new Map(), time: { value: 0 }, sight });
@@ -189,6 +215,7 @@ export class Wonders {
       { id: 'spring', ...SPRING, r: sight + 20, make: () => this.#spring() },
       { id: 'ruin', x: RUIN.x, y: RUIN.y, r: sight + 30, make: () => this.#ruin() },
     ];
+    this.list.push({ id: 'canal', x: -9170, y: 10895, r: sight, make: () => this.#canal() });
     // 會撞到的外框，依分塊分好
     this.walls = new Map();
     const add = (shape, kind) => { for (const key of new Set(shape.map(([x, y]) => `${Math.floor(x / 500)}_${Math.floor(y / 500)}`))) { if (!this.walls.has(key)) this.walls.set(key, new Obstacles()); this.walls.get(key).add(shape, { kind }); } };
@@ -247,6 +274,25 @@ export class Wonders {
     flames.forEach(([x, y, z, s], i) => [0, 1].forEach((k) => { pose.position.set(x, y, z); pose.rotation.y = k * 1.57 + i; pose.scale.setScalar(s); pose.updateMatrix(); fire.setMatrixAt(i * 2 + k, pose.matrix); }));
     fire.renderOrder = 3; fire.frustumCulled = false;
     group.add(fire);
+    return group;
+  }
+
+  #canal() {
+    const [cx, cy] = [-9170, 10895];
+    const group = new THREE.Group();
+    group.position.set(...to3(cx, cy, 0));
+    const boats = new THREE.InstancedMesh(fuse(raft()), this.#solid(), RAFTS.length);
+    const pose = new THREE.Object3D();
+    RAFTS.forEach(([x, y, a], i) => { pose.position.set(...to3(x - cx, y - cy, 0)); pose.rotation.set(0, a, 0); pose.updateMatrix(); boats.setMatrixAt(i, pose.matrix); });
+    const list = canalTrees();
+    const trees = new THREE.InstancedMesh(parkTree('banyan'), petalMaterial(), list.length);
+    const up = new THREE.Vector3(0, 1, 0);
+    list.forEach((t, i) => {
+      pose.position.set(...to3(t.x - cx, t.y - cy, -0.1));
+      pose.quaternion.setFromUnitVectors(up, new THREE.Vector3(...to3(t.lean[0] * 0.5, t.lean[1] * 0.5, 1)).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(up, i * 2.1));
+      pose.scale.setScalar(t.size); pose.updateMatrix(); trees.setMatrixAt(i, pose.matrix);
+    });
+    for (const m of [boats, trees]) { m.castShadow = !this.small; m.frustumCulled = false; group.add(m); }
     return group;
   }
 

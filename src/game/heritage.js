@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { PANELS } from './facades.js';
 import { FRONT_M, gap2 } from './houses.js';
+import { MUSEUMS, museums } from './museums.js';
 import { seeded } from './textures.js';
 
 const C = Object.fromEntries(Object.entries({
@@ -27,6 +28,7 @@ const SPECIAL = {
 const TEMPLE = /(宮|廟|殿|祠|寺|壇|府|堂|庵|書院)$/;
 const NOT_TEMPLE = /(學堂|禮堂|教堂|食堂|講堂|懷恩堂|天主堂|公會堂|武德殿|中山堂|紀念堂)$/;
 export function heritageOf(b) {
+  if (MUSEUMS[b.id]) return MUSEUMS[b.id];
   if (SPECIAL[b.id]) return SPECIAL[b.id];
   if (['temple', 'religious', 'gatehouse', 'yes'].includes(b.k) && /(牌坊|牌樓|山門|大成門|大成坊|禮門|義路|泮宮)$/.test(b.n ?? '')) return 'arch';
   const sect = ['temple', 'religious', 'shrine'].includes(b.k);
@@ -155,7 +157,7 @@ export function build(b, { roads, out, add }) {
       quad(out.paint, [P(f, a0, thick(s0), at(s0) + 0.42 * size), P(f, a1, thick(s1), at(s1) + 0.42 * size), P(f, a1, -thick(s1), at(s1) + 0.42 * size), P(f, a0, -thick(s0), at(s0) + 0.42 * size)], tiles, [[0, 0], [0.3, 0], [0.3, 0.1], [0, 0.1]], [0, 0, 1]);
     }
   };
-  const plaque = (f, a, d, h, wide, tone = 'temple') => { if (b.name) add('plaque', P(f, a, d, h), heading, { text: `${tone}:${b.name}`, wide, rank: 0 }); };
+  const plaque = (f, a, d, h, wide, tone = 'temple', turn = heading) => { if (b.name) add('plaque', P(f, a, d, h), turn, { text: `${tone}:${b.name}`, wide, rank: 0 }); };
   const apron = () => { if (side.gap < 30 && side.gap > 0.6) quad(out.paint, [P(whole, -side.L / 2, side.W / 2, -0.02), P(whole, side.L / 2, side.W / 2, -0.02), P(whole, side.L / 2, side.W / 2 + side.gap, -0.02), P(whole, -side.L / 2, side.W / 2 + side.gap, -0.02)], C.stone, [[0, 0], [side.L / 3, 0], [side.L / 3, side.gap / 3], [0, side.gap / 3]], [0, 0, 1]); };
 
   // ---------- 一座殿 ----------
@@ -367,7 +369,7 @@ export function build(b, { roads, out, add }) {
       plaque(f, 0, f.W / 2 + 0.2, 3.6, 6, 'plain0');
     },
   };
-  make[b.make]();
+  (make[b.make] ?? museums({ b, p, whole, out, block, quad, prism, cap, openings, inset, roof, P, plaque })[b.make])();
   // 夜裡的投射燈：廟只照正面，地標四面都照
   const flood = (f, a, d) => add('flood', P(f, a, d, 0), 0, { rank: 0 });
   flood(whole, 0, whole.W / 2 + 3);
