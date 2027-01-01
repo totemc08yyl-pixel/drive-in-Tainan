@@ -26,6 +26,7 @@ export function* weeds(data, mask, [cx, cy], size, wild) {
   const close = ([x, y], p) => { let [a, b, c, d] = [1e9, 1e9, -1e9, -1e9]; for (const q of p) { a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); d = Math.max(d, q[1]); } return Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - d)) < YARD; };
   const out = [];
   let n = 0;
+  let tried = 0;
   for (const r of data.roads) {
     if (r.z) continue;
     const pts = pairs(r.p);
@@ -35,7 +36,7 @@ export function* weeds(data, mask, [cx, cy], size, wild) {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (len < 1) continue;
       const u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
-      for (let s = random() * STEP; s < len; s += STEP) for (const side of [1, -1, 1, -1, 1, -1]) {
+      for (let s = random() * STEP; s < len; s += STEP) { if (++tried % 30 === 0) yield; for (const side of [1, -1, 1, -1, 1, -1]) {
         const [off, big, tone, luck] = [random(), random(), random(), random()];
         const d = side * (from + off ** 1.5 * 17);
         const [x, y] = [a[0] + u[0] * (s + big) - u[1] * d, a[1] + u[1] * (s + big) + u[0] * d];
@@ -45,7 +46,7 @@ export function* weeds(data, mask, [cx, cy], size, wild) {
         const yard = (k) => { const p = [x - u[1] * Math.sign(d) * k, y + u[0] * Math.sign(d) * k]; return homes.at(p).some((h) => odd(...p, h)); };
         if ([2, 4, 7, 10, 13, 16, 18].some(yard)) continue;
         out.push([x, y, 0.5 + big * big * 0.95, tone]);
-      }
+      } }
     }
     if (++n % 3 === 0) yield;
   }

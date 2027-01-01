@@ -1,7 +1,7 @@
 // 台南街景：全部路段的街屋、電線桿、路燈、行道樹和停放的機車。街屋的外觀在 houses.js。
 // 位置和樣式是示意，不是實景。
 import * as THREE from 'three';
-import { bars, cement, corrugated, leaves, panels, rooftiles, signs, tileWall } from './facades.js';
+import { bars, cement, corrugated, hedge, leaves, panels, rooftiles, signs, tileWall } from './facades.js';
 import { to3 } from './geometry.js';
 import { build } from './heritage.js';
 import { dress, FRONT_M, gap2, Grid, Quads } from './houses.js';
@@ -10,6 +10,7 @@ import { pairs, tileKey } from './tiles.js';
 import { civicShapes } from './civic-shapes.js';
 import { parkShapes } from './parks.js';
 import { dogShape } from './animals-scene.js';
+import { campusWalls } from './campus.js';
 import { FENCE_H, faces } from './vacant.js';
 import { vacantShapes } from './vacant-shapes.js';
 import { roadsideShapes } from './roadside-shapes.js';
@@ -38,6 +39,8 @@ export function streetLooks(small) {
     sign: glowing(finish.add(new THREE.MeshStandardMaterial({ map: signs(wide), vertexColors: true, roughness: 0.35, metalness: 0 }), 0.35), 'sign', 'totalEmissiveRadiance += diffuseColor.rgb * signGlow;'),
     paint: own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 })),
     roof: own(new THREE.MeshStandardMaterial({ map: rooftiles(), vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide })),
+    rail: new THREE.MeshLambertMaterial({ map: bars(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.35 }),
+    hedge: own(new THREE.MeshLambertMaterial({ map: hedge(), vertexColors: true })),
     wire: new THREE.LineBasicMaterial({ color: 0x23272a }),
   };
   // 遠到看不見電線桿時，電線也不畫，才不會浮在空中
@@ -146,10 +149,10 @@ function wireMesh(wires, origin, material) {
 
 // 建一個分塊的街景：houses 是要做成街屋的建物，others 是維持原樣、只需要避開的外框。
 // 逐一交出網格，最後回傳要重複擺放的物件；分段執行，開車時才不會卡
-export function* buildStreet({ houses, others, data, origin, fences = [], small, windows, show }) {
+export function* buildStreet({ houses, others, data, origin, fences = [], campus = null, small, windows, show }) {
   const look = streetLooks(small);
   // 分成四個角落，看不到或照不到影子的角落就不用畫
-  const corners = [0, 1, 2, 3].map(() => Object.fromEntries(['tile', 'cement', 'panel', 'sheet', 'sign', 'roof', 'paint', 'window'].map((k) => [k, new Quads(origin, 256)])));
+  const corners = [0, 1, 2, 3].map(() => Object.fromEntries(['tile', 'cement', 'panel', 'sheet', 'sign', 'roof', 'paint', 'window', 'rail', 'hedge'].map((k) => [k, new Quads(origin, 256)])));
   const cornerOf = (p) => corners[(p[0] > origin[0] ? 1 : 0) + (p[1] > origin[1] ? 2 : 0)];
   const props = [];
   const add = (kind, p, heading, { turn = 0, ...options } = {}) => props.push({ kind, p, heading: heading + turn, ...options });
@@ -173,6 +176,7 @@ export function* buildStreet({ houses, others, data, origin, fences = [], small,
     for (const d of [0.05, -0.05]) for (const h of [0.35, FENCE_H - 0.12]) plate(h, h + 0.07, d, STEEL, out.paint, 1);
   }
   yield;
+  yield* campusWalls(campus, cornerOf);
   const wires = [];
   // 電線桿、路燈、路樹要先排好，小東西才能避開
   const fixed = [];

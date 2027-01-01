@@ -188,6 +188,18 @@ export function leaves() {
   }, false);
 }
 // 鐵窗的欄杆，透明底
+// 綠籬：密密的小葉子，深淺不一
+export function hedge() {
+  return canvasTexture(256, 256, (g) => {
+    const random = seeded(97);
+    g.fillStyle = '#7d8472'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2600; i++) {
+      const [x, y, v] = [random() * 256, random() * 256, 120 + random() * 135];
+      g.fillStyle = `rgb(${v * 0.97},${v},${v * 0.9})`;
+      for (const [dx, dy] of [[0, 0], [256, 0], [-256, 0], [0, 256], [0, -256]]) { g.beginPath(); g.ellipse(x + dx, y + dy, 5.5, 2.8, random() * 3.1, 0, 7); g.fill(); }
+    }
+  });
+}
 export function bars() {
   return canvasTexture(128, 128, (g) => {
     g.fillStyle = '#d6dadb';

@@ -13,6 +13,7 @@ import { parkGround, parkProps } from './parks.js';
 import { parkedAt, parkedObstacles, parkedProps, underCar } from './parked.js';
 import { dogSpots, egretSpots } from './animals.js';
 import { Animals } from './animals-scene.js';
+import { Campus, campusObstacles } from './campus.js';
 import { boardProps, byFence, vacantLots, vacantObstacles } from './vacant.js';
 import { covers, parkObstacles, placeObstacles } from './places.js';
 import { placeGround, placeProps } from './places-scene.js';
@@ -153,7 +154,9 @@ export class World {
       const walls = this.freeways?.[key]?.w;
       data.free = corridor(this.freeways?.[key]);
       const park = this.parks?.[key];
-      data.trees = park?.t;
+      const school = this.campus?.[key];
+      data.trees = school?.t ? [...(park?.t ?? []), ...school.t] : park?.t;
+      if (school?.w) this.city.set(`${key}s`, campusObstacles(school));
       data.paved = places ? (x, y) => covers(places, [x, y]) : null;
       if (places || rails || walls || park) this.city.set(`${key}p`, placeObstacles(places ?? [], [...(rails ?? []), ...(walls ?? [])], parkObstacles(park)));
       this.city.set(`${key}h`, this.hills.walls(west, south, this.info.tile));
@@ -173,6 +176,7 @@ export class World {
     this.city.remove(key);
     this.city.remove(`${key}p`);
     this.city.remove(`${key}c`);
+    this.city.remove(`${key}s`);
     this.city.remove(`${key}v`);
     this.city.remove(`${key}h`);
     this.city.remove(`${key}t`);
@@ -265,25 +269,30 @@ export class World {
     // 停在門口和空地的汽車。先排好，雜草和機車才能避開
     const stop = spots.map((s) => ({ x: s.x, y: s.y, r: 10 }));
     const lots = data.paved;
+    const school = new Campus(this.campus?.[key]);
     const track = (x, y) => this.tracks?.onTrack(x, y);
     const keep = [...stop, ...(this.stops?.around(...origin, this.info.tile).map((s) => ({ x: s.x, y: s.y, r: 8 })) ?? [])];
-    const taken = (x, y) => lots?.(x, y) || track(x, y) || this.hills.height(x, y) > 0.05;
+    const taken = (x, y) => lots?.(x, y) || track(x, y) || school.near([x, y], 0.8) || this.hills.height(x, y) > 0.05;
     // 空地的圍籬和看板，只在市區和城郊
-    const vacant = rural0 < 6 ? yield* vacantLots(data, origin, this.info.tile, { keep, taken }) : { fences: [], boards: [] };
+    const vacant = rural0 < 6 ? yield* vacantLots(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || school.inside([x, y]) }) : { fences: [], boards: [] };
     const cars = yield* parkedAt(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || byFence(vacant, [x, y], 0.4) });
     if (this.tiles.get(key) !== entry) return;
     this.city.set(`${key}c`, parkedObstacles(cars));
     this.city.set(`${key}v`, vacantObstacles(vacant));
-    data.paved = (x, y) => lots?.(x, y) || track(x, y) || underCar(cars, [x, y]) || byFence(vacant, [x, y], 0.3);
+    data.paved = (x, y) => lots?.(x, y) || track(x, y) || underCar(cars, [x, y]) || byFence(vacant, [x, y], 0.3) || school.near([x, y], 0.35) || school.inside([x, y]);
     yield* this.land.build(key, data, origin, this.info.tile, group);
     if (this.tiles.get(key) !== entry) { this.land.drop(key); return; }
-    const props = yield* buildStreet({ houses, others, data, origin, fences: vacant.fences, small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
+    const props = yield* buildStreet({ houses, others, data, origin, fences: vacant.fences, campus: this.campus?.[key], small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
     // 站牌旁邊不種樹、不停機車
     yield;
-    const open = props.filter((p) => !(SMALL.has(p.kind) && underCar(cars, p.p, 0.8)) && (p.kind !== 'tree' && p.kind !== 'scooter') || !this.stops?.around(p.p[0], p.p[1], p.kind === 'tree' ? 7 : 5).length && !covers(places, p.p));
-    open.push(...parkProps(this.parks?.[key]), ...placeProps(places), ...parkedProps(cars), ...boardProps(vacant), ...dogSpots(data, (p) => underCar(cars, p, 1) || data.paved(...p) || props.some((q) => (q.kind === 'scooter' || q.kind === 'pots') && Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 1.5)).map(([x, y, a, color]) => ({ kind: 'dog', p: [x, y, -0.03], heading: a, rank: 0, color })), ...freewaySigns(this.freeways?.[key]));
+    const open = [];
+    for (const [n, p] of props.entries()) { if (n % 60 === 59) yield; if (!(SMALL.has(p.kind) && underCar(cars, p.p, 0.8)) && (p.kind !== 'tree' && p.kind !== 'scooter') || !this.stops?.around(p.p[0], p.p[1], p.kind === 'tree' ? 7 : 5).length && !covers(places, p.p)) open.push(p); }
     yield;
-    if (this.tiles.get(key) === entry) { this.props.set(key, open); this.animals.egrets.set(key, egretSpots(data, origin, this.info.tile, (x, y) => track(x, y) || this.hills.height(x, y) > 0.05)); }
+    const near = props.filter((q) => q.kind === 'scooter' || q.kind === 'pots');
+    const dogs = yield* dogSpots(data, (p) => underCar(cars, p, 1) || data.paved(...p) || near.some((q) => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 1.5));
+    open.push(...parkProps(this.parks?.[key]), ...placeProps(places), ...parkedProps(cars), ...boardProps(vacant), ...dogs.map(([x, y, a, color]) => ({ kind: 'dog', p: [x, y, -0.03], heading: a, rank: 0, color })), ...freewaySigns(this.freeways?.[key]));
+    yield;
+    if (this.tiles.get(key) === entry) { this.props.set(key, open); yield; this.animals.egrets.set(key, egretSpots(data, origin, this.info.tile, (x, y) => track(x, y) || this.hills.height(x, y) > 0.05)); }
     if (this.rails?.[key]) group.add(railMesh(this.rails[key], origin, look.concrete));
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));
     entry.state = 'done';

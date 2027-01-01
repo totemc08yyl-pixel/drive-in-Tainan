@@ -44,12 +44,17 @@ export function egretSpots(data, [cx, cy], size, taken = () => false) {
 }
 
 // 趴在門口的狗：[x, y, 面向, 毛色]。貼著店面的角落，不在人行道中間
-export function dogSpots(data, blocked = () => false) {
+export function* dogSpots(data, blocked = () => false) {
   const segs = new Grid();
   for (const r of data.roads) { const p = pairs(r.p); const far = r.l * 1.5 + 0.5 + 2.8; for (let i = 1; i < p.length; i++) segs.add([p[i - 1], p[i]], { a: p[i - 1], b: p[i], far }, far); }
+  yield;
   const homes = data.filler.map((b) => pairs(b.p));
+  const near = new Grid();
+  for (const p of homes) near.add(p, p);
+  yield;
   const out = [];
   for (const [n, p] of homes.entries()) {
+    if (n % 40 === 39) yield;
     const random = seeded(Math.round(Math.abs(p[0][0] * 17 + p[0][1] * 41)) + 23);
     random();
     if (random() > 0.07) continue;
@@ -59,7 +64,7 @@ export function dogSpots(data, blocked = () => false) {
     const k = (c[0] - b[0]) * u[1] - (c[1] - b[1]) * u[0] > 0 ? -1 : 1; // 朝外的一邊
     const s = len * (0.3 + random() * 0.4);
     const spot = [a[0] + u[0] * s + u[1] * k * 0.55, a[1] + u[1] * s - u[0] * k * 0.55];
-    if (segs.at(spot).some((e) => gap2(spot, e.a, e.b) < e.far ** 2) || blocked(spot) || homes.some((h, i) => i !== n && within(spot, h))) continue;
+    if (segs.at(spot).some((e) => gap2(spot, e.a, e.b) < e.far ** 2) || blocked(spot) || near.at(spot).some((h) => h !== p && within(spot, h))) continue;
     out.push([...spot, Math.atan2(u[1], u[0]) + (random() < 0.5 ? Math.PI : 0) + (random() - 0.5) * 0.5, Math.floor(random() * 4)]);
   }
   return out;
