@@ -207,7 +207,9 @@ export class World {
     yield* this.land.build(key, data, origin, this.info.tile, group);
     if (this.tiles.get(key) !== entry) { this.land.drop(key); return; }
     const props = yield* buildStreet({ houses, others, data, origin, small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
-    if (this.tiles.get(key) === entry) this.props.set(key, props);
+    // 站牌旁邊不種樹、不停機車
+    const open = props.filter((p) => (p.kind !== 'tree' && p.kind !== 'scooter') || !this.stops?.around(p.p[0], p.p[1], p.kind === 'tree' ? 7 : 5).length);
+    if (this.tiles.get(key) === entry) this.props.set(key, open);
     if (data.sides.length) group.add(bridgeSides(data, origin, look.concrete));
     entry.state = 'done';
   }

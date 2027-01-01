@@ -1,5 +1,6 @@
 // 少量車流：沿車道行駛、守速限、停紅燈、跟車保持距離，不超車。只在玩家附近出現。只算狀態，不碰畫面。
 import { capAhead } from './autopilot.js';
+import { BUS, DWELL_S } from './buses.js';
 import { CAR, MOTO } from './physics.js';
 import { RANK } from './roadnet.js';
 import { lightAt } from './signals.js';
@@ -30,7 +31,7 @@ export function gapAhead(path, s, me, others, reach, margin = 0.5) {
     const p = path.at(s + d);
     // 用一小段車身寬的方塊沿路徑掃過去
     for (const o of close) {
-      if (Math.abs(o.x - p.x) + Math.abs(o.y - p.y) > 9 || !overlaps(p, SCAN, me.spec.width + margin, o, o.spec.length, o.spec.width)) continue;
+      if (Math.abs(o.x - p.x) + Math.abs(o.y - p.y) > Math.max(9, o.spec.length + 4) || !overlaps(p, SCAN, me.spec.width + margin, o, o.spec.length, o.spec.width)) continue;
       // 後面的車不算
       if ((o.x - me.x) * Math.cos(me.heading) + (o.y - me.y) * Math.sin(me.heading) < 0) continue;
       return { gap: Math.max(0, d - front - SCAN / 2), speed: o.speed * Math.cos(o.heading - p.heading), other: o };
@@ -40,22 +41,25 @@ export function gapAhead(path, s, me, others, reach, margin = 0.5) {
 }
 
 export class Traffic {
-  constructor(net, { count = 15, reach = 330, random = Math.random } = {}) {
-    Object.assign(this, { net, count, reach, random, cars: [], wait: 0, ids: 0 });
+  constructor(net, { count = 15, reach = 330, random = Math.random, stops = null, buses = 2 } = {}) {
+    // stops 是公車站牌；有給的話，車流裡會有幾輛公車
+    Object.assign(this, { net, count, reach, random, stops, buses, cars: [], wait: 0, ids: 0 });
   }
 
   clear() { this.cars = []; }
   // 玩家被放到新位置時，把那裡的車移開
   clearNear(x, y, r = 14) { this.cars = this.cars.filter((c) => Math.hypot(c.x - x, c.y - y) > r); }
 
-  #fits(e) {
+  #fits(e, bus = false) {
     const w = this.net.ways[e.way];
+    // 公車只走大一點的路
+    if (bus && (RANK[w.highway.replace('_link', '')] < 3 || w.widthM < 7)) return false;
     // 單線雙向的巷子會車困難，車流不走
     return this.net.routable(e) && RANK[w.highway.replace('_link', '')] >= 2 && !(w.lanes === 1 && !w.oneway);
   }
 
   // 沿著道路隨機往前排路線。多車道道路上，外側車道不左轉、內側車道只直行
-  #wander(list, metres, lane) {
+  #wander(list, metres, lane, bus = false) {
     const { net } = this;
     let left = metres;
     while (left > 0) {
@@ -65,7 +69,7 @@ export class Traffic {
       const all = net.out[e.to].filter((j) => {
         const b = net.edges[j];
         const turn = wrap(b.angle - e.angle);
-        return this.#fits(b) && net.allowed(e, b) && Math.abs(turn) < 1.9 && !(turn > 0.6 && own > 1) && !list.includes(j);
+        return this.#fits(b, bus) && net.allowed(e, b) && Math.abs(turn) < 1.9 && !(turn > 0.6 && own > 1) && !list.includes(j);
       }).map((j) => { const turn = Math.abs(wrap(net.edges[j].angle - e.angle)); return { j, turn, k: (turn < 0.6 ? 5 : 1) * (net.edges[j].way === e.way ? 2 : 1) }; });
       const straight = lane && own > 1 ? all.filter((o) => o.turn < 0.6) : all;
       const options = straight.length ? straight : all;
@@ -84,6 +88,7 @@ export class Traffic {
     const { s, d } = path.nearest(x, y);
     if (car.path && d > 1) return false; // 接不順就不換
     Object.assign(car, { list, leg, path, s, gate: null });
+    if (car.bus) car.visits = this.stops.along(path, leg).filter((v) => !car.served.has(v.stop) && v.s > s + 12);
     return true;
   }
 
@@ -95,12 +100,19 @@ export class Traffic {
     const r = near + this.random() * (this.reach - 20 - near);
     const at = net.locate(player.x + Math.cos(a) * r, player.y + Math.sin(a) * r, this.random() * Math.PI * 2, 0, 60);
     if (!at || !this.#fits(net.edges[at.id])) return;
-    const moto = this.random() < 0.4;
+    const bus = this.stops && this.cars.filter((c) => c.bus).length < this.buses && this.random() < 0.4 && this.#fits(net.edges[at.id], true);
+    const moto = !bus && this.random() < 0.4;
     const p = net.xy(net.edges[at.id].from);
     const e = net.edges[at.id];
     const [x, y] = [p[0] + Math.cos(e.angle) * at.along, p[1] + Math.sin(e.angle) * at.along];
-    const car = { id: this.ids++, moto, spec: moto ? MOTO : CAR, lane: !moto && this.random() < 0.5 ? 1 : 0, color: this.random(), speed: 0, stuck: 0, side: null, braking: false, why: null, look: 0, hold: false };
-    if (!this.#route(car, this.#wander([at.id], ROUTE_M, car.lane), x, y)) return;
+    const car = { id: this.ids++, moto, spec: bus ? BUS : moto ? MOTO : CAR, lane: !bus && !moto && this.random() < 0.5 ? 1 : 0, color: this.random(), speed: 0, stuck: 0, side: null, braking: false, why: null, look: 0, hold: false, ...(bus ? { bus: true, served: new Set(), dwell: 0, out: 0 } : {}) };
+    if (!this.#route(car, this.#wander([at.id], ROUTE_M, car.lane, bus), x, y)) return;
+    if (bus) {
+      // 只在真的有公車站的路上出現；路線號碼用前方那一站的真實路線
+      const first = car.visits.find((v) => v.stop.r.length);
+      if (!first) return;
+      car.route = this.stops.routes[first.stop.r[Math.floor(this.random() * first.stop.r.length)]];
+    }
     const here = car.path.toRoute(car.s);
     // 不在路口裡或停止線前後出現
     if (car.path.cum.at(-1) - car.s < 80 || car.leg.spans.some((j) => here > j.nearM - 12 && here < j.farM + 8)) return;
@@ -108,7 +120,7 @@ export class Traffic {
     const light = car.leg.signals.find((g) => g.stopM > here);
     if (light && light.stopM - here < 45 && lightAt(light, clock) !== 'green') return;
     this.#pose(car, true);
-    if (Math.hypot(car.x - player.x, car.y - player.y) < near - 10 || this.cars.some((o) => Math.hypot(o.x - car.x, o.y - car.y) < 16)) return;
+    if (Math.hypot(car.x - player.x, car.y - player.y) < near - 10 || this.cars.some((o) => Math.hypot(o.x - car.x, o.y - car.y) < (bus || o.bus ? 22 : 16))) return;
     car.speed = car.leg.track.segmentAt(here).maxspeed.value / 3.6 * 0.6;
     this.cars.push(car);
   }
@@ -150,7 +162,7 @@ export class Traffic {
       const i = Math.max(0, leg.track.cum.findIndex((c) => c > here) - 1);
       const list = car.list.slice(Math.max(0, i - 2));
       const before = list.length;
-      this.#wander(list, ROUTE_M, car.lane);
+      this.#wander(list, ROUTE_M, car.lane, car.bus);
       if (list.length === before || !this.#route(car, list, path.at(car.s).x, path.at(car.s).y)) car.last = true;
       return;
     }
@@ -170,6 +182,14 @@ export class Traffic {
     }
     const front = gapAhead(path, car.s, car, this.people.length || this.gates ? [...all, ...this.people, ...(this.gates?.(car) ?? [])] : all, Math.min(42, 10 + v * 3));
     if (front) { const a = keep(front.gap, Math.max(0, front.speed)); if (a < push) { push = a; why = Math.cos(front.other.heading - car.heading) > 0.4 ? 'follow' : 'yield'; } }
+    // 公車靠站：停好、開門等幾秒再走
+    const visit = car.bus ? car.visits[0] : null;
+    if (car.out > 0) car.out -= dt;
+    if (visit && visit.s - car.s < 60) {
+      const gap = visit.s - car.s;
+      if (gap < 2.5 && v < 0.3) { car.dwell += dt; push = -3; why = 'stop'; } else { const a = keep(gap + 0.6, 0); if (a < push) { push = a; if (gap < 4) why = 'stop'; } }
+      if (car.dwell > DWELL_S || gap < -3) { car.served.add(visit.stop); car.visits.shift(); car.dwell = 0; car.out = 3; }
+    }
     // 玩家打燈要切過來，而且車身在前面，就讓他先走
     if (this.playerSide && Math.cos(player.heading - car.heading) > 0.8 && Math.abs((player.z ?? 0) - car.z) < 2.5) {
       const [dx, dy] = [player.x - car.x, player.y - car.y];
@@ -190,16 +210,16 @@ export class Traffic {
     if (car.speed < 0.05 && push < 0) car.speed = 0;
     car.braking = push < -0.6 || car.speed === 0;
     // 卡太久就離開，不會一直擋路
-    car.stuck = car.speed < 0.2 && why !== 'light' && !front?.other.barrier ? car.stuck + dt : 0;
+    car.stuck = car.speed < 0.2 && why !== 'light' && why !== 'stop' && !front?.other.barrier ? car.stuck + dt : 0;
     if (car.stuck > (why === 'follow' ? 70 : 15)) { car.gone = true; return; }
 
     const before = { s: car.s, rear: car.rear, x: car.x, y: car.y, z: car.z, heading: car.heading };
     car.s += car.speed * dt;
     this.#pose(car);
-    const bump = (o) => o !== car && Math.abs(car.x - o.x) + Math.abs(car.y - o.y) < 12 && Math.abs(car.z - (o.z ?? 0)) < 2 && overlaps(car, spec.length, spec.width, o, o.spec.length, o.spec.width);
+    const bump = (o) => o !== car && Math.abs(car.x - o.x) + Math.abs(car.y - o.y) < 12 + (car.bus || o.bus ? 7 : 0) && Math.abs(car.z - (o.z ?? 0)) < 2 && overlaps(car, spec.length, spec.width, o, o.spec.length, o.spec.width);
     if (all.some(bump) || this.people.some(bump)) Object.assign(car, before, { speed: 0 });
     const turn = leg.steps.find((t) => t.atM > here - 6 && t.atM < here + 32);
-    car.side = turn && (turn.type === 'left' || turn.type === 'right') ? turn.type : null;
+    car.side = turn && (turn.type === 'left' || turn.type === 'right') ? turn.type : car.out > 0 ? 'left' : car.bus && car.visits[0]?.s - car.s < 32 ? 'right' : null;
   }
 
   // 路口裡會不會和別的車搶道，而且該讓對方先走
@@ -217,13 +237,13 @@ export class Traffic {
     const mid = pts[pts.length >> 1];
     for (const o of all) {
       if (o === car || Math.abs((o.z ?? 0) - car.z) > 2.5 || Math.hypot(o.x - mid.x, o.y - mid.y) > 55 || Math.cos(o.heading - car.heading) > 0.7) continue;
-      if (Math.abs(o.speed) < 0.5 && (o === player || o.why === 'light' || o.why === 'gate')) continue; // 對方也停著等
+      if (Math.abs(o.speed) < 0.5 && (o === player || o.why === 'light' || o.why === 'gate' || o.why === 'stop')) continue; // 對方也停著等
       for (const { x, y, d } of this.#comingWay(o, player)) {
         const near = (o.spec.width + car.spec.width) / 2 + 0.7;
         const hit = pts.find((p) => Math.hypot(p.x - x, p.y - y) < near);
         if (!hit) continue;
-        const theirs = Math.max(0, d - 4) / Math.max(Math.abs(o.speed), 1.5);
-        const mine = (room + hit.q - pts[0].q + 4) / Math.max(car.speed, 4);
+        const theirs = Math.max(0, d - (o.bus ? 7 : 4)) / Math.max(Math.abs(o.speed), 1.5);
+        const mine = (room + hit.q - pts[0].q + (car.bus ? 10 : 4)) / Math.max(car.speed, car.bus ? 3 : 4);
         const ahead = o === player || d < 14 || (o.gate && (o.gate.first > first || (o.gate.first === first && o.id < car.id)));
         if (ahead && o.why !== 'light' && theirs < mine + 1.5) return true;
         break;
@@ -248,8 +268,8 @@ export class Traffic {
   // 玩家的碰撞檢查，介面和 Obstacles 相同
   hitBox(pose, length, width) {
     for (const c of this.cars) {
-      if (Math.abs(c.x - pose.x) + Math.abs(c.y - pose.y) > 12 || Math.abs(c.z - (pose.z ?? 0)) > 2) continue;
-      if (overlaps(pose, length, width, c, c.spec.length, c.spec.width)) return { kind: c.moto ? 'moto' : 'car' };
+      if (Math.abs(c.x - pose.x) + Math.abs(c.y - pose.y) > (c.bus ? 19 : 12) || Math.abs(c.z - (pose.z ?? 0)) > 2) continue;
+      if (overlaps(pose, length, width, c, c.spec.length, c.spec.width)) return { kind: c.bus ? 'bus' : c.moto ? 'moto' : 'car' };
     }
     return null;
   }

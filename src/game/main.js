@@ -12,6 +12,8 @@ import { createMinimap } from './minimap.js';
 import { LampMap, light, moodOf, MOODS, rainy, savedTime, saveTime, savedWeather, saveWeather } from './mood.js';
 import { createMotoModel } from './moto-model.js';
 import { distanceText } from './navigator.js';
+import { BusScene } from './bus-scene.js';
+import { BusStops } from './buses.js';
 import { Rail } from './trains.js';
 import { RailScene } from './rail-scene.js';
 import { Pedestrians } from './pedestrians.js';
@@ -46,7 +48,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail'].map(load));
+  const [info, graph, { stops }, railData, busData] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -89,8 +91,11 @@ async function start() {
   const roadSigns = new RoadSigns(net, renderer, scene, world.props, { small: phone });
   const drawMinimap = createMinimap($('#minimap'), world.tiles);
   const fareScene = createFareScene(scene);
-  const traffic = new Traffic(net, { count: phone ? 7 : 15 });
-  const trafficScene = createTrafficScene(scene, { small: phone });
+  const busStops = world.stops = new BusStops(busData);
+  const BUSES = phone ? 1 : 2;
+  const traffic = new Traffic(net, { count: phone ? 7 : 15, stops: busStops, buses: BUSES });
+  const trafficScene = createTrafficScene(scene, { small: phone, buses: BUSES });
+  const busScene = new BusScene(scene, renderer, busStops, world.city, { small: phone, buses: BUSES });
   const PEOPLE = phone ? 16 : 36;
   const walkers = new Pedestrians(net, { count: PEOPLE, reach: phone ? 105 : 140 });
   const peopleScene = createPeopleScene(scene, { max: PEOPLE, small: phone });
@@ -348,7 +353,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'driving') openMenu('paused'); });
 
   function onHit(hit) {
-    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車', person: '行人', train: '火車' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
+    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車', person: '行人', train: '火車', bus: '公車' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
     if (hit.impactKmh > 6) particles.burst({ x: car.x + Math.cos(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, y: car.y + Math.sin(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, z: car.z }, hit.impactKmh);
     if (hit.person) walkers.bump(hit.person);
     if (hit.impactKmh > 2) sound.hit(hit.impactKmh);
@@ -537,9 +542,10 @@ async function start() {
   setTime(time);
   // 每種車、兩種視角和特效都先在地底畫一次，開車途中才不會因為第一次出現而停頓
   roadSigns.update(car.x, car.y, true);
+  busScene.update(car.x, car.y, [], true);
   world.warm(() => {
     const under = { x: car.x, y: car.y, z: -60, heading: 0, speed: 0, braking: false, side: null };
-    trafficScene.update([{ ...under, moto: false, color: 0 }, { ...under, moto: false, color: 0.011 }, { ...under, moto: true, color: 0 }], 0);
+    trafficScene.update([{ ...under, bus: true, route: ['紅1', ''], color: 0 }, { ...under, moto: false, color: 0 }, { ...under, moto: false, color: 0.011 }, { ...under, moto: true, color: 0 }], 0);
     peopleScene.update([{ ...under, look: 0.3, step: 0 }], { wet: true });
     particles.emit([car.x, -60, -car.y], [0, 0, 0], {});
     particles.update(0, { car, z: 0, moto: false, off: false, trees: [], height: 100 });
@@ -627,6 +633,7 @@ async function start() {
     }
     world.updateSignals(clock);
     roadSigns.update(car.x, car.y, mode !== 'driving');
+    busScene.update(car.x, car.y, traffic.cars.filter((c) => c.bus), mode !== 'driving');
     trafficScene.update(traffic.cars, clock, mode === 'driving' && !waiting ? dt : 0);
     lampMap.update(car.x, car.y);
     peopleScene.update(walkers.list, { wet: weather === 'rain' });
@@ -656,7 +663,7 @@ async function start() {
   // 自動試駕檢查用，只有網址加 ?debug 時才有
   if (debug) {
     window.game = {
-      net, world, traffic, walkers, rail, renderer, scene, camera, roadSigns, sound, setTime, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
+      net, world, traffic, walkers, rail, busStops, busScene, renderer, scene, camera, roadSigns, sound, setTime, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
       get clock() { return clock; }, set clock(t) { clock = t; }, get nav() { return nav; }, get car() { return car; }, get mode() { return mode; }, place: (p) => place(spawn(p), null), get frames() { return frames; },
       get fps() { return ((frames.length - 1) * 1000) / (frames.at(-1) - frames[0]); },
     };
