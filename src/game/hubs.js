@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { tradeCell } from './facades.js';
 import { masonry } from './museums.js';
+import { oldStation } from './station.js';
 import { pairs } from './tiles.js';
 
 const c = (v) => new THREE.Color(v);
@@ -10,10 +11,10 @@ const WALLS = [0xe4e2da, 0xd9dbd9, 0xe0d6c4].map(c);
 const T = { glass: c(0x35525e), pale: c(0x5e828f), steel: c(0xc6cbcb), white: c(0xf2f1ec), salt: c(0xf4f3ee), salt2: c(0xe6e8e7), roof: c(0xb4b8b5), under: c(0xe3ddd0), base: c(0x8e9290), blue: c(0x1f5f93), dark: c(0x3d4143), stone: [c(0x6e675c), c(0x7c7468), c(0x8b8273)], gold: c(0xc79a4a), frame: c(0x4a5052) };
 const UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const LIT = { r: 1, g: 1, b: 1, a: 0.3 };
-const NAMED = { 'way/307133096': 'salt', 'way/782263341': 'cube', 'relation/9351022#1': 'hsr' };
+const NAMED = { 'way/307133096': 'salt', 'way/782263341': 'cube', 'relation/9351022#1': 'hsr', 'relation/6477070': 'tainan' };
 const areaOf = (p) => Math.abs(p.reduce((s, a, i) => { const e = p[(i + 1) % p.length]; return s + a[0] * e[1] - e[0] * a[1]; }, 0)) / 2;
 
-export const HUBS = ['hub', 'salt', 'cube', 'hsr'];
+export const HUBS = ['hub', 'salt', 'cube', 'hsr', 'tainan'];
 export function hubOf(b) {
   if (NAMED[b.id]) return NAMED[b.id];
   const n = b.n ?? '';
@@ -23,7 +24,7 @@ export function hubOf(b) {
   if (b.k === 'train_station' && size > 380 && size < 5000 && !/原|出入口|^\d/.test(n)) return 'hub';
   return size > 380 && !/(原|停車|倉庫|碼頭|服務區|派出所|社會課|臨時)/.test(n) && /(車站|轉運站|客運.*站|航廈|遊客中心|旅客服務中心)$/.test(n) ? 'hub' : null;
 }
-export const hubHeight = (make, b) => (make === 'salt' ? 21 : make === 'cube' ? 21 : make === 'hsr' ? 15 : b.h ?? (b.v ? b.v * 4.4 + 1 : areaOf(pairs(b.p)) > 1400 ? 11 : 7.6));
+export const hubHeight = (make, b) => (make === 'salt' ? 21 : make === 'cube' ? 21 : make === 'hsr' ? 15 : make === 'tainan' ? 12 : b.h ?? (b.v ? b.v * 4.4 + 1 : areaOf(pairs(b.p)) > 1400 ? 11 : 7.6));
 
 export function hubs(kit) {
   const { b, p, whole, out, block, quad, prism, cap, inset, P, plaque } = kit;
@@ -36,6 +37,7 @@ export function hubs(kit) {
   const [front, wide] = walls.map(([f, len]) => [f, len, (f.v[0] * whole.v[0] + f.v[1] * whole.v[1]) * 60 + Math.min(len, 60)]).sort((a, e) => e[2] - a[2])[0];
 
   return {
+    tainan: () => oldStation(kit),
     // 車站：正面大片玻璃、細柱，薄薄的屋頂往外挑，簷口一條藍色
     hub() {
       const H = b.height;

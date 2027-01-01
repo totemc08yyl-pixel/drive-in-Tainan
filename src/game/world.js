@@ -1,7 +1,6 @@
 // 3D 世界：依車子位置載入和卸下分塊。每一幀只做一小段工作，開車時才不會卡頓。
 import * as THREE from 'three';
 import { canvasTexture, cut, Decals, Flat, lengths, shift, Skirt, to3 } from './geometry.js';
-import { STATION_ID } from './journey.js';
 import { heritageOf } from './heritage.js';
 import { HUBS, hubHeight, hubOf } from './hubs.js';
 import { legObstacles } from './platforms.js';
@@ -369,7 +368,6 @@ export class World {
       // 只有柱子的棚頂；已經有別的模型的不畫
       const canopy = isCanopy(b);
       if (canopy && !shedOf(b)) continue;
-      if (b.id === STATION_ID) { others.push(p); continue; }
       let { floors, height, color } = guessLook(b);
       const [duty, title] = civic[b.id] ?? [];
       const name = title ?? (canopy || NO_SIGN.test(b.n ?? '') || b.id.includes('#') ? null : b.n ?? null);

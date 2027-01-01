@@ -3,21 +3,33 @@
 import * as THREE from 'three';
 import { Obstacles, rect } from './collision.js';
 import { at, fuse, roundBox } from './shapes.js';
+import { CAR } from './physics.js';
 import { pairs } from './tiles.js';
+import { TAXI_PAINT } from './traffic-look.js';
+import { taxiLamp } from './truck-shape.js';
 
-export function courtGround(tile, { lawnyard, flags }) {
+const YELLOW = new THREE.Color(TAXI_PAINT);
+export function courtGround(tile, { lawnyard, flags, slab, lawn }) {
   for (const g of tile?.g ?? []) lawnyard.polygon(pairs(g));
   for (const c of tile?.c ?? []) flags.polygon(pairs(c));
+  // 廣場上的草地，外面一圈水泥邊
+  for (const r of tile?.r ?? []) slab.polygon(pairs(r));
+  for (const q of tile?.q ?? []) lawn.polygon(pairs(q));
 }
 export const courtProps = (tile) => [
   ...(tile?.k ?? []).map(([x, y, a]) => ({ kind: 'burner', p: [x, y, 0], heading: a, rank: 0 })),
   ...(tile?.s ?? []).map(([x, y, a]) => ({ kind: 'stoneLamp', p: [x, y, 0], heading: a, rank: 0 })),
+  ...(tile?.b ?? []).map(([x, y, a]) => ({ kind: 'bench', p: [x, y, 0], heading: a, rank: 0 })),
+  ...(tile?.l ?? []).map(([x, y, a]) => ({ kind: 'plamp', p: [x, y, 0], heading: a, rank: 0 })),
+  // 排班的計程車
+  ...(tile?.x ?? []).flatMap(([x, y, a]) => [{ kind: 'parked', p: [x, y, 0], heading: a, rank: 0, tone: YELLOW }, { kind: 'rankLamp', p: [x, y, 0], heading: a, rank: 0 }]),
 ];
 export function courtObstacles(tile) {
-  if (!tile?.k && !tile?.s) return null;
+  if (!tile?.k && !tile?.s && !tile?.x) return null;
   const out = new Obstacles();
   for (const [x, y, a] of tile.k ?? []) out.add(rect(x, y, a, 2, 2), { kind: 'building' });
   for (const [x, y, a] of tile.s ?? []) out.add(rect(x, y, a, 0.7, 0.7), { kind: 'pole' });
+  for (const [x, y, a] of tile.x ?? []) out.add(rect(x, y, a, CAR.length, CAR.width), { kind: 'car' });
   return out;
 }
 
@@ -41,6 +53,7 @@ export function courtShapes() {
   const frame = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.03 });
   return [
     { kind: 'burner', cap: 8, near: 1.2, cast: 1, material: frame, geometry: burner() },
+    { kind: 'rankLamp', cap: 8, cast: 0, glow: [0xe9e6d8, 0xfff3cf], material: new THREE.MeshBasicMaterial({ color: 0xe9e6d8, toneMapped: false }), geometry: fuse(taxiLamp()) },
     { kind: 'stoneLamp', cap: 16, cast: 1, material: frame, geometry: lamp() },
     { kind: 'stoneLamp', part: 'globe', glow: [0xd8d2bd, 0xffd58a], cap: 16, cast: 0, material: new THREE.MeshBasicMaterial({ color: 0xd8d2bd, toneMapped: false }), geometry: new THREE.CylinderGeometry(0.19, 0.19, 0.34, 6).translate(0, 1.44, 0) },
   ];

@@ -374,7 +374,7 @@ export class Props {
         if (p.scale) pose.scale.set(...p.scale); else pose.scale.setScalar(p.size ?? 1);
         pose.updateMatrix();
         s.mesh.setMatrixAt(i, pose.matrix);
-        if (s.tint) s.mesh.setColorAt(i, (s.tones ?? SCOOTER)[p.color]);
+        if (s.tint) s.mesh.setColorAt(i, p.tone ?? (s.tones ?? SCOOTER)[p.color]);
       });
       s.mesh.count = list.length;
       s.mesh.visible = list.length > 0;
