@@ -154,8 +154,11 @@ function cropMesh(list, [cx, cy], layers, mask) {
 const BANK = [[-1.25, 0], [-0.5, 0.5], [0.5, 0.5], [1.15, 0]];
 // 河岸：靠陸地是草坡，靠水是水泥護坡
 const LEVEE = [[-3.4, 0], [-1, 0.95], [0.5, 0.95], [2.4, 0]];
-const TONES = { river: [0xa9a79c, 0xb6b2a5, 0x74824e], grass: [0x6f7d48, 0x8d8a63, 0x8f9088], salt: [0x8d8878, 0xa39d8c, 0x8d8b84] };
-function* banks(list, origin, mask, size) {
+// 漁港的碼頭：平的水泥岸，靠水那一面是直的
+const QUAY = [[-4.2, 0], [-3.9, 0.42], [0.1, 0.42], [0.16, -0.1]];
+const TONES = { quay: [0xa39f93, 0xbdb8aa, 0x8f8b80], river: [0xa9a79c, 0xb6b2a5, 0x74824e], grass: [0x6f7d48, 0x8d8a63, 0x8f9088], salt: [0x8d8878, 0xa39d8c, 0x8d8b84] };
+function* banks(list, origin, mask, size, quays = []) {
+  const docked = ([x, y]) => quays.some(([x1, y1, x2, y2]) => { const [dx, dy] = [x2 - x1, y2 - y1]; const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - x1 - dx * t, y - y1 - dy * t) < 2; });
   const [pos, normal, color] = [[], [], []];
   const seen = new Set();
   const fresh = [];
@@ -180,13 +183,14 @@ function* banks(list, origin, mask, size) {
         const mid = spot((s0 + s1) / 2);
         // 馬路邊不做；兩池共用的堤只做一次
         if ([spot(s0), mid, spot(s1)].some(([x, y]) => mask.busy(x, y) || (river && (mask.busy(x + out[0] * 3.6, y + out[1] * 3.6) || mask.busy(x - out[0] * 2.4, y - out[1] * 2.4))))) continue;
+        const quay = docked(mid);
         const key = (dx, dy) => `${Math.floor(mid[0] / 3) + dx},${Math.floor(mid[1] / 3) + dy},${Math.round(((Math.atan2(u[1], u[0]) + Math.PI * 2) % Math.PI) / 0.6) % 5}`;
         if ([-1, 0, 1].some((x) => [-1, 0, 1].some((y) => seen.has(key(x, y))))) continue;
         fresh.push(key(0, 0));
-        const row = (s) => shape.map(([w, h]) => { const q = spot(s); return to3(q[0] - out[0] * w - origin[0], q[1] - out[1] * w - origin[1], Y.bank + h * tall); });
+        const row = (s) => (quay ? QUAY : shape).map(([w, h]) => { const q = spot(s); return to3(q[0] - out[0] * w - origin[0], q[1] - out[1] * w - origin[1], Y.bank + h * (quay ? 1 : tall)); });
         const [r0, r1] = [row(s0 - 0.3), row(s1 + 0.3)];
         for (let m = 0; m < 3; m++) {
-          const c = tone[t === 'salt' || river ? t : 'grass'][m];
+          const c = tone[quay ? 'quay' : t === 'salt' || river ? t : 'grass'][m];
           const up = m === 1 ? [0, 1, 0] : (() => { const w = m === 0 ? 1 : -1; const v = to3(out[0] * w * 0.55, out[1] * w * 0.55, 0.83); return v; })();
           const [A, B, D] = [r0[m], r1[m], r1[m + 1]];
           const [e, f] = [[0, 1, 2].map((q) => B[q] - A[q]), [0, 1, 2].map((q) => D[q] - A[q])];
@@ -309,7 +313,7 @@ export class Land {
     const areas = list.map((a) => ({ t: a.t, p: pairs(a.p) }));
     const crops = areas.filter((a) => CROPS[a.t] && area(a.p) > 30);
     if (crops.length) { const m = cropMesh(crops, origin, this.layers, mask); m.userData.layers = this.layers; group.add(m); yield; }
-    const g = yield* banks(areas.filter((a) => ((a.t === 'fish' || a.t === 'pond' || a.t === 'salt') && area(a.p) > 60) || (a.t === 'river' && area(a.p) > 900)), origin, mask, size);
+    const g = yield* banks(areas.filter((a) => ((a.t === 'fish' || a.t === 'pond' || a.t === 'salt') && area(a.p) > 60) || (a.t === 'river' && area(a.p) > 900)), origin, mask, size, this.quays?.[key]);
     if (g) { const m = new THREE.Mesh(g, this.bank); m.position.set(...to3(...origin)); m.receiveShadow = true; group.add(m); }
     yield;
     const cells = new Map();

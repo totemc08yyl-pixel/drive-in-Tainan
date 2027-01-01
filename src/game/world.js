@@ -5,6 +5,7 @@ import { STATION_ID } from './journey.js';
 import { heritageOf } from './heritage.js';
 import { Hills } from './hills.js';
 import { addOldHouses, onWalk, walksAt } from './old-street.js';
+import { Boats } from './boats.js';
 import { lowShops, Wonders } from './wonders.js';
 import { addLandmarks } from './landmarks.js';
 import { CROPS, groundTile, Land, wildAt } from './land.js';
@@ -81,6 +82,7 @@ export class World {
     this.animals = new Animals(this.object, { small });
     this.beacons = new Beacons(this.object);
     this.wonders = new Wonders(this.object, { small, sight });
+    this.boats = new Boats(this.object, { small });
   }
 
   // 切換畫質：路面凹凸和窗戶反光。已經建好的分塊也一起換
@@ -142,6 +144,7 @@ export class World {
     this.coast.update(x, y);
     this.hills.update(x, y);
     this.wonders.update(x, y, performance.now() / 1000);
+    this.boats.update(x, y, performance.now() / 1000);
     this.tall?.update(x, y);
     this.land.update(x, y, performance.now() / 1000);
     this.#hideFar(x, y);
@@ -249,6 +252,8 @@ export class World {
     for (const a of data.areas) if (a.t === 'salt') layers.pan.polygon(pairs(a.p)); else if (!(a.t in CROPS)) (a.k ? layers.water : a.t === 'wood' ? layers.forest : layers.green).polygon(pairs(a.p));
     yield;
     for (const [n, r] of data.roads.entries()) { const k = Math.floor(r.p.length / 4) * 2; this.#road(r, wildAt(data, origin, this.info.tile, r.p[k], r.p[k + 1]) > 0.6 ? { ...layers, pavement: layers.verge } : layers); if (n % 25 === 24) yield; }
+    // 漁港的水泥岸
+    for (const [x1, y1, x2, y2, nx, ny] of this.quays?.[key] ?? []) layers.pavement.polygon([[x1, y1], [x2, y2], [x2 + nx, y2 + ny], [x1 + nx, y1 + ny]]);
     for (const s of walksAt(key)) layers.pavement.ribbon(s.p, s.walk);
     // 過河橋護欄到車道之間鋪橋面。第五個數字是寬度，正值在右手邊
     data.rails = this.rails?.[key];
