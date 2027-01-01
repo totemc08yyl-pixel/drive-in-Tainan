@@ -316,7 +316,7 @@ export class World {
     this.city.set(`${key}c`, parkedObstacles(cars));
     this.city.set(`${key}v`, vacantObstacles(vacant));
     data.paved = (x, y) => lots?.(x, y) || track(x, y) || underCar(cars, [x, y]) || byFence(vacant, [x, y], 0.3) || school.near([x, y], 0.35) || school.inside([x, y]);
-    yield* this.land.build(key, data, origin, this.info.tile, group);
+    yield* this.land.build(key, data, origin, this.info.tile, group, rural0);
     if (this.tiles.get(key) !== entry) { this.land.drop(key); return; }
     const props = yield* buildStreet({ houses, others, data, origin, fences: vacant.fences, campus: this.campus?.[key], small: this.small, windows: () => this.look.real, show: (mesh) => group.add(mesh) });
     // 站牌旁邊不種樹、不停機車

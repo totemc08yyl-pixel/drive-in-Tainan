@@ -9,6 +9,7 @@ import { isWonder } from './wonders.js';
 import { PARK_SORTS, parkSort, parkTree, petalMaterial } from './trees.js';
 import { seeded } from './textures.js';
 import { pairs } from './tiles.js';
+import { GARDEN, gardens } from './gardens.js';
 import { grassBlades, tuftShape, weeds } from './weeds.js';
 
 // 作物：顏色、土色、行距、株距、高度（公尺）
@@ -27,6 +28,7 @@ const GROVES = {
   palm: { step: 6, size: [0.85, 1.15], make: 'palm', neat: true },
 };
 const Y = { crop: -0.03, bank: -0.06 };
+const SORTS = [...PARK_SORTS, ...GARDEN]; // 樹幹和葉子合成一個模型的種類
 const MASK = 256;
 const CELL = 60;
 const area = (p) => Math.abs(p.reduce((s, q, i) => { const r = p[(i + 1) % p.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0)) / 2;
@@ -252,7 +254,7 @@ const tuftAt = { value: 90 };
 const clock = { value: 0 };
 function grown(material, key) {
   material.onBeforeCompile = (s) => {
-    if (key === 'round' || key === 'far' || key === 'tuft' || PARK_SORTS.includes(key)) softLeaf(s);
+    if (key === 'round' || key === 'far' || key === 'tuft' || SORTS.includes(key)) softLeaf(s);
     s.uniforms.edgeAt = key === 'tuft' ? tuftAt : edgeAt;
     s.uniforms.landClock = clock;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float edgeAt, landClock;${key === 'wheel' ? '\nattribute float spin;' : ''}`)
@@ -283,18 +285,19 @@ export class Land {
     const caps = small ? { round: 170, far: 520, palm: 60, wheel: 14, salt: 90, tuft: 520 } : { round: 620, far: 2400, palm: 160, wheel: 40, salt: 260, tuft: 2200 };
     caps.trunk = caps.round;
     for (const k of PARK_SORTS) caps[k] = k === 'royal' ? (small ? 14 : 50) : small ? 45 : 170;
+    for (const k of GARDEN) caps[k] = k === 'areca' ? (small ? 40 : 130) : small ? 14 : 50;
     this.sets = Object.entries(caps).map(([make, cap]) => {
-      const leafy = make === 'round' || make === 'far' || make === 'palm' || make === 'tuft' || PARK_SORTS.includes(make);
-      const mesh = new THREE.InstancedMesh(shapes[make]?.() ?? parkTree(make), PARK_SORTS.includes(make) ? grown(petalMaterial(), make) : make === 'tuft' ? grown(new THREE.MeshLambertMaterial({ map: grassBlades(), side: THREE.DoubleSide, alphaTest: 0.4 }), make) : make === 'round' || make === 'far' ? grown(leafMaterial(), make) : grown(new THREE.MeshLambertMaterial({ vertexColors: true, side: make === 'palm' ? THREE.DoubleSide : THREE.FrontSide }), make), cap);
+      const leafy = make === 'round' || make === 'far' || make === 'palm' || make === 'tuft' || SORTS.includes(make);
+      const mesh = new THREE.InstancedMesh(shapes[make]?.() ?? parkTree(make), SORTS.includes(make) ? grown(petalMaterial(), make) : make === 'tuft' ? grown(new THREE.MeshLambertMaterial({ map: grassBlades(), side: THREE.DoubleSide, alphaTest: 0.4 }), make) : make === 'round' || make === 'far' ? grown(leafMaterial(), make) : grown(new THREE.MeshLambertMaterial({ vertexColors: true, side: make === 'palm' ? THREE.DoubleSide : THREE.FrontSide }), make), cap);
       if (leafy) mesh.setColorAt(0, new THREE.Color());
       Object.assign(mesh, { count: 0, frustumCulled: false, castShadow: leafy && make !== 'far' && make !== 'tuft' && !small, receiveShadow: make === 'tuft' });
       parent.add(mesh);
-      return { make, cap, mesh, leafy, own: PARK_SORTS.includes(make) };
+      return { make, cap, mesh, leafy, own: SORTS.includes(make) };
     });
   }
 
   // 依分塊資料排出作物、土堤和樹。分好幾步做，開車時才不會停頓
-  * build(key, data, origin, size, group) {
+  * build(key, data, origin, size, group, rural = 0) {
     const list = data.areas.filter((a) => a.t).concat(data.areas.filter((a) => a.k === 1 && !a.t && a.p.length > 6).map((a) => ({ t: 'river', p: a.p })));
     const wild = this.hills?.near(origin, size);
     if (!list.length && !data.trees?.length && !wild && !data.roads.length) return;
@@ -360,6 +363,8 @@ export class Land {
         if (++rows % 8 === 0) yield;
       }
     }
+    // 村子屋旁的香蕉、檳榔、木瓜和菜園
+    for (const o of yield* gardens(data, mask, origin, size, rural)) if (!this.hills || this.hills.height(o.x, o.y) < 0.2) put(o.make, o.x, o.y, o.heading, o.size, o.tone);
     // 空地的雜草
     const spots = yield* weeds(data, mask, origin, size, (a, b) => wildAt(data, origin, size, a, b));
     for (const [x, y, s, tone] of spots) if (!isWonder(x, y) && (!this.hills || this.hills.height(x, y) < 0.2)) { put('tuft', x, y, tone * 6.28, s, tone); const { list } = cells.get(`${Math.floor(x / CELL)}_${Math.floor(y / CELL)}`); list.at(-1).z = -0.02; }

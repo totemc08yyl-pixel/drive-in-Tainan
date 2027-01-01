@@ -81,9 +81,14 @@ const trunks = {
 function royal() {
   const out = [[at(new THREE.CylinderGeometry(0.19, 0.24, 4, 10), 0, 1.95, 0), 0xb5afa2], [at(new THREE.CylinderGeometry(0.15, 0.21, 3.2, 10), 0, 5.5, 0), 0xb5afa2], [at(new THREE.CylinderGeometry(0.09, 0.15, 1.1, 8), 0, 7.6, 0), 0x6f9a48]];
   for (let y = 0.8; y < 7; y += 0.8) out.push([at(new THREE.CylinderGeometry(0.245 - y * 0.011, 0.245 - y * 0.011, 0.04, 10), 0, y, 0), 0x9a9486]);
-  // 一片羽葉：中間一條葉軸，兩邊各一排細長的小葉往下垂
+  fronds(out, 8.05, 11);
+  return out;
+}
+// 一圈羽葉：中間一條葉軸，兩邊各一排細長的小葉往下垂
+function fronds(out, top, count, size = 1, tones = [0x6a9743, 0x7ba651]) {
+  const s3 = [size, size, size];
   const spine = (lift, x) => lift * x - 0.42 * x * x;
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < count; i++) {
     const lift = [1.3, 0.85, 0.4][i % 3];
     const pos = [];
     for (let k = 0; k < 15; k++) for (const s of [1, -1]) {
@@ -97,12 +102,75 @@ function royal() {
     leaf.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     // 法線一律偏上，葉子才不會一片亮一片黑
     leaf.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, n) => [0.25, 0.95, 0][n % 3]), 3));
-    const turn = { ry: (i / 11) * Math.PI * 2 };
-    out.push([at(leaf, 0, 8.05, 0, turn), i % 2 ? 0x6a9743 : 0x7ba651]);
-    for (let k = 0; k < 4; k++) out.push([at(rod([k * 0.66, spine(lift, k * 0.66), 0], [(k + 1) * 0.66, spine(lift, (k + 1) * 0.66), 0], 0.022, 3), 0, 8.05, 0, turn), 0x8a9a5a]);
+    const turn = { ry: (i / count) * Math.PI * 2, s: s3 };
+    out.push([at(leaf, 0, top, 0, turn), tones[i % 2 ? 0 : 1]]);
+    for (let k = 0; k < 4; k++) out.push([at(rod([k * 0.66, spine(lift, k * 0.66), 0], [(k + 1) * 0.66, spine(lift, (k + 1) * 0.66), 0], 0.022, 3), 0, top, 0, turn), 0x8a9a5a]);
   }
-  return out;
 }
+// 屋旁常見的：檳榔又細又直；香蕉是大片的葉子；木瓜樹頂一圈葉子，下面掛著果實；還有一小塊菜園
+const garden = {
+  areca() {
+    const out = [[at(new THREE.CylinderGeometry(0.06, 0.09, 6.4, 7), 0, 3.1, 0), 0xa9a897], [at(new THREE.CylinderGeometry(0.05, 0.085, 0.9, 7), 0, 6.7, 0), 0x6f9a48]];
+    for (let y = 0.5; y < 6.2; y += 0.5) out.push([at(new THREE.CylinderGeometry(0.094 - y * 0.0045, 0.094 - y * 0.0045, 0.03, 7), 0, y, 0), 0x84836f]);
+    fronds(out, 7.05, 7, 0.62, [0x5f8f3d, 0x719f48]);
+    return out;
+  },
+  banana() {
+    const random = seeded(41);
+    const out = [];
+    for (const [x, z, tall] of [[0, 0, 2.5], [0.75, 0.35, 1.9], [-0.55, 0.65, 2.1], [0.1, -0.7, 1.4]]) {
+      out.push([rod([x, -0.1, z], [x * 1.15, tall, z * 1.15], 0.11, 7), 0x8c9459]);
+      for (let i = 0; i < 7; i++) {
+        // 一片大葉子：先往上、再往外垂，中間有葉脈
+        const [a, lift, long] = [(i / 7) * 6.28 + random() * 0.6, 0.55 + random() * 0.6, tall * 0.82 + random() * 0.35];
+        const leaf = new THREE.PlaneGeometry(long, 0.74, 5, 2).rotateX(-Math.PI / 2).translate(long / 2, 0, 0);
+        const p = leaf.attributes.position;
+        for (let k = 0; k < p.count; k++) { const t = p.getX(k) / long; p.setY(k, (lift * t - (lift * 0.62 + 0.28) * t * t) * long - Math.abs(p.getZ(k)) * 0.35); p.setZ(k, p.getZ(k) * Math.sin(Math.min(1, t * 0.86 + 0.14) * Math.PI) ** 0.6); p.setX(k, p.getX(k) * (1 - t * 0.12)); }
+        const n = leaf.attributes.normal;
+        for (let k = 0; k < n.count; k++) n.setXYZ(k, 0.25, 0.95, 0);
+        out.push([at(leaf, x * 1.15, tall - 0.05, z * 1.15, { ry: a }), [0x7fae47, 0x8dbb52, 0x6f9f3f][i % 3]]);
+      }
+    }
+    // 一串香蕉
+    for (let k = 0; k < 4; k++) out.push([at(new THREE.CylinderGeometry(0.14 - k * 0.015, 0.16 - k * 0.015, 0.13, 8), 0.36, 2.05 - k * 0.15, 0.05), k % 2 ? 0x9fb64e : 0xb3c45a]);
+    out.push([rod([0, 2.45, 0], [0.34, 2.15, 0.05], 0.025, 4), 0x8c9459]);
+    return out;
+  },
+  papaya() {
+    const random = seeded(53);
+    const out = [[rod([0, -0.1, 0], [0.04, 2.7, 0], 0.09, 7), 0xa49d8c]];
+    for (let i = 0; i < 13; i++) {
+      const [a, up, long] = [i * 2.4, 0.5 - (i % 4) * 0.27, 0.85 + random() * 0.25];
+      const end = [Math.cos(a) * long, 2.7 + up * long, Math.sin(a) * long];
+      out.push([rod([0.04, 2.65, 0], end, 0.016, 3), 0x9fb36a]);
+      // 掌狀的葉子，七個尖
+      const pos = [];
+      for (let k = 0; k < 7; k++) { const t = (k / 7) * 6.28; const q = (r, v) => [end[0] + Math.cos(v) * r, end[1] - r * 0.28, end[2] + Math.sin(v) * r]; pos.push(...q(0, 0), ...q(0.24, t - 0.44), ...q(0.5, t), ...q(0, 0), ...q(0.5, t), ...q(0.24, t + 0.44)); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, k) => [0.1, 0.98, 0][k % 3]), 3));
+      out.push([g, [0x6f9c42, 0x7fae4d][i % 2]]);
+    }
+    for (let i = 0; i < 8; i++) { const a = i * 2.1; out.push([at(new THREE.SphereGeometry(0.1, 7, 6), 0.04 + Math.cos(a) * 0.16, 2.42 - (i % 4) * 0.13, Math.sin(a) * 0.16, { s: [0.85, 1.35, 0.85] }), i % 4 === 3 ? 0xd9a441 : 0x7d9c48]); }
+    return out;
+  },
+  patch() {
+    const random = seeded(61);
+    const out = [];
+    for (const [i, z] of [-1.35, 0, 1.35].entries()) {
+      out.push([at(roundBox(4.6, 0.24, 0.95, 0.08, 1), 0, 0.06, z), 0x8a7357]);
+      for (let k = 0; k < 9; k++) {
+        const x = -2 + k * 0.5;
+        if (i === 1) { // 竹架上的豆子
+          if (k % 2 === 0) for (const s of [-1, 1]) out.push([rod([x, 0.1, z + s * 0.3], [x, 1.5, z - s * 0.06], 0.014, 3), 0xb39a62]);
+          for (let j = 0; j < 3; j++) out.push([at(new THREE.OctahedronGeometry(0.17 + random() * 0.06), x + random() * 0.2, 0.45 + j * 0.38, z + (random() - 0.5) * 0.25, { ry: random() * 6, s: [1, 0.9, 0.7] }), [0x6d9a41, 0x7fab4d][j % 2]]);
+        } else for (const s of [-0.22, 0.22]) out.push([at(new THREE.OctahedronGeometry(0.15 + random() * 0.05, 1), x, 0.25, z + s, { ry: random() * 6, s: [1, 0.72, 1] }), i ? [0x86b24f, 0x94bd5b][k % 2] : [0x5f9144, 0x6b9c4c][k % 2]]);
+      }
+      if (i === 1) out.push([rod([-2.1, 1.48, 0], [2.1, 1.48, 0], 0.014, 3), 0xb39a62]);
+    }
+    return out;
+  },
+};
 
 // 公園和校園裡的樹：樹幹和葉子合成一個模型，一種樹只畫一次。附近的樹多半是同一種
 export const PARK_SORTS = ['banyan', 'flame', 'golden', 'royal'];
@@ -114,7 +182,7 @@ export function parkSort(x, y) {
   return which < 0.34 ? 'round' : which < 0.6 ? 'banyan' : which < 0.76 ? 'flame' : which < 0.9 ? 'golden' : 'royal';
 }
 export function parkTree(make) {
-  const wood = make === 'royal' ? royal() : trunks[make]();
+  const wood = make === 'royal' ? royal() : garden[make]?.() ?? trunks[make]();
   // 樹幹全部對到貼圖角落的實心白
   const solid = wood.map(([g, c]) => { const q = g.index ? g.toNonIndexed() : g; const uv = new Float32Array(q.attributes.position.count * 2); for (let i = 0; i < uv.length; i += 2) { uv[i] = 0.03; uv[i + 1] = 0.97; } q.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return [q, c]; });
   return fuse([...solid, ...(crowns[make]?.(seeded(make.length * 31 + 5)) ?? [])], { uv: true });
