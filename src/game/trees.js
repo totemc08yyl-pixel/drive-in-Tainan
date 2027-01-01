@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { canvasTexture } from './geometry.js';
 import { at, fuse, rod, roundBox } from './shapes.js';
 import { seeded } from './textures.js';
+import { thicketShapes } from './thicket.js';
 
 // 小葉欖仁、鳳凰木、阿勃勒、榕樹、大王椰子；tree 是原本的樟樹款。數字是比例
 const MIX = [['tier', 27], ['flame', 20], ['golden', 15], ['banyan', 11], ['royal', 9], ['tree', 18]];
@@ -182,10 +183,11 @@ export function parkSort(x, y) {
   return which < 0.34 ? 'round' : which < 0.6 ? 'banyan' : which < 0.76 ? 'flame' : which < 0.9 ? 'golden' : 'royal';
 }
 export function parkTree(make) {
-  const wood = make === 'royal' ? royal() : garden[make]?.() ?? trunks[make]();
+  const thick = thicketShapes[make]?.();
+  const wood = thick ? thick.wood : make === 'royal' ? royal() : garden[make]?.() ?? trunks[make]();
   // 樹幹全部對到貼圖角落的實心白
   const solid = wood.map(([g, c]) => { const q = g.index ? g.toNonIndexed() : g; const uv = new Float32Array(q.attributes.position.count * 2); for (let i = 0; i < uv.length; i += 2) { uv[i] = 0.03; uv[i + 1] = 0.97; } q.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return [q, c]; });
-  return fuse([...solid, ...(crowns[make]?.(seeded(make.length * 31 + 5)) ?? [])], { uv: true });
+  return fuse([...solid, ...(thick?.leaf ?? crowns[make]?.(seeded(make.length * 31 + 5)) ?? [])], { uv: true });
 }
 let petalMap = null;
 export const petalMaterial = () => new THREE.MeshLambertMaterial({ map: (petalMap ??= petals()), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42 });

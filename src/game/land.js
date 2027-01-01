@@ -10,6 +10,7 @@ import { PARK_SORTS, parkSort, parkTree, petalMaterial } from './trees.js';
 import { seeded } from './textures.js';
 import { pairs } from './tiles.js';
 import { GARDEN, gardens } from './gardens.js';
+import { bambooAt, nearRoads, THICKET } from './thicket.js';
 import { grassBlades, tuftShape, weeds } from './weeds.js';
 
 // 作物：顏色、土色、行距、株距、高度（公尺）
@@ -28,7 +29,7 @@ const GROVES = {
   palm: { step: 6, size: [0.85, 1.15], make: 'palm', neat: true },
 };
 const Y = { crop: -0.03, bank: -0.06 };
-const SORTS = [...PARK_SORTS, ...GARDEN]; // 樹幹和葉子合成一個模型的種類
+const SORTS = [...PARK_SORTS, ...GARDEN, ...THICKET]; // 樹幹和葉子合成一個模型的種類
 const MASK = 256;
 const CELL = 60;
 const area = (p) => Math.abs(p.reduce((s, q, i) => { const r = p[(i + 1) % p.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0)) / 2;
@@ -251,11 +252,12 @@ const shapes = {
 // 距離接近邊界的樹慢慢縮小，才不會突然冒出來
 const edgeAt = { value: 200 };
 const tuftAt = { value: 90 };
+const bushAt = { value: 90 };
 const clock = { value: 0 };
 function grown(material, key) {
   material.onBeforeCompile = (s) => {
     if (key === 'round' || key === 'far' || key === 'tuft' || SORTS.includes(key)) softLeaf(s);
-    s.uniforms.edgeAt = key === 'tuft' ? tuftAt : edgeAt;
+    s.uniforms.edgeAt = key === 'tuft' ? tuftAt : key === 'bush' ? bushAt : edgeAt;
     s.uniforms.landClock = clock;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float edgeAt, landClock;${key === 'wheel' ? '\nattribute float spin;' : ''}`)
       .replace('#include <begin_vertex>', `vec3 transformed = position;
@@ -286,11 +288,12 @@ export class Land {
     caps.trunk = caps.round;
     for (const k of PARK_SORTS) caps[k] = k === 'royal' ? (small ? 14 : 50) : small ? 45 : 170;
     for (const k of GARDEN) caps[k] = k === 'areca' ? (small ? 40 : 130) : small ? 14 : 50;
+    Object.assign(caps, small ? { bamboo: 70, bush: 360 } : { bamboo: 300, bush: 1800 });
     this.sets = Object.entries(caps).map(([make, cap]) => {
       const leafy = make === 'round' || make === 'far' || make === 'palm' || make === 'tuft' || SORTS.includes(make);
       const mesh = new THREE.InstancedMesh(shapes[make]?.() ?? parkTree(make), SORTS.includes(make) ? grown(petalMaterial(), make) : make === 'tuft' ? grown(new THREE.MeshLambertMaterial({ map: grassBlades(), side: THREE.DoubleSide, alphaTest: 0.4 }), make) : make === 'round' || make === 'far' ? grown(leafMaterial(), make) : grown(new THREE.MeshLambertMaterial({ vertexColors: true, side: make === 'palm' ? THREE.DoubleSide : THREE.FrontSide }), make), cap);
       if (leafy) mesh.setColorAt(0, new THREE.Color());
-      Object.assign(mesh, { count: 0, frustumCulled: false, castShadow: leafy && make !== 'far' && make !== 'tuft' && !small, receiveShadow: make === 'tuft' });
+      Object.assign(mesh, { count: 0, frustumCulled: false, castShadow: leafy && make !== 'far' && make !== 'tuft' && make !== 'bush' && !small, receiveShadow: make === 'tuft' });
       parent.add(mesh);
       return { make, cap, mesh, leafy, own: SORTS.includes(make) };
     });
@@ -317,6 +320,18 @@ export class Land {
       if (!cells.has(k)) cells.set(k, { at: [(Math.floor(x / CELL) + 0.5) * CELL, (Math.floor(y / CELL) + 0.5) * CELL], list: [] });
       cells.get(k).list.push({ make, x, y, heading, size: s, tone, grove });
     };
+    // 樹底下的灌木
+    const low = seeded((Math.imul(origin[0] | 0, 6151) ^ Math.imul(origin[1] | 0, 92821)) >>> 1 || 1);
+    const beside = nearRoads(data.roads, pairs);
+    const under = (x, y, inside) => {
+      const many = beside(x, y) * 4;
+      for (let k = 0; k < many; k++) {
+        const [a, r, s, tone] = [low() * 6.28, 1.6 + low() * 4, low(), low()];
+        const q = [x + Math.cos(a) * r, y + Math.sin(a) * r];
+        if (mask.busy(...q) || mask.wet(...q) || mask.busy(q[0] + 1.5, q[1]) || mask.busy(q[0] - 1.5, q[1]) || mask.busy(q[0], q[1] + 1.5) || mask.busy(q[0], q[1] - 1.5) || (inside && !within(q, inside))) continue;
+        put('bush', ...q, a, 0.65 + s * s * 1.05, tone, true);
+      }
+    };
     const random = seeded((Math.imul(origin[0] | 0, 7919) ^ Math.imul(origin[1] | 0, 104729)) >>> 1 || 1);
     for (const { t, p } of areas) {
       const rule = GROVES[t] ?? (t === 'salt' ? { step: 7, make: 'salt', size: [0.7, 1.1], neat: true } : null);
@@ -342,7 +357,9 @@ export class Land {
           const q = [u[0] * da + n[0] * db, u[1] * da + n[1] * db];
           const [s1, tone, turn] = [random(), random(), random()];
           if (!within(q, p) || mask.busy(...q) || (rule.make !== 'salt' && (mask.wet(...q) || mask.busy(q[0] + 2, q[1]) || mask.busy(q[0] - 2, q[1]) || mask.busy(q[0], q[1] + 2) || mask.busy(q[0], q[1] - 2)))) continue;
-          put(rule.make, ...q, turn * 6.28, rule.size[0] + s1 * (rule.size[1] - rule.size[0]), t === 'scrub' ? 0.4 + tone * 0.6 : tone, !rule.neat);
+          const reed = t === 'wood' && bambooAt(...q);
+          put(reed ? 'bamboo' : rule.make, ...q, turn * 6.28, reed ? 0.8 + s1 * 0.5 : rule.size[0] + s1 * (rule.size[1] - rule.size[0]), t === 'scrub' ? 0.4 + tone * 0.6 : tone, !rule.neat);
+          if (t === 'wood') under(...q, p);
         }
         if (++count % 12 === 0) yield;
       }
@@ -358,7 +375,9 @@ export class Land {
           const [x, y, s1, tone, turn] = [a + (random() - 0.5) * 6, b + (random() - 0.5) * 6, random(), random(), random()];
           if (!this.hills.foot(x, y) || taken(x, y) || taken(x + 3, y) || taken(x - 3, y) || taken(x, y + 3) || taken(x, y - 3) || this.hills.height(x, y) > 0.3) continue;
           if (fields.some(({ p, box }) => x > box[0] && x < box[1] && y > box[2] && y < box[3] && within([x, y], p))) continue;
-          put('round', x, y, turn * 6.28, 0.6 + s1 * s1 * 0.95, tone);
+          const reed = bambooAt(x, y);
+          put(reed ? 'bamboo' : 'round', x, y, turn * 6.28, reed ? 0.8 + s1 * 0.5 : 0.6 + s1 * s1 * 0.95, tone, reed);
+          under(x, y);
         }
         if (++rows % 8 === 0) yield;
       }
@@ -383,14 +402,20 @@ export class Land {
     this.dirty = false;
     this.at = [x, y];
     const near = {};
-    for (const q of this.hills?.trees(x, y, this.reach) ?? []) (near.round ??= []).push(q);
-    for (const cells of this.tiles.values()) for (const c of cells) if (Math.hypot(c.at[0] - x, c.at[1] - y) < this.reach + CELL * 0.71) for (const o of c.list) { const d = Math.hypot(o.x - x, o.y - y); if (d < this.reach) { o.z ??= this.hills?.height(o.x, o.y) ?? 0; if (!(o.make === 'round' && o.grove && o.z > 0.3)) (near[o.make] ??= []).push([d, o]); } }
+    for (const q of this.hills?.trees(x, y, this.reach) ?? []) (near[bambooAt(q[1].x, q[1].y) ? 'bamboo' : 'round'] ??= []).push(q);
+    for (const cells of this.tiles.values()) for (const c of cells) if (Math.hypot(c.at[0] - x, c.at[1] - y) < this.reach + CELL * 0.71) for (const o of c.list) { const d = Math.hypot(o.x - x, o.y - y); if (d < this.reach) { o.z ??= this.hills?.height(o.x, o.y) ?? 0; if (!(o.grove && o.z > 0.3)) (near[o.make] ??= []).push([d, o]); } }
     const pose = new THREE.Object3D();
     const tint = new THREE.Color();
     edgeAt.value = this.reach;
+    const room = Object.fromEntries(this.sets.map((s) => [s.make, s.cap]));
+    // 畫不下的竹子在遠處用一般的樹代替
+    const [reeds] = split(near.bamboo ?? [], room.bamboo, this.reach);
+    for (const q of near.bamboo ?? []) if (q[0] >= reeds) (near.round ??= []).push(q);
+    near.bamboo = (near.bamboo ?? []).filter(([d]) => d < reeds);
+    [bushAt.value] = split(near.bush ?? [], room.bush, this.small ? 70 : 150);
+    near.bush = (near.bush ?? []).filter(([d]) => d < bushAt.value);
     // 近的樹用細緻的模型，遠的用簡單的
     const all = near.round ?? [];
-    const room = Object.fromEntries(this.sets.map((s) => [s.make, s.cap]));
     const [close] = split(all, room.round, this.reach);
     const [whole] = split(all, room.round + room.far, this.reach);
     const swap = Math.min(close, whole);
