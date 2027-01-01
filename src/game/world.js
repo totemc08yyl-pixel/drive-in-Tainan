@@ -35,7 +35,7 @@ import { Obstacles } from './collision.js';
 import { boardProps, byFence, vacantLots, vacantObstacles } from './vacant.js';
 import { covers, pads, parkObstacles, placeObstacles } from './places.js';
 import { placeGround, placeProps } from './places-scene.js';
-import { FLOOR } from './houses.js';
+import { FLOOR, within } from './houses.js';
 import { curbs, slows } from './road-paint.js';
 import { buildStreet, Props, streetLooks } from './street.js';
 import { finish, grounded, groundMaterial, groundTextures } from './textures.js';
@@ -204,6 +204,7 @@ export class World {
       addOldHouses(key, data);
       // 大賣場和大廠房前面的示意街屋拿掉；n 是原本的編號，掛店名要用
       const gone = new Set(this.clearings?.[key]);
+      data.cleared = data.filler.filter((_, n) => gone.has(n)).map((b) => pairs(b.p));
       if (gone.size) data.filler = data.filler.map((b, n) => ({ ...b, n })).filter((b) => !gone.has(b.n));
       if (key === '-26_51' || key === '-26_52') lowShops(data.buildings);
       // 地圖上標成草地、現在蓋滿房子的街廓不鋪草皮
@@ -399,10 +400,14 @@ export class World {
     const school = new Campus(this.campus?.[key]);
     const track = (x, y) => this.tracks?.onTrack(x, y);
     const keep = [...stop, ...(this.stops?.around(...origin, this.info.tile).map((s) => ({ x: s.x, y: s.y, r: 8 })) ?? [])];
-    const taken = (x, y) => lots?.(x, y) || onWalk(x, y) || track(x, y) || school.near([x, y], 0.8) || this.medians?.at(x, y, 0.8) || this.hills.height(x, y) > 0.05;
+    // 夜市和市場的場地只擺攤位；拿掉的示意街屋那裡是廣場或停車場，不算空地
+    this.bazaars ??= Object.values(this.parks ?? {}).flatMap((t) => (t.g ?? []).map(pairs));
+    const bazaars = this.bazaars.filter((p) => p.some((q) => Math.abs(q[0] - origin[0]) < this.info.tile && Math.abs(q[1] - origin[1]) < this.info.tile));
+    const cleared = data.cleared ?? [];
+    const taken = (x, y) => bazaars.some((p) => within([x, y], p)) || lots?.(x, y) || onWalk(x, y) || track(x, y) || school.near([x, y], 0.8) || this.medians?.at(x, y, 0.8) || this.hills.height(x, y) > 0.05;
     // 大賣場、展覽館、市場和體育館門口不圍圍籬
     const doors = data.buildings.filter((b) => storeOf(b) || publicOf(b) || hubOf(b) || officeOf(civic[b.id]?.[0], b)).map((b) => { const p = pairs(b.p); return [0, 1].flatMap((c) => [Math.min(...p.map((q) => q[c])) - 22, Math.max(...p.map((q) => q[c])) + 22]); });
-    const atDoor = (x, y) => doors.some((d) => x > d[0] && x < d[1] && y > d[2] && y < d[3]);
+    const atDoor = (x, y) => cleared.some((p) => within([x, y], p)) || doors.some((d) => x > d[0] && x < d[1] && y > d[2] && y < d[3]);
     // 空地的圍籬和看板，只在市區和城郊
     const vacant = rural0 < 6 ? yield* vacantLots(data, origin, this.info.tile, { keep, taken: (x, y) => atDoor(x, y) || taken(x, y) || school.inside([x, y]) }) : yield* waysides(data, origin, this.info.tile, { keep, taken: (x, y) => atDoor(x, y) || taken(x, y) || school.inside([x, y]) }); // 鄉下是另一套
     const cars = yield* parkedAt(data, origin, this.info.tile, { keep, taken: (x, y) => taken(x, y) || byFence(vacant, [x, y], 0.4) || byWayside(vacant, [x, y], 0.6) });

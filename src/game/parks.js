@@ -35,17 +35,17 @@ export function parkGround(tile, { pavement, asphalt, slab: pad }) {
 }
 
 const within = ([x, y], p) => p.reduce((odd, a, i) => { const b = p[(i + 1) % p.length]; return (a[1] > y) !== (b[1] > y) && x < a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]) ? !odd : odd; }, false);
-// 夜市裡逛街的人。位置只由時間決定，沿著攤位中間的走道來回走
+// 夜市和市場裡逛街的人：夜市晚上才有，黃昏市場和果菜市場白天就有。位置只由時間決定，沿著攤位中間的走道來回走
 export class Crowd {
   constructor(tiles) {
     const shapes = Object.values(tiles).flatMap((t) => (t.g ?? []).map(pairs));
-    this.markets = Object.values(tiles).flatMap((t) => (t.c ?? []).map(([x, y, a, reach]) => ({ x, y, a, reach, shape: shapes.find((p) => within([x, y], p)) ?? shapes.reduce((best, p) => (Math.hypot(p[0][0] - x, p[0][1] - y) < Math.hypot(best[0][0] - x, best[0][1] - y) ? p : best)) })));
+    this.markets = Object.values(tiles).flatMap((t) => (t.c ?? []).map(([x, y, a, reach, name]) => ({ x, y, a, reach, day: !/夜市/.test(name ?? ''), shape: shapes.find((p) => within([x, y], p)) ?? shapes.reduce((best, p) => (Math.hypot(p[0][0] - x, p[0][1] - y) < Math.hypot(best[0][0] - x, best[0][1] - y) ? p : best)) })));
   }
 
-  around(x, y, t, max) {
+  around(x, y, t, max, night = true) {
     const out = [];
     for (const m of this.markets) {
-      if (Math.hypot(m.x - x, m.y - y) > m.reach + 110) continue;
+      if (!(night || m.day) || Math.hypot(m.x - x, m.y - y) > m.reach + 110) continue;
       const [u, v] = [[Math.cos(m.a), Math.sin(m.a)], [-Math.sin(m.a), Math.cos(m.a)]];
       // 只算玩家附近的幾條走道，每條走道平均每 5 公尺一個人
       const rows = Math.ceil(m.reach / 7.4);
