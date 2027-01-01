@@ -123,7 +123,7 @@ export class Pedestrians {
       const still = v < 0.3;
       const far = still ? o.spec.length / 2 + 1.5 : Math.max(7, v * 4.5);
       const front = o.spec.length / 2;
-      const add = (x, y, h, d) => pts.push({ x, y, h, t: Math.max(0, d - front) / Math.max(v, 1.2) });
+      const add = (x, y, h, d, more = 0) => pts.push({ x, y, h, more, t: Math.max(0, d - front) / Math.max(v, 1.2) });
       if (o === player) {
         // 玩家可能照導航走，也可能照現在的方向盤走
         const way = Math.sign(o.speed) || 1;
@@ -133,7 +133,13 @@ export class Pedestrians {
       }
       const path = o.path ?? (this.onPath ? this.path : null);
       const s = o.path ? o.s : this.pathS;
-      if (path) for (let d = 0; d < far && s + d < path.cum.at(-1) - 0.01; d += 1) { const q = path.at(Math.max(0.01, s + d)); add(q.x, q.y, q.heading, d); }
+      if (path) {
+        // 轉彎時後輪會往內切，玩家的車要多留一點寬度，剛踏出路緣的人才不會被車側擦到
+        const last = path.cum.at(-1) - 0.01;
+        const turn = (m) => path.at(Math.max(0.01, Math.min(last, m))).heading;
+        const cut = (m) => (o === player ? Math.min(1.3, (Math.abs(wrap(turn(m + 3) - turn(m - 3))) / 6) * o.spec.length ** 2 * 0.5) : 0);
+        for (let d = 0; d < far && s + d < last; d += 1) { const q = path.at(Math.max(0.01, s + d)); add(q.x, q.y, q.heading, d, cut(s + d)); }
+      }
       this.ways.push({ o, pts, half: o.spec.width / 2 });
     }
     return this.ways;
@@ -146,7 +152,7 @@ export class Pedestrians {
     for (const { o, pts, half } of this.#coming(player, cars)) {
       if (Math.abs(o.x - x) + Math.abs(o.y - y) > 70) continue;
       const wide = half + room;
-      for (const q of pts) if (q.t < soon && Math.abs(q.x - x) < wide && Math.abs(q.y - y) < wide && Math.hypot(q.x - x, q.y - y) < wide) { soon = q.t; from = q; }
+      for (const q of pts) if (q.t < soon && Math.abs(q.x - x) < wide + q.more && Math.abs(q.y - y) < wide + q.more && Math.hypot(q.x - x, q.y - y) < wide + q.more) { soon = q.t; from = q; }
     }
     return { soon, from };
   }
