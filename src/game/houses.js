@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { PANELS, SIGNS, tallCell, wideCell } from './facades.js';
 import { to3 } from './geometry.js';
 import { seeded } from './textures.js';
+import { WALL, wallColor } from './walls.js';
 
 export const FLOOR = 3.3;
 const ARCADE_M = 2.8; // 騎樓深度
@@ -166,11 +167,12 @@ export function dress(b, { roads, homes, out, add, small }) {
     if (s1 - s0 < 0.02 || h1 - h0 < 0.02) return;
     list.add([e.P(s0, d, h0), e.P(s1, d, h0), e.P(s1, d, h1), e.P(s0, d, h1)], e.n, [[s0 / unit, h0 / unit], [s1 / unit, h0 / unit], [s1 / unit, h1 / unit], [s0 / unit, h1 / unit]], c);
   };
+  const face = wallColor(b.color ?? WHITE, b.look ?? WALL.plain);
   // 重複窗戶的牆：從第 k 層開始
   const windows = (e, s0, s1, h0, h1, rows) => {
     if (s1 - s0 < 0.02) return;
     const cells = s1 - s0 < 1.7 ? 0 : Math.max(1, Math.round((s1 - s0) / 3.2));
-    out.window.add([e.P(s0, 0, h0), e.P(s1, 0, h0), e.P(s1, 0, h1), e.P(s0, 0, h1)], e.n, [[0, 0], [cells, 0], [cells, rows], [0, rows]], b.color);
+    out.window.add([e.P(s0, 0, h0), e.P(s1, 0, h0), e.P(s1, 0, h1), e.P(s0, 0, h1)], e.n, [[0, 0], [cells, 0], [cells, rows], [0, rows]], face);
   };
   edges.forEach((e, i) => {
     if (e.len < 0.02) return;
@@ -186,6 +188,52 @@ export function dress(b, { roads, homes, out, add, small }) {
   const cap = plant ? [out.sheet, own, 1] : [out.cement, bare, 6];
   const flatCap = (poly) => cap[0].add(poly.map((p) => [...p, top]), [0, 0, 1], poly.map((p) => [(p[0] - pts[0][0]) / cap[2], (p[1] - pts[0][1]) / cap[2]]), cap[1]);
   if (square) flatCap(pts); else for (const t of THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(...p)), [])) flatCap(t.map((k) => pts[k]));
+
+  crown();
+
+  // 大樓屋頂：女兒牆、電梯機房和水塔
+  function crown() {
+    if (filler || plant || b.style === 'row' || b.floors < 3 || count > 24) return;
+    const c = b.color ?? WHITE;
+    const high = b.floors > 5 ? 1.15 : 0.8;
+    for (const e of edges) {
+      if (e.len < 0.3) continue;
+      const q = (d, n) => out.paint.add([e.P(0, d, top), e.P(e.len, d, top), e.P(e.len, d, top + high), e.P(0, d, top + high)], n, [[0, 0], [1, 0], [1, 1], [0, 1]], c);
+      q(-0.03, e.n); q(0.2, [-e.n[0], -e.n[1], 0]);
+      out.paint.add([e.P(0, -0.06, top + high), e.P(e.len, -0.06, top + high), e.P(e.len, 0.24, top + high), e.P(0, 0.24, top + high)], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], CEMENT[2]);
+    }
+    // 機房放在最長邊往內的地方，四個角都要在屋頂裡
+    const e = [...edges].sort((x, y) => y.len - x.len)[0];
+    const [l, w, h] = b.floors > 5 ? [5.2, 4.4, 3.6] : [3.4, 3, 2.6];
+    for (const d of [3, 5, 8]) for (const t of [0.5, 0.3, 0.7]) {
+      const s = e.len * t - l / 2;
+      const box = [[s, d], [s + l, d], [s + l, d + w], [s, d + w]];
+      if (!box.every(([x, y]) => within(e.P(x, y, 0), pts))) continue;
+      const side = (p0, p1, n) => out.paint.add([e.P(...p0, top), e.P(...p1, top), e.P(...p1, top + h), e.P(...p0, top + h)], n, [[0, 0], [1, 0], [1, 1], [0, 1]], c);
+      const back = [-e.n[0], -e.n[1], 0];
+      side(box[0], box[1], e.n); side(box[1], box[2], e.right); side(box[2], box[3], back); side(box[3], box[0], e.left);
+      out.paint.add(box.map(([x, y]) => e.P(x, y, top + h)), [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]], CEMENT[1]);
+      for (const k of [0.28, 0.72]) add('tank', e.P(s + l * k, d + w / 2, top + h), 0, { rank: random(), size: 1.15 });
+      return;
+    }
+  }
+  // 公寓臨路那一面真的凸出來的陽台
+  function balconies(e, s0, s1) {
+    if (b.look !== WALL.balcony || small || b.floors > 18 || s1 - s0 < 3) return;
+    const cells = Math.max(1, Math.round((s1 - s0) / 3.2));
+    const [step, deep] = [(s1 - s0) / cells, 1.05];
+    const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const c = b.color ?? WHITE;
+    for (let i = 0; i < cells; i += 2) for (let f = 1; f < b.floors; f++) {
+      const [a, z, h] = [s0 + i * step + 0.12, s0 + (i + 1) * step - 0.12, FLOOR + ((f - 1) * (top - FLOOR)) / Math.max(1, b.floors - 1)];
+      const [low, up] = [h + 0.02, h + 1.1];
+      out.paint.add([e.P(a, -deep, low - 0.14), e.P(z, -deep, low - 0.14), e.P(z, -deep, up), e.P(a, -deep, up)], e.n, uv, c);
+      out.paint.add([e.P(a, 0, low - 0.14), e.P(a, -deep, low - 0.14), e.P(a, -deep, up), e.P(a, 0, up)], e.left, uv, c);
+      out.paint.add([e.P(z, -deep, low - 0.14), e.P(z, 0, low - 0.14), e.P(z, 0, up), e.P(z, -deep, up)], e.right, uv, c);
+      out.paint.add([e.P(a, -deep, low - 0.14), e.P(z, -deep, low - 0.14), e.P(z, 0, low - 0.14), e.P(a, 0, low - 0.14)], [0, 0, -1], uv, CEMENT[1]);
+      out.paint.add([e.P(a, -deep, up), e.P(z, -deep, up), e.P(z, -deep + 0.12, up), e.P(a, -deep + 0.12, up)], [0, 0, 1], uv, CEMENT[2]);
+    }
+  }
 
   // 學校、醫院、廟這些：維持一般外牆，門口鋪面加上大門和雨遮
   function entrance(e) {
@@ -246,7 +294,7 @@ export function dress(b, { roads, homes, out, add, small }) {
     const heading = Math.atan2(e.n[1], e.n[0]);
     const prop = (kind, s, d, h, options) => add(kind, e.P(s, d, h), heading, { rank: random(), ...options });
     const tall = b.floors > 6;
-    if (tall) windows(e, s0, s1, FLOOR, top, b.floors - 1); else wall(out.tile, e, s0, s1, 0, FLOOR, top, color, TILE);
+    if (tall) { windows(e, s0, s1, FLOOR, top, b.floors - 1); balconies(e, s0, s1); } else wall(out.tile, e, s0, s1, 0, FLOOR, top, color, TILE);
     const strip = (d0, d1, h, up, c, unit) => out.cement.add([e.P(s0, d0, h), e.P(s1, d0, h), e.P(s1, d1, h), e.P(s0, d1, h)], [0, 0, up], [[s0 / unit, d0 / unit], [s1 / unit, d0 / unit], [s1 / unit, d1 / unit], [s0 / unit, d1 / unit]], c);
     // 騎樓：柱子、天花板、墊高的地坪
     if (back) {

@@ -10,7 +10,8 @@ import { covers, placeObstacles } from './places.js';
 import { placeGround, placeProps } from './places-scene.js';
 import { FLOOR } from './houses.js';
 import { buildStreet, Props, streetLooks } from './street.js';
-import { finish, grounded, groundMaterial, groundTextures, seeded } from './textures.js';
+import { finish, grounded, groundMaterial, groundTextures } from './textures.js';
+import { WALL, WALL_LIGHTS, WALL_SWAPS, wallShine, wallTexture } from './walls.js';
 import { City, pairs, tileKey, tileObstacles, tilesAround } from './tiles.js';
 
 const LANE = 3;
@@ -29,19 +30,11 @@ export class World {
     this.work = [];
     const { asphalt, paver, wear } = groundTextures(small);
     const ground = (color, layer, options) => groundMaterial({ color, layer, detail: asphalt, wear, ...options });
-    const size = small ? 512 : 1024;
-    // 夜裡有幾成的窗戶亮著。離太遠時改用平均亮度，才不會閃爍
-    const lit = `if (signGlow > 0.0) {
-      vec2 w = vMapUv * ${CELLS.toFixed(1)}, cell = floor(w), f = w - cell;
-      float r = fract(sin(dot(cell + floor(vColor.rg * 40.0), vec2(12.9898, 78.233))) * 43758.5453);
-      float pane = step(0.19, f.x) * step(f.x, 0.81) * step(0.3, f.y) * step(f.y, 0.78) * step(0.62, r);
-      pane = mix(pane, 0.11, smoothstep(0.35, 1.0, max(fwidth(w.x), fwidth(w.y))));
-      totalEmissiveRadiance += pane * mix(vec3(1.0, 0.72, 0.4), vec3(0.8, 0.92, 1.0), step(0.5, fract(r * 57.0))) * (0.22 + diffuseColor.rgb * 1.1) * signGlow * (0.5 + fract(r * 91.0) * 0.7);
-    }`;
+    const size = small ? 1024 : 2048;
     // 同一種牆有兩個版本：rich 的窗戶會反光，simple 給低畫質
     this.walls = {
-      rich: grounded(finish.add(new THREE.MeshStandardMaterial({ map: windowTexture(size, true), ...shine(size), vertexColors: true, color: 0xe2ded8, roughness: 1, metalness: 1 }), 0.6), 'window', lit),
-      simple: grounded(new THREE.MeshLambertMaterial({ map: windowTexture(size, false), vertexColors: true }), 'window', lit),
+      rich: grounded(finish.add(new THREE.MeshStandardMaterial({ map: wallTexture(size, true), ...wallShine(size), vertexColors: true, color: 0xe2ded8, roughness: 1, metalness: 1 }), 0.6), 'window', WALL_LIGHTS, WALL_SWAPS),
+      simple: grounded(new THREE.MeshLambertMaterial({ map: wallTexture(size, false), vertexColors: true }), 'window', WALL_LIGHTS, WALL_SWAPS),
     };
     this.look = {
       open: ground(0xffffff, 0.5, { grain: 0.8, stain: 0.7, bump: 1.4, vertexColors: true }),
@@ -203,7 +196,8 @@ export class World {
       const { floors, height, color } = guessLook(b);
       const name = NO_SIGN.test(b.n ?? '') || b.id.includes('#') ? null : b.n ?? null;
       const make = heritageOf(b);
-      houses.push({ p, id: b.id, floors, height, color, style: styleOf(b, p), name, make });
+      const style = styleOf(b, p);
+      houses.push({ p, id: b.id, floors, height, color, style, look: lookOf(b, style, floors), name, make });
       if (make !== 'onfort' && make !== 'lookout') skirt.add(p);
       if (n % 20 === 19) yield;
     }
@@ -298,6 +292,14 @@ function styleOf(b, p) {
   if (!style || area < 14) return 'civic';
   return style === 'row' && area > 1200 ? 'tower' : style;
 }
+// 外牆的樣子：辦公大樓整排玻璃、公寓有陽台、學校有走廊，其他是一般窗
+const LOOKS = { office: 'office', commercial: 'office', hotel: 'office', hospital: 'office', government: 'office', public: 'office', civic: 'office', apartments: 'balcony', dormitory: 'balcony', residential: 'balcony', school: 'corridor', university: 'corridor', college: 'corridor' };
+function lookOf(b, style, floors) {
+  const look = LOOKS[b.k];
+  if (look === 'office' && floors < 4) return WALL.plain;
+  if (look) return look === 'balcony' && floors < 5 ? WALL.plain : WALL[look];
+  return style === 'tower' && floors > 5 ? WALL.balcony : WALL.plain;
+}
 // 這些名稱掛成招牌沒有意義
 const NO_SIGN = /金爐|廁|涼亭|警衛|守衛|停車|車棚|機房|變電|水塔|倉庫|^[A-Za-z0-9\-]{1,3}[棟館樓]?$|^.$/;
 const PALETTE = [0xd9cfc0, 0xcfc8bd, 0xe3ded3, 0xc9b8a6, 0xbfc4c2, 0xd8c3b4, 0xb9aea0, 0xe6dcc6, 0xc7cdd0];
@@ -323,44 +325,3 @@ const roadText = () => canvasTexture(256, 512, (g) => {
   g.fillRect(-32, -8, 30, 7);
   g.restore();
 }, false);
-// 一張貼圖有 4×4 扇窗，深淺和窗簾各不同，牆面才不會每格都一樣
-const CELLS = 4;
-function eachWindow(g, draw) {
-  const random = seeded(51);
-  const k = g.canvas.width / CELLS / 128;
-  for (let i = 0; i < CELLS * CELLS; i++) { g.save(); g.scale(k, k); g.translate((i % CELLS) * 128, Math.floor(i / CELLS) * 128); draw(random); g.restore(); }
-}
-const PANES = [[29, 33, 33, 52], [66, 33, 33, 52]];
-// reflective 的玻璃顏色是反射的顏色，所以比較亮
-const windowTexture = (size, reflective) => {
-  const t = canvasTexture(size, size, (g) => {
-    g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
-    eachWindow(g, (random) => {
-      // 牆面的水痕和髒污
-      for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(90,80,66,${(random() * 0.07).toFixed(3)})`; g.fillRect(random() * 118, random() * 90, 2 + random() * 9, 14 + random() * 38); }
-      g.fillStyle = 'rgba(70,62,52,.22)'; g.fillRect(24, 93, 80, 16);
-      g.fillStyle = '#dcdcd8'; g.fillRect(0, 116, 128, 8); g.fillStyle = 'rgba(60,56,50,.35)'; g.fillRect(0, 124, 128, 3); // 樓層線
-      g.fillStyle = 'rgba(50,48,44,.55)'; g.fillRect(22, 25, 84, 4);
-      g.fillStyle = '#c9cdcd'; g.fillRect(24, 28, 80, 62); // 窗框
-      for (const [x, y, w, h] of PANES) {
-        const v = random();
-        g.fillStyle = reflective ? `rgb(${[112, 128, 134].map((c) => Math.round(c * (0.75 + v * 0.45)))})` : `rgb(${[62, 80, 90].map((c) => Math.round(c * (0.8 + v * 0.5)))})`;
-        g.fillRect(x, y, w, h);
-        if (random() < 0.3) { g.fillStyle = ['#cfc6b2', '#b9c0be', '#a98f72'][Math.floor(random() * 3)]; g.fillRect(x, y, w, h * (0.35 + random() * 0.6)); }
-        else if (!reflective) { g.fillStyle = '#71899a'; g.fillRect(x, y, w, 16); }
-      }
-    });
-  });
-  t.repeat.setScalar(1 / CELLS);
-  return t;
-};
-// 哪裡是玻璃：綠色是粗糙度，藍色是金屬感
-const shine = (size) => {
-  const t = canvasTexture(size / 2, size / 2, (g) => {
-    g.fillStyle = 'rgb(0,235,0)'; g.fillRect(0, 0, size, size);
-    eachWindow(g, () => { g.fillStyle = 'rgb(0,90,120)'; g.fillRect(24, 28, 80, 62); g.fillStyle = 'rgb(0,22,215)'; for (const p of PANES) g.fillRect(...p); });
-  });
-  t.colorSpace = THREE.NoColorSpace;
-  t.repeat.setScalar(1 / CELLS);
-  return { roughnessMap: t, metalnessMap: t };
-};

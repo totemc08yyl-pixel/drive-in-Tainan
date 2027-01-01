@@ -183,7 +183,8 @@ export function groundMaterial({ color, layer, detail, wear, period = 5, grain =
 
 // 牆腳漸暗，建築才像站在地上。用在整棟建物的材質
 // extra 是額外的發光，例如夜裡亮著的窗戶
-export function grounded(material, key = '', extra = '') {
+// swaps 是要換掉的著色器片段
+export function grounded(material, key = '', extra = '', swaps = []) {
   material.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAbove;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAbove = position.y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAbove;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.55, 1.0, smoothstep(-0.3, 2.4, vAbove));')
@@ -191,6 +192,7 @@ export function grounded(material, key = '', extra = '') {
       .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.17, 0.145, 0.11) * bounceLight * exp(-max(vAbove, 0.0) * 0.28);\n#include <opaque_fragment>')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${extra}`);
   };
+  if (swaps.length) { const base = material.onBeforeCompile; material.onBeforeCompile = (s, r) => { base(s, r); for (const [a, b] of swaps) s.fragmentShader = s.fragmentShader.replace(a, b); }; }
   material.customProgramCacheKey = () => `grounded${key}`;
   return material;
 }
