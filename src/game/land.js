@@ -451,7 +451,7 @@ export class Land {
     const firm = (x, y) => { if (!hard) return 0; const c = (v, o) => Math.max(0, Math.min(PAVE - 1, Math.round(((v - o) / size + 0.5) * (PAVE - 1)))); return hard[c(y, origin[1]) * PAVE + c(x, origin[0])] * (1 - wildAt(data, origin, size, x, y) * 0.55); };
     for (const [x, y, s, tone] of spots) if (((tone * 97) % 1 < 0.22 || firm(x, y) < 0.42) && !isWonder(x, y) && (!this.hills || this.hills.height(x, y) < 0.2)) { put('tuft', x, y, tone * 6.28, s, tone); const { list } = cells.get(`${Math.floor(x / CELL)}_${Math.floor(y / CELL)}`); list.at(-1).z = -0.02; }
     // 公園的樹
-    for (let i = 0; i + 2 < (data.trees?.length ?? 0); i += 3) { const [x, y, s] = data.trees.slice(i, i + 3); if (onAxis(x, y)) continue; put(parkSort(x, y), x, y, (x * 7.3 + y * 3.1) % 6.28, s / 100, Math.abs(Math.sin(x * 3.7 + y * 9.1))); }
+    for (let i = 0; i + 2 < (data.trees?.length ?? 0); i += 3) { const [x, y, s] = data.trees.slice(i, i + 3); if (onAxis(x, y) || (this.hills?.height(x, y) ?? 0) > 0.2) continue; put(parkSort(x, y), x, y, (x * 7.3 + y * 3.1) % 6.28, s / 100, Math.abs(Math.sin(x * 3.7 + y * 9.1))); }
     if (cells.size) { this.tiles.set(key, [...cells.values()]); this.dirty = true; }
   }
 

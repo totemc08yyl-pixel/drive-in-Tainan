@@ -175,6 +175,33 @@ export function build(b, { roads, out, add }) {
 
   // ---------- 一座殿 ----------
   // f 的正面是 +v；eave 是屋簷高度，tiers 是幾重簷
+  // 廟的側牆和後牆：石裙牆、柱子，中間輪流開圓窗和竹節窗。f 的原點在牆面上，v 朝外
+  function temperWall(f, len, z0, z1) {
+    if (len < 3.2 || z1 - z0 < 2) return;
+    const pane = (s0, s1, a, e, o, color) => quad(out.paint, [P(f, s0, o, a), P(f, s1, o, a), P(f, s1, o, e), P(f, s0, o, e)], color, [[0, 0], [1, 0], [1, 1], [0, 1]], [...f.v, 0]);
+    const foot = Math.min(1, (z1 - z0) * 0.28);
+    block(f, 0, 0.03, z0, len, 0.14, foot, C.stone, out.paint, 2);
+    pane(-len / 2, len / 2, z0 + foot, z0 + foot + 0.1, 0.11, C.gold);
+    pane(-len / 2, len / 2, z1 - 0.55, z1 - 0.42, 0.06, C.gold);
+    const n = Math.max(1, Math.round(len / 5));
+    for (let i = 0; i <= n; i++) block(f, (i / n - 0.5) * (len - 0.3), 0.06, z0 + foot, 0.3, 0.16, z1 - z0 - foot, C.column);
+    const [y, r] = [z0 + foot + (z1 - z0 - foot) * 0.5 - 0.1, Math.min(0.85, (z1 - z0 - foot) * 0.3)];
+    for (let i = 0; i < n; i++) {
+      const s = ((i + 0.5) / n - 0.5) * (len - 0.3);
+      if (i % 2) {
+        pane(s - r * 1.35 - 0.16, s + r * 1.35 + 0.16, y - r - 0.16, y + r + 0.16, 0.05, C.stone); pane(s - r * 1.35, s + r * 1.35, y - r, y + r, 0.07, C.black);
+        for (let k = -3; k <= 3; k++) pane(s + k * r * 0.38 - 0.06, s + k * r * 0.38 + 0.06, y - r, y + r, 0.1, BEADS[0]);
+      } else {
+        // 花格：直條和橫條，長度剛好到圓框
+        for (let k = -2; k <= 2; k++) { const [o, reach] = [k * r * 0.36, r * Math.sqrt(1 - (k * 0.36) ** 2)]; pane(s + o - 0.045, s + o + 0.045, y - reach, y + reach, 0.1, BEADS[0]); pane(s - reach, s + reach, y + o - 0.045, y + o + 0.045, 0.1, BEADS[0]); }
+        pane(s - r * 0.24, s + r * 0.24, y - r * 0.24, y + r * 0.24, 0.12, C.gold);
+        for (const [rr, o, color] of [[r + 0.2, 0.05, C.stone], [r, 0.07, C.black]]) for (let k = 0; k < 14; k++) {
+        const [a, e] = [(k / 14) * Math.PI * 2, ((k + 1) / 14) * Math.PI * 2];
+        out.paint.add([P(f, s, o, y), P(f, s + Math.cos(a) * rr, o, y + Math.sin(a) * rr), P(f, s + Math.cos(e) * rr, o, y + Math.sin(e) * rr)], [...f.v, 0], [[0.5, 0.5], [0, 0], [1, 0]], color);
+        }
+      }
+    }
+  }
   function hall(f, { base = 0.35, eave = 4, tiers = 1, wall = C.red, name = false, porch = true, out: reach = 1.1, hipped = false }) {
     const [L, W] = [f.L, f.W];
     block(f, 0, 0, -0.3, L, W, base + 0.3, C.stone);
@@ -184,6 +211,11 @@ export function build(b, { roads, out, add }) {
     const into = Math.min(0.3, Math.min(4.2, W * 0.3 + 0.5) * (0.45 * slip + 0.55 * slip * slip) - 0.06);
     block(f, 0, -inner / 2, base, L - 0.5, W - inner - 0.3, eave - base + into, wall, out.paint, 5);
     const d = W / 2 - inner - 0.1; // 正面的牆
+    if (wall === C.red && L * W > 30) {
+      const neg = (v) => v.map((x) => -x);
+      for (const s of [1, -1]) { const c = P(f, (s * (L - 0.5)) / 2, -inner / 2, 0); temperWall({ c: [c[0], c[1]], v: s > 0 ? f.u : neg(f.u), u: s > 0 ? neg(f.v) : f.v }, W - inner - 0.3, base, eave - 0.1); }
+      const c = P(f, 0, -W / 2 + 0.15, 0); temperWall({ c: [c[0], c[1]], v: neg(f.v), u: neg(f.u) }, L - 0.5, base, eave - 0.1);
+    }
     const doors = L > 14 ? 5 : L > 6 ? 3 : 1;
     const bay = (L - 0.8) / doors;
     const high = Math.min(3.1, eave - base - 0.7);
@@ -257,7 +289,10 @@ export function build(b, { roads, out, add }) {
       apron();
       const small = Math.min(whole.L, whole.W);
       const eave = Math.max(2.2, Math.min(5, 1.6 + small * 0.25));
-      if (fill < 0.72 || p.length > 9) prism(p, -0.3, eave * 0.86 + 0.3, C.red);
+      if (fill < 0.72 || p.length > 9) {
+        prism(p, -0.3, eave * 0.86 + 0.3, C.red);
+        p.forEach((a, i) => { const e = p[(i + 1) % p.length]; const len = Math.hypot(e[0] - a[0], e[1] - a[1]); if (len < 3.2) return; const u = [(e[0] - a[0]) / len, (e[1] - a[1]) / len]; temperWall({ c: [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2], u, v: [u[1], -u[0]] }, len, 0, eave * 0.86); });
+      }
       // 大廟是好幾進，越後面越高
       const n = Math.max(1, Math.min(3, Math.round(whole.W / Math.max(9, whole.L * 0.8))));
       const deep = whole.W / n;
