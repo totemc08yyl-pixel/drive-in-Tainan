@@ -6,22 +6,6 @@ import { noise, seeded } from './textures.js';
 
 const FONT = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
 
-// 二丁掛磁磚牆：灰階明暗，顏色由每棟屋子自己決定。一張 1.2 公尺見方
-export function tileWall(size) {
-  return canvasTexture(size, size, (g) => {
-    const random = seeded(61);
-    const [cols, rows] = [5, 16];
-    g.fillStyle = '#b4b2ae'; g.fillRect(0, 0, size, size);
-    const [w, h] = [size / cols, size / rows];
-    for (let y = 0; y < rows; y++) for (let x = -1; x < cols; x++) {
-      const v = Math.round(226 + random() * 29);
-      const px = (x + (y % 2) * 0.5) * w;
-      g.fillStyle = `rgb(${v},${v},${v})`;
-      for (const shift of x < 0 ? [0, size] : [0]) g.fillRect(px + shift + 1, y * h + 1, w - 2, h - 2);
-      g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(px + 1, y * h + 1, w - 2, 1);
-    }
-  });
-}
 // 水泥粉光牆：斑駁、雨水痕。一張 6 公尺見方
 export function cement(size) {
   const n = noise(size, 6, 6, 62);

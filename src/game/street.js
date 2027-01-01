@@ -1,7 +1,7 @@
 // 台南街景：全部路段的街屋、電線桿、路燈、行道樹和停放的機車。街屋的外觀在 houses.js。
 // 位置和樣式是示意，不是實景。
 import * as THREE from 'three';
-import { bars, cement, corrugated, hedge, leaves, panels, rooftiles, signs, tileWall } from './facades.js';
+import { bars, cement, corrugated, hedge, leaves, panels, rooftiles, signs } from './facades.js';
 import { to3 } from './geometry.js';
 import { coverShapes } from './covers.js';
 import { fieldShapes } from './fields.js';
@@ -21,6 +21,7 @@ import { treeShapes, treeSort } from './trees.js';
 import { vacantShapes } from './vacant-shapes.js';
 import { roadsideShapes } from './roadside-shapes.js';
 import { placeShapes } from './places-scene.js';
+import { skinned } from './skins.js';
 import { at, fuse, rod, roundBox, scooterParts, simplify } from './shapes.js';
 import { finish, glowing, grounded, seeded } from './textures.js';
 
@@ -32,12 +33,11 @@ export function streetLooks(small) {
   if (looks) return looks;
   const wide = small ? 1024 : 2048;
   const { map, shine } = panels(wide);
-  const wall = tileWall(256);
   const plain = cement(256);
   const sheet = corrugated();
   const own = (material) => grounded(material);
   looks = {
-    tile: own(finish.add(new THREE.MeshStandardMaterial({ map: wall, vertexColors: true, roughness: 0.42, metalness: 0 }), 0.35)),
+    tile: skinned(own(finish.add(new THREE.MeshStandardMaterial({ map: plain, vertexColors: true, roughness: 0.42, metalness: 0 }), 0.35))),
     cement: own(new THREE.MeshLambertMaterial({ map: plain, vertexColors: true })),
     // 頂點透明度存的是夜裡亮不亮：1 不亮，越小越亮
     panel: glowing(finish.add(new THREE.MeshStandardMaterial({ map, roughnessMap: shine, metalnessMap: shine, vertexColors: true, roughness: 1, metalness: 1 }), 0.75), 'panel', `// 樓上的玻璃自己發光，店面照貼圖的明暗發光。亮度 0.8 是白光，其他是黃光

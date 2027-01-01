@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { COMMON, panelCell, PANELS, SHOP_SIGNS, signName, STORE_PAINT, tallCell, tradeCell, wideCell } from './facades.js';
 import { tradeOf } from './shopfronts.js';
 import { deckOf, relief, topside } from './towers.js';
+import { dressFace, faceOf, SKIN_COLORS } from './skins.js';
 import { to3 } from './geometry.js';
 import { seeded } from './textures.js';
 import { WALL, wallColor } from './walls.js';
@@ -15,7 +16,6 @@ const BAND = STORE_PAINT.map((c) => new THREE.Color(c));
 const ARCADE_M = 2.8; // 騎樓深度
 const TILE = 1.2;
 const colors = (list) => list.map((c) => new THREE.Color(c));
-const TILE_COLORS = colors([0xe6dfd0, 0xcdb7a3, 0xb9c4c0, 0xd9c7c0, 0x9d5f4c, 0xcfd3d4, 0xb8a98c, 0x8d9b97, 0xe9e4da]);
 const CEMENT = colors([0xc9c5bb, 0xb5b2aa, 0xd4cec0]);
 const SHEETS = colors([0x3f6f93, 0x4c7f63, 0x9aa1a3, 0xa8a492, 0x8c4a38]);
 const PLANT = colors([0xb9c0c2, 0x9fb0b6, 0xc9c6b8, 0x8fa39a, 0xa9b4bd]);
@@ -176,7 +176,7 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
   const [plant, civic] = [b.style === 'plant', b.style === 'civic'];
   const top = filler ? b.floors * FLOOR + 0.9 : b.height;
   const bare = pick(CEMENT);
-  const own = plant ? pick(PLANT) : pick(TILE_COLORS);
+  const own = plant ? pick(PLANT) : pick(SKIN_COLORS);
 
   const edges = pts.map((a, i) => {
     const q = pts[(i + 1) % count];
@@ -427,7 +427,7 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
     const brand = brands.length ? book.brand(brands, Math.floor(random() * brands.length), e.P(s0 + width / 2, 0, 0)) : null;
     const { street, back } = e;
     const busy = street.c ? 1 : 0.35;
-    const color = row ? pick(TILE_COLORS) : own;
+    const color = row ? pick(SKIN_COLORS) : own;
     const s1 = s0 + width;
     const heading = Math.atan2(e.n[1], e.n[0]);
     const prop = (kind, s, d, h, options) => add(kind, e.P(s, d, h), heading, { rank: random(), ...options });
@@ -472,13 +472,17 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
       const style = Math.floor(random() * PANELS.upper.length);
       const columns = Math.max(width > 4 ? 2 : 1, Math.round(width / 3.1));
       const step = width / columns;
+      const look = b.floors > 1 && width > 2.4 && !b.duty ? faceOf(e.P(s0, 0, 0), street.gap) : { sort: 'plain' };
+      dressFace(e, { s0, s1, top, floors: b.floors, FLOOR, face: look, color, columns, out, low: banner > 0 || named, small });
       for (let f = 1; f < b.floors; f++) for (let i = 0; i < columns; i++) {
         const mid = s0 + (i + 0.5) * step;
         const w = Math.min(2.2, step - 0.7) / 2;
-        const [h0, h1] = [f * FLOOR + 1.05, f * FLOOR + 2.6];
+        const porch = look.sort === 'porch' && !(f === 1 && (banner > 0 || named)) && f * FLOOR + 2.7 <= top;
+        const [h0, h1] = [f * FLOOR + (porch ? 0.1 : 1.05), f * FLOOR + 2.6]; // 有陽台的是落地窗
         if (h1 > top - 0.15) continue;
         panel(e, 1, random() < 0.8 ? PANELS.upper[style] : pick(PANELS.upper), mid - w, mid + w, -0.03, h0, h1);
         const caged = random() < cage;
+        if (porch) { random(); continue; }
         if (caged) prop('cage', mid, 0, (h0 + h1) / 2 - 0.05, { scale: [1, 1.75, w * 2 + 0.24] });
         if (awning && !caged) out.sheet.add([e.P(mid - w - 0.15, -0.75, h1 + 0.02), e.P(mid + w + 0.15, -0.75, h1 + 0.02), e.P(mid + w + 0.15, 0, h1 + 0.36), e.P(mid - w - 0.15, 0, h1 + 0.36)], [e.n[0] * 0.4, e.n[1] * 0.4, 0.9], [[0, 0], [w * 2, 0], [w * 2, 1], [0, 1]], awning);
         if (random() < 0.42 && !(f === 1 && Math.abs(mid - middle) < banner / 2 + 1.3)) prop('cooler', mid + (random() < 0.5 ? -1 : 1) * Math.max(0.2, w - 0.45), caged ? -0.02 : 0, h0 - (caged ? 0.75 : 0.42), {});
