@@ -9,12 +9,13 @@ import { Glow } from './glow.js';
 import { createInput } from './input.js';
 import { FINISH_BEFORE_M } from './journey.js';
 import { createMinimap } from './minimap.js';
-import { LampMap, light, moodOf, MOODS, savedTime, saveTime } from './mood.js';
+import { LampMap, light, moodOf, MOODS, rainy, savedTime, saveTime, savedWeather, saveWeather } from './mood.js';
 import { createMotoModel } from './moto-model.js';
 import { distanceText } from './navigator.js';
 import { Particles } from './particles.js';
 import { CAR, createCar, MOTO } from './physics.js';
 import { Probe } from './probe.js';
+import { Rain } from './rain.js';
 import { Resolution, LEVELS, savedLevel, saveLevel } from './quality.js';
 import { RoadNet } from './roadnet.js';
 import { RoadSigns } from './road-signs.js';
@@ -95,6 +96,7 @@ async function start() {
   let first = savedView(); // 第一人稱
   const particles = new Particles(scene);
   const sound = new Sound();
+  const rain = new Rain(scene, { small: phone });
   let glow = null; // 泛光和即時反射只在高畫質建立
   let probe = null;
 
@@ -127,9 +129,18 @@ async function start() {
   let reflection = null;
   let time = savedTime();
   let mood = MOODS.day;
-  function setTime(choice) {
+  let weather = savedWeather();
+  function setTime(choice, sort = weather) {
     time = choice;
+    weather = sort;
     mood = MOODS[moodOf(choice)];
+    const dark = mood.lamps;
+    if (weather === 'rain') mood = rainy(mood);
+    light.wetness.value = mood.wet ?? 0;
+    light.wetLow.value.setHex(mood.horizon); light.wetHigh.value.setHex(mood.middle);
+    rain.set(weather === 'rain', dark);
+    scene.fog.near = SIGHT_M * (mood.wet ? 0.1 : 0.22);
+    scene.fog.far = SIGHT_M * (mood.wet ? 0.86 : 1);
     sky.setMood(mood);
     scene.fog.color.setHex(mood.horizon);
     sun.color.setHex(mood.sunColor); sun.intensity = mood.sunPower;
@@ -148,8 +159,10 @@ async function start() {
     finish.setReflection(reflection);
     if (probe) probe.ready = false;
     $('#time').value = time;
+    $('#weather').value = weather;
   }
   $('#time').onchange = () => { setTime($('#time').value); saveTime(time); };
+  $('#weather').onchange = () => { setTime(time, $('#weather').value); saveWeather(weather); };
 
   // ---------- 車輛狀態 ----------
   const startAt = () => starts[Number($('#from').value)];
@@ -600,8 +613,9 @@ async function start() {
     lampMap.update(car.x, car.y);
     fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0);
     if (Math.hypot(car.x - treesAt[0], car.y - treesAt[1]) > 15) { treesAt = [car.x, car.y]; trees = world.props.trees(car.x, car.y); }
-    particles.update(mode === 'driving' && !waiting ? dt : 0, { car, z: car.z, moto: ride === 'moto', off: nav.off, trees, height: renderer.domElement.height });
-    if (mode === 'driving' && !waiting) sound.update(dt, { car, ride, rpm: ride === 'moto' ? scooterRpm() : engineRpm(), lit: lamp.lit, inside: first, others: traffic.cars });
+    particles.update(mode === 'driving' && !waiting ? dt : 0, { car, z: car.z, moto: ride === 'moto', off: nav.off, trees, height: renderer.domElement.height, wet: weather === 'rain' });
+    if (mode !== 'paused' && !waiting) { light.rainTime.value = (light.rainTime.value + dt) % 600; rain.update(dt, { car, z: car.z, inside: first && mode === 'driving', moto: ride === 'moto', height: renderer.domElement.height }); }
+    if (mode === 'driving' && !waiting) sound.update(dt, { car, ride, rpm: ride === 'moto' ? scooterRpm() : engineRpm(), lit: lamp.lit, inside: first, others: traffic.cars, wet: weather === 'rain' });
     const t = owed / STEP;
     if (!$('#hud').hidden) drawMinimap(car, session.leg, dt, session.shift?.target?.atM);
     render({

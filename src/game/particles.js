@@ -81,7 +81,7 @@ export class Particles {
   }
 
   // trees：附近行道樹的位置 [x, y]
-  update(dt, { car, z, moto, off, trees, height }) {
+  update(dt, { car, z, moto, off, trees, height, wet }) {
     this.material.uniforms.scale.value = height * 0.9;
     if (dt > 0) {
       const [c, s] = [Math.cos(car.heading), Math.sin(car.heading)];
@@ -95,7 +95,8 @@ export class Particles {
       const slip = car.braking && speed > 7 && car.brake > 0.85;
       const rear = moto ? [[-0.65, 0]] : [[-1.32, 0.78], [-1.32, -0.78]];
       if (slip) this.#every('skid', 34, dt, () => { const w = rear[Math.floor(Math.random() * rear.length)]; this.emit(spot(...w, 0.08), [push[0] * 0.25 + jitter(0.8), 0.35 + Math.random() * 0.5, push[2] * 0.25 + jitter(0.8)], { life: 1.2, size: 0.3, grow: 1.5, alpha: 0.2, color: [0.74, 0.75, 0.76], drag: 1.8 }); });
-      if (off && speed > 2.5) this.#every('dust', 8 + speed * 2.2, dt, () => { const w = rear[Math.floor(Math.random() * rear.length)]; this.emit(spot(...w, 0.1), [push[0] * 0.2 + jitter(1), 0.4 + Math.random() * 0.8, push[2] * 0.2 + jitter(1)], { life: 1.6, size: 0.4, grow: 1.7, alpha: 0.24, color: [0.6, 0.52, 0.4], drag: 1.5 }); });
+      if (wet && speed > 5) this.#every('spray', speed * 3.2, dt, () => { const w = rear[Math.floor(Math.random() * rear.length)]; this.emit(spot(w[0] - 0.3, w[1], 0.12), [push[0] * 0.45 + jitter(1.2), 0.5 + Math.random() * 0.9, push[2] * 0.45 + jitter(1.2)], { life: 0.45 + Math.random() * 0.3, size: 0.3, grow: 1.5, alpha: 0.13, color: [0.72, 0.77, 0.8], fall: 1.5 }); });
+      if (off && !wet && speed > 2.5) this.#every('dust', 8 + speed * 2.2, dt, () => { const w = rear[Math.floor(Math.random() * rear.length)]; this.emit(spot(...w, 0.1), [push[0] * 0.2 + jitter(1), 0.4 + Math.random() * 0.8, push[2] * 0.2 + jitter(1)], { life: 1.6, size: 0.4, grow: 1.7, alpha: 0.24, color: [0.6, 0.52, 0.4], drag: 1.5 }); });
       if (trees.length) this.#every('leaf', 5, dt, () => { const t = trees[Math.floor(Math.random() * trees.length)]; const green = Math.random(); this.emit(to3(t[0] + jitter(3.4), t[1] + jitter(3.4), 3.2 + Math.random()), [0.7 + jitter(0.6), -0.5, 0.3 + jitter(0.6)], { life: 5, size: 0.085, alpha: 0.95, color: green < 0.6 ? [0.11, 0.17, 0.05] : [0.36, 0.25, 0.06], drag: 0, kind: 2, spin: jitter(6) }); });
     }
     let n = 0;

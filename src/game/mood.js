@@ -17,6 +17,14 @@ export const MOODS = {
     halo: [0.1, 0.12, 0.17], cloud: [0.085, 0.1, 0.135], stars: 1, lamps: 1, signs: 0.85, bounce: 0.05, street: 0.1,
   },
 };
+// 下雨：天色灰、陽光弱、看得比較近，白天也會開燈
+export function rainy(m) {
+  const grey = (hex, to, k) => new THREE.Color(hex).lerp(new THREE.Color(to).multiplyScalar(Math.max(0.05, m.street)), k).getHex();
+  return { ...m, horizon: grey(m.horizon, 0xa3adb2, 0.82), middle: grey(m.middle, 0x8c979e, 0.85), zenith: grey(m.zenith, 0x6e7a82, 0.85), sky: grey(m.sky, 0xc2ccd2, 0.6), sunPower: m.sunPower * 0.22, skyPower: m.skyPower * 1.08, halo: m.halo.map((v) => v * 0.12), lamps: Math.max(0.3, m.lamps), signs: Math.max(0.3, m.signs), bounce: m.bounce * 0.5, stars: 0, overcast: 1, wet: 1 };
+}
+const WEATHER_KEY = 'tainan-taxi-weather';
+export function savedWeather() { try { return localStorage.getItem(WEATHER_KEY) === 'rain' ? 'rain' : 'clear'; } catch { return 'clear'; } }
+export function saveWeather(v) { try { localStorage.setItem(WEATHER_KEY, v); } catch { /* 存不了就只在這次有效 */ } }
 export function savedTime() { try { const v = localStorage.getItem(KEY); return v === 'now' || v in MOODS ? v : 'day'; } catch { return 'day'; } }
 export function saveTime(v) { try { localStorage.setItem(KEY, v); } catch { /* 存不了就只在這次有效 */ } }
 // 依現在的時間挑一種
@@ -30,6 +38,7 @@ const blank = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat);
 blank.needsUpdate = true;
 // 所有受光的材質共用同一份數值，改一次就全部一起變
 export const light = {
+  wetness: { value: 0 }, rainTime: { value: 0 }, wetLow: { value: new THREE.Color() }, wetHigh: { value: new THREE.Color() },
   nightAmount: { value: 0 }, signGlow: { value: 0 }, bounceLight: { value: 1 },
   lampMap: { value: blank }, lampArea: { value: new THREE.Vector4(0, 0, 0, 0) },
   beamAt: { value: new THREE.Vector4(0, 0, 0, 0) }, beamDir: { value: new THREE.Vector3(1, 0, 0) },
@@ -37,10 +46,27 @@ export const light = {
 
 const C = THREE.ShaderChunk;
 C.lights_pars_begin += /* glsl */`
-uniform float nightAmount, signGlow, bounceLight;
+uniform float nightAmount, signGlow, bounceLight, wetness, rainTime;
+uniform vec3 wetLow, wetHigh;
 uniform sampler2D lampMap;
 uniform vec4 lampArea, beamAt;
 uniform vec3 beamDir;
+// 濕地面映出的天空和路燈。往反射方向看上去，在幾個高度各查一次燈光圖，燈影會拉長
+vec3 wetShine(vec3 at, vec3 n, float pool) {
+  vec3 eye = normalize(cameraPosition - at);
+  vec3 r = reflect(-eye, n);
+  r.y = max(r.y, 0.03);
+  float f = 0.025 + 0.975 * pow(1.0 - max(dot(eye, n), 0.0), 5.0);
+  vec3 sum = mix(wetLow, wetHigh, smoothstep(0.05, 0.7, r.y)) * 0.78;
+  if (nightAmount > 0.0) {
+    vec2 step1 = r.xz / r.y;
+    step1 *= min(1.0, 3.4 / max(length(step1), 0.01));
+    float s = 0.0;
+    for (int i = 1; i < 5; i++) { float p = texture2D(lampMap, (at.xz + step1 * float(i) * 2.0 - lampArea.xy) * lampArea.z).r * 1.5; p *= p; s += p * p * p; }
+    sum += vec3(1.0, 0.74, 0.44) * s * nightAmount * 0.3;
+  }
+  return sum * f * pool;
+}
 // 路燈、店面透出的光和自己的車頭燈
 vec3 nightLight(vec3 at, vec3 n) {
   float pool = texture2D(lampMap, (at.xz - lampArea.xy) * lampArea.z).r * (1.0 - smoothstep(6.5, 11.0, at.y));

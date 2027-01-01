@@ -161,7 +161,16 @@ export function groundMaterial({ color, layer, detail, wear, period = 5, grain =
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 grainAt = texture2D(groundDetail, vGround * groundLook.x).rgb - 0.502;
         float wearAt = texture2D(groundWear, vGround / ${MACRO_M.toFixed(1)}).r - 0.502;
-        diffuseColor.rgb *= max(0.0, 1.0 + grainAt.r * 2.0 * groundLook.y) * max(0.0, 1.0 + wearAt * 2.0 * groundLook.z);`)
+        diffuseColor.rgb *= max(0.0, 1.0 + grainAt.r * 2.0 * groundLook.y) * max(0.0, 1.0 + wearAt * 2.0 * groundLook.z);
+        // 下雨：變深、變亮滑，低窪處積水
+        float puddle = 0.0;
+        if (wetness > 0.0) { puddle = smoothstep(0.02, 0.2, texture2D(groundWear, vGround / 173.0).r - 0.5 - wearAt * 0.35) * wetness; diffuseColor.rgb *= 1.0 - wetness * (0.36 + puddle * 0.2); }`)
+      .replace('#include <opaque_fragment>', `if (wetness > 0.0) {
+          vec2 ripple = texture2D(groundDetail, vGround * 0.9 + vec2(rainTime * 0.7, -rainTime * 0.5)).gb + texture2D(groundDetail, vGround * 0.7 - vec2(rainTime * 0.6, rainTime * 0.8)).gb - 1.004;
+          vec3 flatUp = normalize(vec3(ripple.x * 0.1 + grainAt.g * (1.0 - puddle) * 0.35, 1.0, ripple.y * 0.1 + grainAt.b * (1.0 - puddle) * 0.35));
+          outgoingLight += wetShine(cameraPosition - vViewPosition * mat3(viewMatrix), flatUp, wetness * (0.5 + puddle * 0.9));
+        }
+        #include <opaque_fragment>`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + wearAt * 0.5 * groundLook.z, 0.05, 1.0);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         #ifdef GROUND_BUMP

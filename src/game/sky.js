@@ -17,7 +17,7 @@ void main() {
 }`;
 const fragmentShader = /* glsl */`
 uniform vec3 horizon, middle, zenith, sunDir, halo, cloudTint;
-uniform float stars;
+uniform float stars, overcast;
 uniform sampler2D clouds, volume;
 uniform float deep;
 uniform float time, hdr;
@@ -55,7 +55,9 @@ void main() {
   vec4 v = texture2D(volume, d.xz / (1.0 + h) * 0.5 + 0.5);
   c = mix(c, c * (1.0 - v.a) + v.rgb * cloudTint, deep);
   // 太陽本身比白色更亮，會產生泛光
-  c += deep * (1.0 - hdr) * (1.0 - stars) * vec3(1.0, 0.9, 0.7) * smoothstep(0.99972, 0.99994, s) * 9.0 * (1.0 - v.a * 0.92);
+  // 陰雨天：整片灰雲，深淺慢慢移動
+  if (overcast > 0.0) c = mix(c, mix(horizon, middle, smoothstep(0.0, 0.5, h)) * (0.8 + body * 0.42), overcast * 0.94);
+  c += deep * (1.0 - hdr) * (1.0 - stars) * (1.0 - overcast) * vec3(1.0, 0.9, 0.7) * smoothstep(0.99972, 0.99994, s) * 9.0 * (1.0 - v.a * 0.92);
 
   // 反射圖要比畫面亮，太陽在車漆上才會有亮點
   c = mix(c, c * c * 1.5 + c * 0.55 + halo * 1.1 * pow(s, 700.0) * 60.0, hdr);
@@ -70,7 +72,7 @@ export function createSky(scene, renderer = null) {
   // 不套用色調映射：地平線的顏色才會和霧完全一樣
   const material = new THREE.ShaderMaterial({
     vertexShader, fragmentShader, side: THREE.BackSide, depthWrite: false, toneMapped: false, fog: false,
-    uniforms: { halo: { value: new THREE.Vector3(1, 0.86, 0.62) }, cloudTint: { value: new THREE.Vector3(1, 1, 1) }, stars: { value: 0 }, horizon: { value: new THREE.Color(HORIZON) }, middle: { value: new THREE.Color(MID) }, zenith: { value: new THREE.Color(ZENITH) }, sunDir: { value: SUN }, clouds: { value: map }, volume: { value: null }, deep: { value: 0 }, time: { value: 0 }, hdr: { value: 0 } },
+    uniforms: { halo: { value: new THREE.Vector3(1, 0.86, 0.62) }, cloudTint: { value: new THREE.Vector3(1, 1, 1) }, stars: { value: 0 }, overcast: { value: 0 }, horizon: { value: new THREE.Color(HORIZON) }, middle: { value: new THREE.Color(MID) }, zenith: { value: new THREE.Color(ZENITH) }, sunDir: { value: SUN }, clouds: { value: map }, volume: { value: null }, deep: { value: 0 }, time: { value: 0 }, hdr: { value: 0 } },
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), material);
   dome.frustumCulled = false;
@@ -82,7 +84,7 @@ export function createSky(scene, renderer = null) {
     setMood(m) {
       const { uniforms: u } = material;
       u.horizon.value.setHex(m.horizon); u.middle.value.setHex(m.middle); u.zenith.value.setHex(m.zenith);
-      u.halo.value.set(...m.halo); u.cloudTint.value.set(...m.cloud); u.stars.value = m.stars;
+      u.halo.value.set(...m.halo); u.cloudTint.value.set(...m.cloud); u.stars.value = m.stars; u.overcast.value = m.overcast ?? 0;
       SUN.set(...m.sun).normalize(); // 雲和光影都看同一個方向
     },
     setRich(on) {
