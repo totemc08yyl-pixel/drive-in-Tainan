@@ -24,9 +24,6 @@ body { font: 16px/1.6 "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-
 #trip.riding { box-shadow: inset 5px 0 0 #ffc400; }
 #nav.stop { color: #14191b; background: #ffc400; }
 select { flex: 1; min-width: 0; min-height: 42px; padding: 0 10px; font: inherit; font-weight: 400; color: var(--ink); background: #fff; border: 1px solid #93a1a3; border-radius: 6px; }
-#score { position: fixed; top: 16px; right: 20px; padding: 6px 18px; font-size: 17px; color: #fff; background: rgb(20 30 34 / .82); border-radius: 8px; }
-#score strong { margin-left: 4px; font-size: 28px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-#score.failed { background: #b2331a; }
 #dash { position: fixed; right: 20px; bottom: 34px; display: flex; align-items: center; gap: 12px; }
 #limit { display: grid; place-items: center; width: 74px; height: 74px; font-size: 31px; font-weight: 700; line-height: 1; color: #14191b; background: #fff; border: 9px solid #c8201a; border-radius: 50%; }
 #limit.none { visibility: hidden; }
@@ -65,11 +62,10 @@ a { color: var(--ink); }
 .note { margin-top: 12px; font-size: 13px; color: var(--muted); }
 
 #result { margin: 14px 0 18px; }
-#income, #safety { display: flex; align-items: baseline; gap: 12px; }
-#income strong, #safety strong { font-size: 34px; line-height: 1.25; color: var(--sign); font-variant-numeric: tabular-nums; }
-#income > span:first-child, #result-label { min-width: 4em; }
-#result-note, #income-note { font-weight: 600; }
-#result.failed #result-score { color: #b2331a; }
+#income { display: flex; align-items: baseline; gap: 12px; }
+#income strong { font-size: 34px; line-height: 1.25; color: var(--sign); font-variant-numeric: tabular-nums; }
+#income > span:first-child { min-width: 4em; }
+#income-note { font-weight: 600; }
 #records { max-height: 38vh; margin-top: 8px; overflow-y: auto; border-block: 1px solid var(--line); }
 #records ol { margin: 0; padding: 0; list-style: none; }
 #trips + #violations { border-top: 1px solid var(--line); }
@@ -108,9 +104,7 @@ a { color: var(--ink); }
 .touch #trip strong { font-size: 19px; }
 .touch #trip div { gap: 8px; font-size: 14px; }
 .touch #road { top: 8px; padding: 2px 12px; font-size: 16px; }
-/* 右上角：暫停、分數直排在最右邊，小地圖在它們左邊，距離標籤在地圖正下方，都不重疊 */
-.touch #score { top: 60px; right: calc(12px + env(safe-area-inset-right)); width: 48px; padding: 3px 0; font-size: 12px; line-height: 1.3; text-align: center; }
-.touch #score strong { display: block; margin: 0; font-size: 20px; }
+/* 右上角：暫停在最右邊，小地圖在它左邊，距離標籤在地圖正下方，都不重疊 */
 .touch #map-box { top: 8px; right: calc(68px + env(safe-area-inset-right)); bottom: auto; left: auto; }
 .touch #minimap { width: 118px; height: 118px; }
 .touch #remaining { margin-top: 4px; padding: 0 10px; font-size: 13px; white-space: nowrap; }

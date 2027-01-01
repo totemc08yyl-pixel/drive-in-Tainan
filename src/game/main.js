@@ -16,7 +16,6 @@ import { CAR, createCar, MOTO } from './physics.js';
 import { Probe } from './probe.js';
 import { Resolution, LEVELS, savedLevel, saveLevel } from './quality.js';
 import { RoadNet } from './roadnet.js';
-import { PASS_SCORE } from './rule-settings.js';
 import { Session } from './session.js';
 import { createReflection, createSky, HORIZON, SUN } from './sky.js';
 import { finish } from './textures.js';
@@ -170,7 +169,7 @@ async function start() {
     paused: ['暫停', phone ? '按「繼續」回到駕駛。' : '按 Esc 或「繼續」回到駕駛。', '繼續'],
     finished: ['抵達台南火車站', '', '再開一次'],
   };
-  const TITLE = { taxi: ['台南計程車', '在台南接客、送客。開得穩又守規則，評價才會高。'], delivery: ['台南機車外送', '在台南取餐、送餐。兩車道以上的路要走外側車道，左轉要兩段式。'], practice: ['嘉藥到台南火車站', `路線 A，走臺一線與大同路，全程 8.7 公里，約 15 分鐘。遵守交通規則，${PASS_SCORE} 分以上抵達就過關。`] };
+  const TITLE = { taxi: ['台南計程車', '在台南接客、送客。開得穩又守規則，評價才會高。'], delivery: ['台南機車外送', '在台南取餐、送餐。兩車道以上的路要走外側車道，左轉要兩段式。'], practice: ['嘉藥到台南火車站', `路線 A，走臺一線與大同路，全程 8.7 公里，約 15 分鐘。遵守交通規則開到終點。`] };
   const WORDS = {
     taxi: { help: '開進黃色停車區停妥，乘客就會上車。到目的地再停妥一次，乘客付錢並給評價。', count: '載客', lost: '位', board: '乘客上車', to: (n) => `到${n}，麻煩了。`, next: (n) => `下一位在${n}。`, none: '附近沒有乘客了。', missed: '開過頭，乘客離開了', upset: '乘客不舒服。', riding: (n) => `載客中，到${n}`, empty: '空車，前往接客', idle: '沒有下一位乘客', goal: '乘客' },
     delivery: { help: '騎進黃色停車區停妥，就會拿到餐點。送到目的地再停妥一次，客人付錢並給評價。', count: '外送', lost: '單', board: '取餐完成', to: (n) => `送到${n}，麻煩了。`, next: (n) => `下一單在${n}取餐。`, none: '附近沒有訂單了。', missed: '騎過頭，訂單取消了', upset: '餐點晃到了。', riding: (n) => `送餐中，到${n}`, empty: '前往取餐', idle: '沒有下一張訂單', goal: '取餐點' },
@@ -183,14 +182,11 @@ async function start() {
     $('#taxi-help').hidden = $('#quota-row').hidden = $('#play').value !== 'taxi';
   }
   const minutes = (t) => `${Math.floor(t / 60)} 分 ${String(Math.floor(t % 60)).padStart(2, '0')} 秒`;
-  // 分數與全部違規紀錄
+  // 營業額、載客紀錄與全部違規紀錄
   function showResult(next) {
     const { referee, shift } = session;
-    const { score, log, passed } = referee;
-    $('#result').hidden = next === 'start';
-    $('#result').classList.toggle('failed', !passed);
-    $('#result-label').textContent = taxi ? '安全分數' : '分數';
-    $('#result-score').textContent = `${score} 分`;
+    const { log } = referee;
+    $('#result').hidden = next === 'start' || (!taxi && !log.length);
     $('#income').hidden = $('#trips').hidden = !taxi;
     if (taxi) {
       $('#income-total').textContent = `${shift.income} 元`;
@@ -206,11 +202,10 @@ async function start() {
       }));
       $('#trips').hidden = !shift.trips.length;
     }
-    $('#result-note').textContent = next === 'finished' ? (passed ? (taxi ? '合格' : '過關') : `${taxi ? '不合格' : '未過關'}，${PASS_SCORE} 分以上才算${taxi ? '合格' : '過關'}`) : (log.length ? `目前 ${log.length} 次違規` : '目前沒有違規');
-    $('#violations').replaceChildren(...log.map((v) => {
+    $('#violations').replaceChildren(...log.map((v, i) => {
       const li = document.createElement('li');
       const line = (tag, text) => { const el = document.createElement(tag); el.textContent = text; li.append(el); };
-      line('b', `−${v.points}`);
+      line('b', String(i + 1));
       line('strong', v.title);
       line('small', `${minutes(v.clock)}，${v.road}`);
       line('p', `${v.reason}。${v.fix}。`);
@@ -293,7 +288,7 @@ async function start() {
     if (hit.impactKmh > 6) particles.burst({ x: car.x + Math.cos(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, y: car.y + Math.sin(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, z: car.z }, hit.impactKmh);
     const [charged] = session.referee.collide(what, hit.impactKmh, nav.here, clock);
     if (charged) charges.push(charged); else session.shift?.relocate();
-    toast(`撞到${what}。${phone ? '按住煞車' : '按 ↓ '}倒車，或${RESET}${phone ? '' : ' 回到車道'}`, { hit: true, seconds: 5, title: charged ? `碰撞　−${charged.points} 分` : '' });
+    toast(`撞到${what}。${phone ? '按住煞車' : '按 ↓ '}倒車，或${RESET}${phone ? '' : ' 回到車道'}`, { hit: true, seconds: 5, title: charged ? '碰撞' : '' });
   }
   let charges = []; // 這一幀的違規，乘客評價也要用
   function onTaxi({ events, hint }) {
@@ -321,11 +316,9 @@ async function start() {
   function onViolations(list) {
     if (!list.length) return;
     const last = list.at(-1);
-    toast(`${last.reason}。${last.fix}。`, { hit: true, seconds: 6, title: list.map((v) => `${v.title}　−${v.points} 分`).join('、') });
+    toast(`${last.reason}。${last.fix}。`, { hit: true, seconds: 6, title: list.map((v) => v.title).join('、') });
   }
   function showRules({ limit, over }) {
-    setText('#score strong', String(session.referee.score));
-    $('#score').classList.toggle('failed', !session.referee.passed);
     $('#limit').classList.toggle('none', limit === null);
     if (limit !== null) setText('#limit', String(limit));
     $('#speed').classList.toggle('over', over);
@@ -441,7 +434,7 @@ async function start() {
     const { shift } = session;
     if (inside) {
       const riding = shift?.state === 'ride';
-      cockpits[ride].update({ speed: Math.round(Math.abs(car.speed) * 3.6), rpm: Math.round(engineRpm() * 10) / 10, gear: car.reversing ? 'R' : 'D', lamp: lamp.lit, brake: car.braking, ...gauges, fare: taxi ? `${riding ? shift.fare : shift.income} 元` : `${session.referee.score} 分`, note: taxi ? (riding ? '載客中' : '空車　本班營業額') : '目前分數', road: shownRoad }, car, dt);
+      cockpits[ride].update({ speed: Math.round(Math.abs(car.speed) * 3.6), rpm: Math.round(engineRpm() * 10) / 10, gear: car.reversing ? 'R' : 'D', lamp: lamp.lit, brake: car.braking, ...gauges, fare: taxi ? `${riding ? shift.fare : shift.income} 元` : '練習', note: taxi ? (riding ? '載客中' : '空車　本班營業額') : '前往台南火車站', road: shownRoad }, car, dt);
     }
 
     // 跟車鏡頭：方向稍微落後車身，後方有建物時拉近

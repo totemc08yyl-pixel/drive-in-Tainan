@@ -1,4 +1,4 @@
-// 一次遊玩的狀態：目前這一趟的路線、導航、扣分、載客。只算狀態，不碰畫面。
+// 一次遊玩的狀態：目前這一趟的路線、導航、違規、載客。只算狀態，不碰畫面。
 import { Navigator } from './navigator.js';
 import { Referee } from './referee.js';
 import { DELIVERY, Shift, TAXI } from './taxi.js';

@@ -39,6 +39,6 @@ export function createAuto(game) {
     }
     for (const code of [...down]) press(code, false);
     cost.sort((a, b) => a - b);
-    return { mode: game.mode, minutes: (game.clock / 60).toFixed(1), score: game.referee.score, state: game.shift?.state, trips: game.shift?.trips.length, income: game.shift?.income, average: game.shift?.average, toasts, ms99: cost[Math.floor(cost.length * 0.99)], msMax: cost.at(-1), tiles: game.world.tiles.size };
+    return { mode: game.mode, minutes: (game.clock / 60).toFixed(1), violations: game.referee.log.length, state: game.shift?.state, trips: game.shift?.trips.length, income: game.shift?.income, average: game.shift?.average, toasts, ms99: cost[Math.floor(cost.length * 0.99)], msMax: cost.at(-1), tiles: game.world.tiles.size };
   };
 }

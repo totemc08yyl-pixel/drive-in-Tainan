@@ -1,5 +1,5 @@
-// 交通規則判定與扣分。輸入是車子狀態與路線資料，不碰畫面。
-import { DRIFT_S, HIT_GAP_S, INNER_S, PASS_SCORE, POINTS, SPEEDING_S, START_SCORE, TURN_SIGNAL_M } from './rule-settings.js';
+// 交通規則判定：記下每次違規，不計分。輸入是車子狀態與路線資料，不碰畫面。
+import { DRIFT_S, HIT_GAP_S, INNER_S, SPEEDING_S, TURN_SIGNAL_M } from './rule-settings.js';
 import { lightAt, pastStop, roundOf } from './signals.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -13,7 +13,7 @@ export class Referee {
     this.follow(leg);
   }
 
-  // 換一條行車路線。分數和違規紀錄保留，判定改用新的路線
+  // 換一條行車路線。違規紀錄保留，判定改用新的路線
   follow({ track, spans, signals, steps }) {
     Object.assign(this, { track, spans, signals, signalled: new Set(), entered: new Set() });
     const all = steps.filter((s) => s.type === 'right' || s.type === 'left');
@@ -35,18 +35,15 @@ export class Referee {
   }
 
   reset() {
-    Object.assign(this, { score: START_SCORE, log: [], odometer: 0, lampAt: { left: -Infinity, right: -Infinity }, caught: new Map(), signalled: new Set(), entered: new Set(), hitAt: -Infinity, waitedAt: -Infinity, waiting: null, speeding: 0, speedCharged: false });
+    Object.assign(this, { log: [], odometer: 0, lampAt: { left: -Infinity, right: -Infinity }, caught: new Map(), signalled: new Set(), entered: new Set(), hitAt: -Infinity, waitedAt: -Infinity, waiting: null, speeding: 0, speedCharged: false });
     this.relocate();
   }
 
   // 車子被瞬間移動（按 R）後，不能拿移動前的位置來判定
   relocate() { Object.assign(this, { front: null, s: null, lane: null, drift: 0, driftCharged: false, steady: 0, left: false, inner: 0, innerCharged: false }); }
 
-  get passed() { return this.score >= PASS_SCORE; }
-
   #charge(code, title, reason, fix, here, clock) {
-    this.score = Math.max(0, this.score - POINTS[code]);
-    const item = { code, points: POINTS[code], title, reason, fix, clock, atM: here.s, road: this.track.segmentAt(here.s).name.replace(/[（）]/g, '') };
+    const item = { code, title, reason, fix, clock, atM: here.s, road: this.track.segmentAt(here.s).name.replace(/[（）]/g, '') };
     this.log.push(item);
     this.fresh.push(item);
   }
@@ -92,13 +89,13 @@ export class Referee {
       if (now.over < 0 || pastStop(g, ...from).over >= 0 || now.side > g.half + 1) continue;
       const round = roundOf(g, clock);
       if (lightAt(g, clock) !== 'red' || this.caught.get(g.id) === round) continue;
-      this.caught.set(g.id, round); // 倒車後又往前，同一次紅燈不重複扣
+      this.caught.set(g.id, round); // 倒車後又往前，同一次紅燈不重複記
       this.#charge('red', '闖紅燈', '紅燈時車頭越過停止線', '看到黃燈就準備停車，紅燈時停在停止線前', here, clock);
     }
   }
 
   #speed(car, here, limit, clock, dt) {
-    // 和儀表顯示的整數比較，畫面顯示剛好等於速限時不會被扣分
+    // 和儀表顯示的整數比較，畫面顯示剛好等於速限時不算違規
     const kmh = Math.round(Math.abs(car.speed) * 3.6);
     if (limit === null || kmh <= limit) { this.speeding = 0; this.speedCharged = false; return false; }
     this.speeding += dt;
@@ -211,7 +208,7 @@ export class Referee {
     Object.assign(this, { lane, drift: 0, driftCharged: false });
     if (before === null || before === lane) return null;
     const side = lane > before ? 'left' : 'right';
-    // 這次壓線已經扣過車道偏移，就不再加扣未打燈
+    // 這次壓線已經記過車道偏移，就不再加記未打燈
     if (!wasCharged && !this.#lampWithin(side, 45)) this.#noLamp(`往${SIDE[side]}變換車道`, side, here, clock);
     return side;
   }
