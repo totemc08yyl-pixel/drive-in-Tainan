@@ -38,8 +38,9 @@ function along(p) {
 
 // ---------- 馬路、房子、水面在這個分塊的位置 ----------
 // 紅色是馬路和房子（作物和樹要避開），綠色是水面
+// 分塊是一個接一個建的，所以可以共用一張畫布；分段畫，開車時才不會卡
 let pad = null;
-function maskOf(data, [cx, cy], size) {
+function* maskOf(data, [cx, cy], size) {
   pad ??= Object.assign(document.createElement('canvas'), { width: MASK, height: MASK }).getContext('2d', { willReadFrequently: true });
   const g = pad;
   const k = MASK / size;
@@ -49,15 +50,21 @@ function maskOf(data, [cx, cy], size) {
   g.setTransform(k, 0, 0, k, MASK / 2 - cx * k, MASK / 2 - cy * k);
   g.globalCompositeOperation = 'lighter';
   const draw = (p, fill) => { g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); if (fill) g.closePath(); };
+  // 瀏覽器會把畫圖的工作留到讀取時才一次做，先讀一個點，讓它分次做完
+  const flush = () => g.getImageData(0, 0, 1, 1);
   g.fillStyle = '#0f0';
   for (const a of data.areas) if (a.k) { draw(a.p, true); g.fill(); }
   g.fillStyle = g.strokeStyle = '#f00';
   g.lineJoin = 'round';
   g.lineCap = 'butt';
-  for (const b of [...data.buildings, ...data.filler]) { draw(b.p, true); g.fill(); g.lineWidth = 3; g.stroke(); }
+  for (const [n, b] of [...data.buildings, ...data.filler].entries()) { draw(b.p, true); g.fill(); g.lineWidth = 3; g.stroke(); if (n % 120 === 119) { flush(); yield; } }
+  flush();
+  yield;
   for (const r of data.roads) { draw(r.p); g.lineWidth = r.l * 3 + 1 + (r.c === 2 ? 5 : 3.4); g.stroke(); }
   for (const r of data.near?.r ?? []) { draw(r.slice(0, 4)); g.lineWidth = r[4] * 2 + (r[5] === 2 ? 5 : 3.4); g.stroke(); }
   for (const s of data.free ?? []) { draw([...s.a, ...s.b]); g.lineWidth = s.wide * 2 + 2; g.stroke(); }
+  flush();
+  yield;
   const { data: px } = g.getImageData(0, 0, MASK, MASK);
   const get = (x, y, c) => { const [i, j] = [Math.floor((x - cx) * k + MASK / 2), Math.floor((y - cy) * k + MASK / 2)]; return i < 0 || j < 0 || i >= MASK || j >= MASK ? 0 : px[(j * MASK + i) * 4 + c]; };
   return { px, busy: (x, y) => get(x, y, 0) > 60, wet: (x, y) => get(x, y, 1) > 120 };
@@ -288,7 +295,7 @@ export class Land {
     const list = data.areas.filter((a) => a.t).concat(data.areas.filter((a) => a.k === 1 && !a.t && a.p.length > 6).map((a) => ({ t: 'river', p: a.p })));
     const wild = this.hills?.near(origin, size);
     if (!list.length && !data.trees?.length && !wild && !data.roads.length) return;
-    const mask = maskOf(data, origin, size);
+    const mask = yield* maskOf(data, origin, size);
     yield;
     const areas = list.map((a) => ({ t: a.t, p: pairs(a.p) }));
     const crops = areas.filter((a) => CROPS[a.t] && area(a.p) > 30);

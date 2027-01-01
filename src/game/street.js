@@ -163,9 +163,10 @@ export function* buildStreet({ houses, others, data, origin, fences = [], campus
   for (const r of data.roads) { if (r.z) continue; const p = pairs(r.p); const half = halfOf(r); for (let i = 1; i < p.length; i++) { const ends = [p[i - 1], p[i]]; segs.add(ends, { a: ends[0], b: ends[1], half, c: r.c }, half + FRONT_M[r.c] + 0.5); } }
   // 隔壁分塊靠邊界的馬路和房子
   for (const [ax, ay, bx, by, half, c] of data.near?.r ?? []) segs.add([[ax, ay], [bx, by]], { a: [ax, ay], b: [bx, by], half, c }, half + FRONT_M[c] + 0.5);
+  yield;
   const homes = new Grid();
   for (const b of houses) b.p.top = b.front === undefined ? b.height : b.floors * 3.3 + 0.9;
-  for (const h of [...houses.map((b) => b.p), ...others, ...(data.near?.h ?? []).map(pairs)]) homes.add(h, h, 3);
+  for (const [n, h] of [...houses.map((b) => b.p), ...others, ...(data.near?.h ?? []).map(pairs)].entries()) { homes.add(h, h, 3); if (n % 150 === 149) yield; }
   yield;
   const book = new SignBook();
   for (const [n, b] of houses.entries()) { const tools = { book, roads: segs, homes, out: cornerOf(b.p[0]), add, small }; if (b.make) build(b, tools); else if (!cottage(b, tools)) dress(b, tools); if (b.make || n % 4 === 3) yield; }

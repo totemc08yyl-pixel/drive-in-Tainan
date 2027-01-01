@@ -216,7 +216,7 @@ export class World {
 
   // 每一幀呼叫：在時間預算內繼續建立分塊。all 為 true 時一次做完
   build(all = false) {
-    const until = performance.now() + (all ? Infinity : BUDGET_MS);
+    const until = performance.now() + (all ? Infinity : this.small ? BUDGET_MS - 1 : BUDGET_MS);
     if (all) this.hills.build(Infinity);
     while (this.work.length && performance.now() < until) if (this.work[0].steps.next().done) { this.work.shift(); this.hidAt = null; }
   }

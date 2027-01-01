@@ -15,7 +15,7 @@ export const underCar = (cars, p, grow = 0.4) => cars.some((c) => inRect(p, c, g
 export function* parkedAt(data, [cx, cy], size, { keep = [], taken = () => false } = {}) {
   const [homes, roads, areas] = [new Grid(), new Grid(), new Grid()];
   const box = (p) => [[Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1]))], [Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1]))]];
-  for (const b of [...data.buildings.map((b) => b.p), ...data.filler.map((b) => b.p), ...(data.near?.h ?? [])]) { const p = pairs(b); homes.add(box(p), p, NEAR_M); }
+  for (const [n, b] of [...data.buildings.map((b) => b.p), ...data.filler.map((b) => b.p), ...(data.near?.h ?? [])].entries()) { const p = pairs(b); homes.add(box(p), p, NEAR_M); if (n % 120 === 119) yield; }
   yield;
   for (const a of data.areas) { const p = pairs(a.p); areas.add(box(p), p); }
   for (const r of data.roads) { const p = pairs(r.p); const room = r.l * 1.5 + 0.5 + (r.z ? 1.5 : WALK_M); for (let i = 1; i < p.length; i++) roads.add([p[i - 1], p[i]], { a: p[i - 1], b: p[i], room }, room); }
