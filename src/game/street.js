@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { bars, cement, corrugated, hedge, leaves, panels, rooftiles, signs, tileWall } from './facades.js';
 import { to3 } from './geometry.js';
 import { coverShapes } from './covers.js';
+import { fieldShapes } from './fields.js';
 import { build } from './heritage.js';
 import { panelMaterial } from './solar.js';
 import { dress, FRONT_M, gap2, Grid, Quads, SignBook } from './houses.js';
@@ -262,6 +263,9 @@ const CELL_M = 64;
 // 數量多又細緻的物件，遠處換成簡化版。數字是併點的格子大小（公尺）
 const FAR_CELL = { scooter: 0.08, parked: 0.2, parkedtruck: 0.16, cooler: 0.12, tank: 0.2, pots: 0.12, ubike: 0.08 };
 // 每種物件全地圖只用一組 InstancedMesh，隨車子移動換成附近的那些，繪製次數固定
+// 遠一點就要看得到的高大物件
+const FAR_KINDS = new Set(['pole', 'lamp', 'floodlight', 'scoreboard', 'backstop', 'dugout', 'pin']);
+
 export class Props {
   constructor(parent, { small = false } = {}) {
     this.parent = parent;
@@ -277,7 +281,7 @@ export class Props {
     this.version++;
     const cells = new Map();
     for (const p of props) {
-      const k = `${tileKey(p.p[0], p.p[1], CELL_M)}${p.kind === 'pole' || p.kind === 'lamp' ? '_far' : ''}`;
+      const k = `${tileKey(p.p[0], p.p[1], CELL_M)}${FAR_KINDS.has(p.kind) ? '_far' : ''}`;
       if (!cells.has(k)) cells.set(k, []);
       cells.get(k).push(p);
     }
@@ -302,7 +306,7 @@ export class Props {
 
   prepare() {
     if (this.sets) return;
-    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes(), ...coverShapes(this.small), ...treeShapes(this.small, softLeaf)].flatMap((s) => {
+    this.sets = [...shapes(), ...placeShapes(this.small), ...civicShapes(), ...parkShapes(this.small), ...roadsideShapes(this.small), ...vacantShapes(), ...coverShapes(this.small), ...fieldShapes(this.small), ...treeShapes(this.small, softLeaf)].flatMap((s) => {
       const cell = FAR_CELL[s.kind];
       if (!cell) return [s];
       const split = this.small ? 24 : 50;

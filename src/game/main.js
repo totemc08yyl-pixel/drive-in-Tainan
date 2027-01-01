@@ -68,7 +68,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges, rural, tall, campus, sightStops, boats, solar, covers, plots, airport] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges', 'net/rural', 'net/tall', 'net/campus', 'net/sights', 'net/boats', 'net/solar', 'net/covers', 'net/plots', 'net/airport'].map(load));
+  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges, rural, tall, campus, sightStops, boats, solar, covers, plots, airport, fields] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges', 'net/rural', 'net/tall', 'net/campus', 'net/sights', 'net/boats', 'net/solar', 'net/covers', 'net/plots', 'net/airport', 'net/fields'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -121,6 +121,7 @@ async function start() {
   world.solar = solar;
   world.covers = covers;
   world.airport = airport;
+  world.fields = fields;
   const airfield = new Airfield(world.object, airport, { small: phone });
   world.land.plots = plots;
   world.boats.set(boats.boats);

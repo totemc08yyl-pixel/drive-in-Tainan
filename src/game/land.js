@@ -24,6 +24,7 @@ export const CROPS = {
 // 樹：間距、大小、模型
 const GROVES = {
   tomb: { step: 5.8, size: [0.8, 1.12], make: 'tomb', neat: true, face: true, sparse: 0.2 },
+  golf: { step: 9, size: [0.85, 1.35], make: 'round', sparse: 0.3 },
   marsh: { step: 6.5, size: [0.75, 1.35], make: 'reed', sparse: 0.12 },
   fruit: { step: 6.5, size: [0.62, 0.85], make: 'round', neat: true },
   wood: { step: 8.5, size: [1.05, 1.75], make: 'round' },
@@ -369,7 +370,7 @@ export class Land {
           const [s1, tone, turn] = [random(), random(), random()];
           if (!within(q, p) || mask.busy(...q) || (rule.make !== 'salt' && (mask.wet(...q) || mask.busy(q[0] + 2, q[1]) || mask.busy(q[0] - 2, q[1]) || mask.busy(q[0], q[1] + 2) || mask.busy(q[0], q[1] - 2)))) continue;
           if (rule.sparse > (tone * 31) % 1) continue;
-          const kind = t === 'marsh' ? marshAt(...q) : t === 'tomb' && (tone * 53) % 1 < 0.05 ? 'round' : rule.make;
+          const kind = t === 'marsh' ? marshAt(...q) : t === 'golf' ? (marshAt(q[0] * 1.7, q[1] * 1.7) === 'mangrove' ? 'round' : null) : t === 'tomb' && (tone * 53) % 1 < 0.05 ? 'round' : rule.make;
           if (!kind || (t === 'scrub' && plots.some((m) => m.t === 'marsh' && within(q, m.p)))) continue;
           const reed = t === 'wood' && bambooAt(...q);
           put(reed ? 'bamboo' : kind, ...q, rule.face ? Math.atan2(u[1], u[0]) + (turn - 0.5) * 0.35 : turn * 6.28, reed ? 0.8 + s1 * 0.5 : rule.size[0] + s1 * (rule.size[1] - rule.size[0]), t === 'scrub' ? 0.4 + tone * 0.6 : tone, !rule.neat);
