@@ -6,11 +6,12 @@ const vertexShader = /* glsl */`
 attribute vec4 tint;
 attribute vec3 look;
 uniform float scale;
+uniform vec3 bright;
 varying vec4 vTint;
 varying vec2 vLook;
 #include <fog_pars_vertex>
 void main() {
-  vTint = tint;
+  vTint = vec4(tint.rgb * (look.y > 0.5 && look.y < 1.5 ? vec3(1.0) : bright), tint.a);
   vLook = look.yz;
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
@@ -48,7 +49,7 @@ export class Particles {
     this.look = new Float32Array(max * 3);
     const g = this.geometry = new THREE.BufferGeometry();
     for (const [name, array, size] of [['position', this.position, 3], ['tint', this.tint, 4], ['look', this.look, 3]]) g.setAttribute(name, new THREE.BufferAttribute(array, size).setUsage(THREE.DynamicDrawUsage));
-    this.material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, transparent: true, depthWrite: false, toneMapped: false, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), scale: { value: 600 } } });
+    this.material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, transparent: true, depthWrite: false, toneMapped: false, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), scale: { value: 600 }, bright: { value: new THREE.Vector3(1, 1, 1) } } });
     const points = new THREE.Points(g, this.material);
     points.frustumCulled = false;
     points.renderOrder = 8;
@@ -57,6 +58,7 @@ export class Particles {
     this.setLevel({ rich: true });
   }
 
+  setBright(v) { this.material.uniforms.bright.value.setScalar(v); }
   setLevel({ rich }) { this.share = rich ? 1 : 0.35; this.limit = rich ? this.max : 70; }
   clear() { this.list.length = 0; }
 

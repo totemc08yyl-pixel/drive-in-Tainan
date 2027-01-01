@@ -7,7 +7,7 @@ import { build } from './heritage.js';
 import { dress, FRONT_M, gap2, Grid, Quads } from './houses.js';
 import { pairs, tileKey } from './tiles.js';
 import { at, fuse, rod, roundBox, scooterParts } from './shapes.js';
-import { finish, grounded, seeded } from './textures.js';
+import { finish, glowing, grounded, seeded } from './textures.js';
 
 // ---------- 材質 ----------
 let looks = null;
@@ -24,9 +24,10 @@ export function streetLooks(small) {
   looks = {
     tile: own(finish.add(new THREE.MeshStandardMaterial({ map: wall, vertexColors: true, roughness: 0.42, metalness: 0 }), 0.35)),
     cement: own(new THREE.MeshLambertMaterial({ map: plain, vertexColors: true })),
-    panel: finish.add(new THREE.MeshStandardMaterial({ map, roughnessMap: shine, metalnessMap: shine, vertexColors: true, roughness: 1, metalness: 1 }), 0.75),
+    // 頂點透明度存的是夜裡亮不亮：1 不亮，越小越亮
+    panel: glowing(finish.add(new THREE.MeshStandardMaterial({ map, roughnessMap: shine, metalnessMap: shine, vertexColors: true, roughness: 1, metalness: 1 }), 0.75), 'panel', 'totalEmissiveRadiance += (1.0 - vColor.a) * (diffuseColor.rgb * 1.7 + 0.05) * vec3(1.0, 0.8, 0.54) * signGlow;'),
     sheet: finish.add(new THREE.MeshStandardMaterial({ map: sheet, vertexColors: true, roughness: 0.5, metalness: 0.35, side: THREE.DoubleSide }), 0.5),
-    sign: finish.add(new THREE.MeshStandardMaterial({ map: signs(wide), vertexColors: true, roughness: 0.35, metalness: 0 }), 0.35),
+    sign: glowing(finish.add(new THREE.MeshStandardMaterial({ map: signs(wide), vertexColors: true, roughness: 0.35, metalness: 0 }), 0.35), 'sign', 'totalEmissiveRadiance += diffuseColor.rgb * signGlow;'),
     paint: own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 })),
     roof: own(new THREE.MeshStandardMaterial({ map: rooftiles(), vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide })),
     wire: new THREE.LineBasicMaterial({ color: 0x23272a }),
@@ -167,6 +168,7 @@ function shapes() {
     { kind: 'cooler', cap: 260, cast: 0, near: 0.7, material: vertex(), geometry: fuse([[at(roundBox(0.32, 0.58, 0.82, 0.03, 1), 0.24, 0, 0), 0xdcdcd4], [at(fan.clone(), 0.405, 0, -0.12), 0x33393b], [at(fan.clone(), 0.41, 0, -0.12, { s: [1, 0.32, 0.32] }), 0xc9c9c2], [at(new THREE.BoxGeometry(0.5, 0.04, 0.05), 0.24, -0.32, 0.3), 0x7d8385], [at(new THREE.BoxGeometry(0.5, 0.04, 0.05), 0.24, -0.32, -0.3), 0x7d8385]]) },
     { kind: 'pole', cap: 120, near: FAR, cast: 1, material: vertex(), geometry: fuse([[at(new THREE.CylinderGeometry(0.11, 0.17, 9.2, 12), 0, 4.6, 0), 0xa3a19a], [at(new THREE.BoxGeometry(0.09, 0.1, 1.9), 0, 8.55, 0), 0x6d7376], [at(new THREE.BoxGeometry(0.07, 0.08, 0.8), 0, 7.05, 0.1), 0x6d7376], ...[-0.7, 0, 0.7].map((z) => [at(new THREE.CylinderGeometry(0.045, 0.06, 0.2, 8), 0, 8.7, z), 0xd8d3c6]), [at(new THREE.CylinderGeometry(0.26, 0.26, 0.75, 14), 0.38, 6.4, 0), 0x8f979a], [at(new THREE.CylinderGeometry(0.178, 0.178, 0.5, 12), 0, 1.25, 0), 0xe0b11c], [at(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 12), 0, 1.25, 0), 0x1f2224]]) },
     { kind: 'lamp', cap: 120, near: FAR, cast: 1, material: vertex({ metalness: 0.4, roughness: 0.45 }), geometry: fuse([[at(new THREE.CylinderGeometry(0.06, 0.1, 7.6, 12), 0, 3.8, 0), 0x7c8a86], [rod([0, 7.55, 0], [1.9, 8.1, 0], 0.045), 0x7c8a86], [at(roundBox(0.75, 0.1, 0.28, 0.04, 1), 2.1, 8.12, 0, { rz: 0.12 }), 0xb7bdbd], [at(new THREE.BoxGeometry(0.5, 0.02, 0.2), 2.12, 8.06, 0, { rz: 0.12 }), 0xfaf6e0], [at(new THREE.CylinderGeometry(0.17, 0.17, 0.3, 10), 0, 0.15, 0), 0x68736f]]) },
+    { kind: 'lamp', part: 'bulb', cap: 120, near: FAR, cast: 0, material: new THREE.MeshBasicMaterial({ color: 0xd4d8d6, toneMapped: false }), geometry: new THREE.BoxGeometry(0.6, 0.03, 0.2).translate(2.1, 8.055, 0) },
     { kind: 'tree', part: 'trunk', cap: 60, cast: 1, material: vertex({ roughness: 0.95 }), geometry: fuse([[rod([0, -0.1, 0], [0.06, 2.6, 0.04], 0.13, 8), 0x6f6254], [rod([0.06, 2.5, 0.04], [0.9, 4.1, 0.3], 0.07, 6), 0x6f6254], [rod([0.06, 2.4, 0.04], [-0.7, 4.0, 0.6], 0.075, 6), 0x6f6254], [rod([0.06, 2.6, 0.04], [0, 4.4, -0.8], 0.07, 6), 0x6f6254], [at(roundBox(1.1, 0.12, 1.1, 0.04, 1), 0, 0.03, 0), 0x9b958a], [at(new THREE.BoxGeometry(0.9, 0.02, 0.9), 0, 0.1, 0), 0x5a4a38]]) },
     { kind: 'tree', part: 'crown', cap: 60, cast: 1, material: leaf, geometry: foliage() },
     { kind: 'scooter', part: 'paint', cap: 60, near: 0.5, cast: 2, tint: true, material: finish.paint(0xffffff, { vertexColors: true }), geometry: fuse(scooter.paint) },
@@ -203,6 +205,9 @@ export class Props {
   trees(x, y, reach = 45) { const out = []; for (const p of this.#around(x, y, reach)) if (p.kind === 'tree' && Math.hypot(p.p[0] - x, p.p[1] - y) < reach) out.push(p.p); return out; }
   // 建物上的真實名稱牌
   plaques(x, y, reach) { const out = []; for (const p of this.#around(x, y, reach)) if (p.kind === 'plaque' && Math.hypot(p.p[0] - x, p.p[1] - y) < reach) out.push({ kind: 'plaque', text: p.text, wide: p.wide, x: p.p[0], y: p.p[1], z: p.p[2], facing: p.heading + Math.PI }); return out; }
+  // 會照亮地面的路燈和店面
+  * lights(x, y, reach) { for (const cells of this.lists.values()) for (const { at: c, list } of cells) if (Math.max(Math.abs(c[0] - x), Math.abs(c[1] - y)) < reach + CELL_M / 2) for (const p of list) if (p.kind === 'lamp' || p.kind === 'spill' || p.kind === 'flood') yield p; }
+  setNight(on) { this.bulb?.color.setHex(on ? 0xffd894 : 0xd4d8d6).multiplyScalar(on ? Math.max(1, finish.glow() * 0.8) : 1); }
   drop(key) { if (this.lists.delete(key)) this.dirty = true; }
   setLevel({ rich }) { Object.assign(this, { reach: rich ? 190 : 95, share: rich ? 1 : 0.55, rich, dirty: true }); WIRE_M.value = this.reach * FAR - 12; }
 
@@ -210,6 +215,7 @@ export class Props {
     if (this.sets) return;
     this.sets = shapes().map((s) => {
       const mesh = new THREE.InstancedMesh(s.geometry, s.material, s.cap);
+      if (s.part === 'bulb') this.bulb = s.material;
       if (s.tint) mesh.setColorAt(0, new THREE.Color());
       mesh.count = 1; // 第一次先在地底畫一個，把材質準備好
       mesh.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, -60, 0));

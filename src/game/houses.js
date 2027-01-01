@@ -34,7 +34,7 @@ export class Quads {
     this.pos.set(p, k * 3);
     this.uv.set(uv, k * 2);
     this.nor.set([n[0] * 127, n[1] * 127, n[2] * 127, 0], k * 4);
-    this.col.set([c.r * 255, c.g * 255, c.b * 255, 255], k * 4);
+    this.col.set([c.r * 255, c.g * 255, c.b * 255, (c.a ?? 1) * 255], k * 4);
   }
 
   // 三或四個角 [x, y, h]，照順序繞一圈；n 是朝外的方向
@@ -122,6 +122,10 @@ export function dress(b, { roads, homes, out, add, small }) {
   const count = pts.length;
   const first = b.front === undefined ? -1 : area > 0 ? b.front : count - 2 - b.front;
   const random = seeded(Math.round(Math.abs(b.p[0][0] * 73 + b.p[0][1] * 179)) + 7);
+  // 夜裡哪些門窗亮著。用另一組亂數，街屋的樣子才不會變
+  const late = seeded(Math.round(Math.abs(b.p[0][0] * 51 + b.p[0][1] * 133)) + 11);
+  const LIT = { r: 1, g: 1, b: 1, a: 0 };
+  const DIM = { r: 1, g: 1, b: 1, a: 0.45 };
   const pick = (list) => list[Math.floor(random() * list.length)];
   const filler = first >= 0;
   const [plant, civic] = [b.style === 'plant', b.style === 'civic'];
@@ -212,7 +216,7 @@ export function dress(b, { roads, homes, out, add, small }) {
   }
   function panel(e, row, col, s0, s1, d, h0, h1) {
     const [x, y, m] = [col / PANELS.cols, 1 - (row + 1) / 2, 0.003];
-    out.panel.picture([e.P(s0, d, h0), e.P(s1, d, h0), e.P(s1, d, h1), e.P(s0, d, h1)], e.n, [x + m, y + m, x + 1 / PANELS.cols - m, y + 0.5 - m]);
+    out.panel.picture([e.P(s0, d, h0), e.P(s1, d, h0), e.P(s1, d, h1), e.P(s0, d, h1)], e.n, [x + m, y + m, x + 1 / PANELS.cols - m, y + 0.5 - m], row ? (late() < 0.4 ? (late() < 0.5 ? LIT : DIM) : WHITE) : PANELS.ground.shop.includes(col) ? LIT : PANELS.ground.half.includes(col) ? DIM : WHITE);
   }
   // 招牌：side 是伸出牆面的直式，兩面都有字；否則貼在牆面上
   function board(e, s0, s1, d0, d1, h0, h1, side, cell) {
@@ -261,6 +265,7 @@ export function dress(b, { roads, homes, out, add, small }) {
     const bays = clear < 2 ? 0 : Math.max(width > 4 ? 2 : 1, Math.round(clear / 3.1));
     const bay = clear / (bays || 1);
     const open = random() < 0.55 * busy;
+    if (open && bays) add('spill', e.P((lo + hi) / 2, -1.5, 0), heading, { rank: 0 });
     for (let i = 0; i < bays; i++) {
       const kind = i === bays - 1 && bays > (street.c ? 2 : 1) && random() < 0.6 ? 'door' : open ? (random() < 0.75 ? 'shop' : 'half') : 'shutter';
       const w = kind === 'door' ? Math.min(1.5, bay - 0.4) : bay - 0.36;

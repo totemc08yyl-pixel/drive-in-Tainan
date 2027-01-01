@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { LIT } from './car-model.js';
 import { MOTO } from './physics.js';
 import { at, fuse, riderShape, roundBox, SCOOTER, scooterShape, wheelParts } from './shapes.js';
+import { light } from './mood.js';
 import { contactShadow, finish } from './textures.js';
 
 export function createMotoModel() {
@@ -72,7 +73,8 @@ export function createMotoModel() {
       // 左彎時車身往左（-z）倒
       lean.rotation.x = -roll;
       const glow = finish.glow();
-      lamps.tail.emissiveIntensity = car.braking ? glow : 0.1;
+      lamps.tail.emissiveIntensity = car.braking ? glow : 0.1 + light.nightAmount.value * 0.55;
+      lamps.head.emissiveIntensity = 0.5 + light.nightAmount.value * glow * 0.9;
       for (const s of ['left', 'right']) lamps[s].emissiveIntensity = lit === s ? glow : 0;
     },
   };

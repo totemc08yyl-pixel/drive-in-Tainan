@@ -368,4 +368,8 @@ export function build(b, { roads, out, add }) {
     },
   };
   make[b.make]();
+  // 夜裡的投射燈：廟只照正面，地標四面都照
+  const flood = (f, a, d) => add('flood', P(f, a, d, 0), 0, { rank: 0 });
+  flood(whole, 0, whole.W / 2 + 3);
+  if (b.make !== 'temple' && b.make !== 'arch') { flood(whole, 0, -whole.W / 2 - 3); for (const s of [1, -1]) flood(whole, s * (whole.L / 2 + 3), 0); }
 }

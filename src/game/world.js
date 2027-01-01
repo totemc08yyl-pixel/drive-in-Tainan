@@ -27,10 +27,18 @@ export class World {
     const { asphalt, paver, wear } = groundTextures(small);
     const ground = (color, layer, options) => groundMaterial({ color, layer, detail: asphalt, wear, ...options });
     const size = small ? 512 : 1024;
+    // 夜裡有幾成的窗戶亮著。離太遠時改用平均亮度，才不會閃爍
+    const lit = `if (signGlow > 0.0) {
+      vec2 w = vMapUv * ${CELLS.toFixed(1)}, cell = floor(w), f = w - cell;
+      float r = fract(sin(dot(cell + floor(vColor.rg * 40.0), vec2(12.9898, 78.233))) * 43758.5453);
+      float pane = step(0.19, f.x) * step(f.x, 0.81) * step(0.3, f.y) * step(f.y, 0.78) * step(0.62, r);
+      pane = mix(pane, 0.11, smoothstep(0.35, 1.0, max(fwidth(w.x), fwidth(w.y))));
+      totalEmissiveRadiance += pane * mix(vec3(1.0, 0.72, 0.4), vec3(0.8, 0.92, 1.0), step(0.5, fract(r * 57.0))) * (0.22 + diffuseColor.rgb * 1.1) * signGlow * (0.5 + fract(r * 91.0) * 0.7);
+    }`;
     // 同一種牆有兩個版本：rich 的窗戶會反光，simple 給低畫質
     this.walls = {
-      rich: grounded(finish.add(new THREE.MeshStandardMaterial({ map: windowTexture(size, true), ...shine(size), vertexColors: true, color: 0xe2ded8, roughness: 1, metalness: 1 }), 0.6)),
-      simple: grounded(new THREE.MeshLambertMaterial({ map: windowTexture(size, false), vertexColors: true })),
+      rich: grounded(finish.add(new THREE.MeshStandardMaterial({ map: windowTexture(size, true), ...shine(size), vertexColors: true, color: 0xe2ded8, roughness: 1, metalness: 1 }), 0.6), 'window', lit),
+      simple: grounded(new THREE.MeshLambertMaterial({ map: windowTexture(size, false), vertexColors: true }), 'window', lit),
     };
     this.look = {
       green: ground(0x71874f, 1, { grain: 0.95, stain: 0.7, bump: 2 }),

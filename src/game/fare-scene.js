@@ -33,6 +33,7 @@ export function createFareScene(scene) {
   const line = flatMaterial(0xffc400, 8);
   const pin = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xffc400, toneMapped: false }));
   scene.add(pin);
+  const setNight = (v) => { fill.emissive.setHex(0xffd23f).multiplyScalar(v * 0.5); line.emissive.setHex(0xffc400).multiplyScalar(v * 0.7); };
   const person = createPerson();
   scene.add(person.root);
   // 開場時先在地底放一塊，讓遊戲把停車區的材質準備好；第一次顯示停車區時就會換掉
@@ -74,6 +75,7 @@ export function createFareScene(scene) {
   };
 
   return {
+    setNight,
     // 乘客付完錢，從車子右側走回人行道
     alight(car) {
       const door = [car.x + Math.sin(car.heading) * 1.2, car.y - Math.cos(car.heading) * 1.2];

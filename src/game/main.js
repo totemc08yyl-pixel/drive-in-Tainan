@@ -9,6 +9,7 @@ import { Glow } from './glow.js';
 import { createInput } from './input.js';
 import { FINISH_BEFORE_M } from './journey.js';
 import { createMinimap } from './minimap.js';
+import { LampMap, light, moodOf, MOODS, savedTime, saveTime } from './mood.js';
 import { createMotoModel } from './moto-model.js';
 import { distanceText } from './navigator.js';
 import { Particles } from './particles.js';
@@ -57,17 +58,16 @@ async function start() {
   const scene = new THREE.Scene();
   const sky = createSky(scene, renderer);
   sky.setRich(savedLevel(phone).rich);
-  finish.setReflection(createReflection(renderer, sky));
   const SIGHT_M = phone ? 420 : 650;
   scene.fog = new THREE.Fog(HORIZON, SIGHT_M * 0.22, SIGHT_M);
-  scene.add(new THREE.HemisphereLight(0xd3e0ea, 0x9a8f7c, 1.75));
+  const dome = new THREE.HemisphereLight(0xd3e0ea, 0x9a8f7c, 1.75);
+  scene.add(dome);
   const sun = new THREE.DirectionalLight(0xffead0, 3.5);
   sun.castShadow = true;
   sun.shadow.bias = -0.0002;
   scene.add(sun, sun.target);
   // 陰影範圍跟著車走。先對齊陰影圖的格子，移動時邊緣才不會抖動
-  const sunRight = new THREE.Vector3(0, 1, 0).cross(SUN).normalize();
-  const sunUp = SUN.clone().cross(sunRight);
+  const [sunRight, sunUp] = [new THREE.Vector3(), new THREE.Vector3()];
   const spot = new THREE.Vector3();
   function aimSun(x, z) {
     const step = (level.shadowReach * 2) / level.shadowMap;
@@ -80,6 +80,7 @@ async function start() {
   const lamp = new Indicator();
   const world = new World(info, SIGHT_M, { small: phone });
   scene.add(world.object);
+  const lampMap = new LampMap(world.props, { small: phone });
   const roadSigns = new RoadSigns(net, renderer, scene, world.props, { small: phone });
   const drawMinimap = createMinimap($('#minimap'), world.tiles);
   const fareScene = createFareScene(scene);
@@ -121,6 +122,34 @@ async function start() {
   }
   $('#quality').onchange = () => { setLevel(LEVELS[$('#quality').value]); saveLevel(level); resize(); };
   setLevel(level);
+
+  // ---------- 時間 ----------
+  let reflection = null;
+  let time = savedTime();
+  let mood = MOODS.day;
+  function setTime(choice) {
+    time = choice;
+    mood = MOODS[moodOf(choice)];
+    sky.setMood(mood);
+    scene.fog.color.setHex(mood.horizon);
+    sun.color.setHex(mood.sunColor); sun.intensity = mood.sunPower;
+    dome.color.setHex(mood.sky); dome.groundColor.setHex(mood.ground); dome.intensity = mood.skyPower;
+    renderer.toneMappingExposure = mood.exposure;
+    sunRight.set(0, 1, 0).cross(SUN).normalize();
+    sunUp.copy(SUN).cross(sunRight);
+    light.nightAmount.value = mood.lamps; light.signGlow.value = mood.signs; light.bounceLight.value = mood.bounce;
+    roadSigns.face.emissiveIntensity = 0.06 + mood.lamps * 0.34;
+    world.props.setNight(mood.lamps > 0);
+    fareScene.setNight(mood.lamps);
+    particles.setBright(mood.street);
+    lampMap.at = null;
+    reflection?.dispose();
+    reflection = createReflection(renderer, sky, mood.street);
+    finish.setReflection(reflection);
+    if (probe) probe.ready = false;
+    $('#time').value = time;
+  }
+  $('#time').onchange = () => { setTime($('#time').value); saveTime(time); };
 
   // ---------- 車輛狀態 ----------
   const startAt = () => starts[Number($('#from').value)];
@@ -460,6 +489,10 @@ async function start() {
     camera.lookAt(look);
     if (inside) firstPerson(model, dt);
     const near = inside ? 0.07 : 0.3;
+    // 自己的車頭燈
+    const front = ride === 'moto' ? 1 : 2.05;
+    light.beamAt.value.set(model.object.position.x + Math.cos(pose.heading) * front, model.object.position.y + 0.72, model.object.position.z - Math.sin(pose.heading) * front, mood.lamps * 16);
+    light.beamDir.value.set(Math.cos(pose.heading), pose.pitch - 0.045, -Math.sin(pose.heading)).normalize();
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     const fov = inside ? (ride === 'moto' ? 66 : 64) + Math.min(5, Math.abs(car.speed) * 0.2) : 58 + Math.min(12, Math.abs(car.speed) * 0.45);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
@@ -474,6 +507,8 @@ async function start() {
     if (inside) cockpits[ride].renderMirrors(renderer, scene, level.rich);
   }
 
+  world.props.prepare();
+  setTime(time);
   // 每種車、兩種視角和特效都先在地底畫一次，開車途中才不會因為第一次出現而停頓
   roadSigns.update(car.x, car.y, true);
   world.warm(() => {
@@ -562,6 +597,7 @@ async function start() {
     world.updateSignals(clock);
     roadSigns.update(car.x, car.y, mode !== 'driving');
     trafficScene.update(traffic.cars, clock, mode === 'driving' && !waiting ? dt : 0);
+    lampMap.update(car.x, car.y);
     fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0);
     if (Math.hypot(car.x - treesAt[0], car.y - treesAt[1]) > 15) { treesAt = [car.x, car.y]; trees = world.props.trees(car.x, car.y); }
     particles.update(mode === 'driving' && !waiting ? dt : 0, { car, z: car.z, moto: ride === 'moto', off: nav.off, trees, height: renderer.domElement.height });
@@ -587,7 +623,7 @@ async function start() {
   // 自動試駕檢查用，只有網址加 ?debug 時才有
   if (debug) {
     window.game = {
-      net, world, traffic, renderer, scene, camera, roadSigns, sound, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
+      net, world, traffic, renderer, scene, camera, roadSigns, sound, setTime, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
       get clock() { return clock; }, set clock(t) { clock = t; }, get nav() { return nav; }, get car() { return car; }, get mode() { return mode; }, place: (p) => place(spawn(p), null), get frames() { return frames; },
       get fps() { return ((frames.length - 1) * 1000) / (frames.at(-1) - frames[0]); },
     };

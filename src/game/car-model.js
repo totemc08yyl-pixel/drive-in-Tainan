@@ -4,6 +4,7 @@ import { AXLES, carShape, driverShape, WHEEL, wheelShape } from './car-shape.js'
 import { canvasTexture } from './geometry.js';
 import { CAR } from './physics.js';
 import { fuse, roundBox } from './shapes.js';
+import { light } from './mood.js';
 import { contactShadow, finish } from './textures.js';
 
 export const LIT = { head: 0xfff4dc, tail: 0xff2414, amber: 0xff6a00, reverse: 0xffffff };
@@ -97,7 +98,8 @@ export function createCarModel() {
       }
       body.rotation.set(roll, 0, pitch);
       const glow = finish.glow();
-      lamps.tail.emissiveIntensity = car.braking ? glow : 0.1;
+      lamps.tail.emissiveIntensity = car.braking ? glow : 0.1 + light.nightAmount.value * 0.55;
+      lamps.head.emissiveIntensity = 0.35 + light.nightAmount.value * glow * 0.9;
       for (const side of ['left', 'right']) lamps[side].emissiveIntensity = lit === side ? glow : 0;
       lamps.reverse.emissiveIntensity = car.reversing ? glow : 0;
     },

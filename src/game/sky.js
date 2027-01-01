@@ -16,7 +16,8 @@ void main() {
   gl_Position = p.xyww; // 永遠在最遠處
 }`;
 const fragmentShader = /* glsl */`
-uniform vec3 horizon, middle, zenith, sunDir;
+uniform vec3 horizon, middle, zenith, sunDir, halo, cloudTint;
+uniform float stars;
 uniform sampler2D clouds, volume;
 uniform float deep;
 uniform float time, hdr;
@@ -28,7 +29,14 @@ void main() {
   c = mix(c, zenith, smoothstep(0.22, 0.95, h));
   float s = max(dot(d, sunDir), 0.0);
   float above = smoothstep(0.02, 0.25, h);
-  c += above * vec3(1.0, 0.86, 0.62) * (pow(s, 9.0) * 0.2 + pow(s, 90.0) * 0.45);
+  c += above * halo * (pow(s, 9.0) * 0.2 + pow(s, 90.0) * 0.45);
+  if (stars > 0.0) {
+    // 星星和月亮
+    vec3 g = d * 150.0, cell = floor(g);
+    float r = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    c += stars * smoothstep(0.05, 0.4, h) * step(0.9975, r) * smoothstep(0.5, 0.05, length(g - cell - 0.5)) * vec3(0.8, 0.86, 1.0) * (0.35 + fract(r * 9137.0) * 0.65);
+    c += stars * vec3(0.95, 0.95, 0.88) * smoothstep(0.99965, 0.9998, s);
+  }
 
   // 雲層當成高處的一片平面，越靠近地平線越密
   vec2 p = d.xz / (h + 0.16) * 0.16;
@@ -41,15 +49,16 @@ void main() {
   float toSun = texture2D(clouds, p + drift + normalize(sunDir.xz) * 0.012).r * 0.72 + small * 0.28;
   float lit = clamp(0.62 + (body - toSun) * 5.0 - (body - 0.6) * 0.9, 0.0, 1.0);
   vec3 cloud = mix(vec3(0.56, 0.62, 0.69), vec3(1.0, 0.985, 0.95), lit);
+  cloud *= cloudTint;
   c = mix(c, cloud, cover * 0.88 * (1.0 - deep));
   // 高畫質改用立體雲
   vec4 v = texture2D(volume, d.xz / (1.0 + h) * 0.5 + 0.5);
-  c = mix(c, c * (1.0 - v.a) + v.rgb, deep);
+  c = mix(c, c * (1.0 - v.a) + v.rgb * cloudTint, deep);
   // 太陽本身比白色更亮，會產生泛光
-  c += deep * (1.0 - hdr) * vec3(1.0, 0.9, 0.7) * smoothstep(0.99972, 0.99994, s) * 9.0 * (1.0 - v.a * 0.92);
+  c += deep * (1.0 - hdr) * (1.0 - stars) * vec3(1.0, 0.9, 0.7) * smoothstep(0.99972, 0.99994, s) * 9.0 * (1.0 - v.a * 0.92);
 
   // 反射圖要比畫面亮，太陽在車漆上才會有亮點
-  c = mix(c, c * c * 1.5 + c * 0.55 + vec3(1.0, 0.9, 0.72) * pow(s, 700.0) * 60.0, hdr);
+  c = mix(c, c * c * 1.5 + c * 0.55 + halo * 1.1 * pow(s, 700.0) * 60.0, hdr);
   // 加一點雜訊，漸層不會出現一圈一圈的色帶
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0 * (1.0 - hdr);
   gl_FragColor = vec4(c, 1.0);
@@ -61,7 +70,7 @@ export function createSky(scene, renderer = null) {
   // 不套用色調映射：地平線的顏色才會和霧完全一樣
   const material = new THREE.ShaderMaterial({
     vertexShader, fragmentShader, side: THREE.BackSide, depthWrite: false, toneMapped: false, fog: false,
-    uniforms: { horizon: { value: new THREE.Color(HORIZON) }, middle: { value: new THREE.Color(MID) }, zenith: { value: new THREE.Color(ZENITH) }, sunDir: { value: SUN }, clouds: { value: map }, volume: { value: null }, deep: { value: 0 }, time: { value: 0 }, hdr: { value: 0 } },
+    uniforms: { halo: { value: new THREE.Vector3(1, 0.86, 0.62) }, cloudTint: { value: new THREE.Vector3(1, 1, 1) }, stars: { value: 0 }, horizon: { value: new THREE.Color(HORIZON) }, middle: { value: new THREE.Color(MID) }, zenith: { value: new THREE.Color(ZENITH) }, sunDir: { value: SUN }, clouds: { value: map }, volume: { value: null }, deep: { value: 0 }, time: { value: 0 }, hdr: { value: 0 } },
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), material);
   dome.frustumCulled = false;
@@ -70,6 +79,12 @@ export function createSky(scene, renderer = null) {
   let layer = null;
   return {
     dome, material,
+    setMood(m) {
+      const { uniforms: u } = material;
+      u.horizon.value.setHex(m.horizon); u.middle.value.setHex(m.middle); u.zenith.value.setHex(m.zenith);
+      u.halo.value.set(...m.halo); u.cloudTint.value.set(...m.cloud); u.stars.value = m.stars;
+      SUN.set(...m.sun).normalize(); // 雲和光影都看同一個方向
+    },
     setRich(on) {
       if (on && renderer) layer ??= new Clouds(renderer, SUN);
       material.uniforms.deep.value = on && layer ? 1 : 0;
@@ -83,14 +98,15 @@ export function createSky(scene, renderer = null) {
 }
 
 // 反射圖：天空加上簡化的街道輪廓，開場時算一次。車漆和玻璃映出的是它，不是旁邊真實的建築。
-export function createReflection(renderer, sky) {
+// dim 是街道的明暗，夜晚比較暗
+export function createReflection(renderer, sky, dim = 1) {
   const scene = new THREE.Scene();
   const { uniforms } = sky.material;
   uniforms.hdr.value = 1;
   const dome = new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16), sky.material);
   dome.frustumCulled = false;
   scene.add(dome);
-  const flat = (color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+  const flat = (color) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(dim), side: THREE.DoubleSide });
   const road = new THREE.Mesh(new THREE.CircleGeometry(80, 24).rotateX(-Math.PI / 2), flat(0x3d4142));
   road.position.y = -1.5;
   scene.add(road);

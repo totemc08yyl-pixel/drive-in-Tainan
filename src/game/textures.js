@@ -1,5 +1,6 @@
 // 用程式畫的紋理和共用材質，不必下載圖片。亂數固定，每次開都長一樣。
 import * as THREE from 'three';
+import './mood.js'; // 要比任何材質先載入
 
 // 頂點顏色只在三角形範圍內取樣。否則遠處很小的三角形會算出超過範圍的亮度，泛光後變成白點
 for (const name of ['color_pars_vertex', 'color_pars_fragment']) THREE.ShaderChunk[name] = THREE.ShaderChunk[name].replace('varying vec4 vColor', 'centroid varying vec4 vColor');
@@ -172,14 +173,23 @@ export function groundMaterial({ color, layer, detail, wear, period = 5, grain =
 }
 
 // 牆腳漸暗，建築才像站在地上。用在整棟建物的材質
-export function grounded(material) {
+// extra 是額外的發光，例如夜裡亮著的窗戶
+export function grounded(material, key = '', extra = '') {
   material.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAbove;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAbove = position.y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAbove;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.55, 1.0, smoothstep(-0.3, 2.4, vAbove));')
       // 路面曬到太陽後反彈的暖光，越靠近地面越強
-      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.17, 0.145, 0.11) * exp(-max(vAbove, 0.0) * 0.28);\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.17, 0.145, 0.11) * bounceLight * exp(-max(vAbove, 0.0) * 0.28);\n#include <opaque_fragment>')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${extra}`);
   };
-  material.customProgramCacheKey = () => 'grounded';
+  material.customProgramCacheKey = () => `grounded${key}`;
+  return material;
+}
+
+// 夜裡自己會亮的貼圖，例如招牌和店面
+export function glowing(material, key, code) {
+  material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${code}`); };
+  material.customProgramCacheKey = () => key;
   return material;
 }
 
