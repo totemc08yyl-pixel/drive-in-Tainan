@@ -67,12 +67,13 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges, rural, tall, campus] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges', 'net/rural', 'net/tall', 'net/campus'].map(load));
+  const [info, graph, { stops }, railData, busData, places, rails, civic, freewayData, parks, peaks, shops, hillTiles, ridges, rural, tall, campus, sightStops] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail', 'net/bus', 'net/places', 'net/rails', 'net/civic', 'net/freeway', 'net/parks', 'net/peaks', 'net/shops', 'net/hills', 'net/ridges', 'net/rural', 'net/tall', 'net/campus', 'net/sights'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
   // 練習用 starts 的順序；載客從市區開始比較快接到人
   const STARTS = { practice: info.starts.map((s, i) => [s.label, i]), taxi: [['火車站前', 3], ['東門圓環', 2], ['大同路二段', 1], ['嘉藥校門', 0], ...(info.more ?? []).map((s, i) => [s.label, info.starts.length + i])] };
+  STARTS.tour = STARTS.taxi;
   const goalAt = net.locate(practice.end.x, practice.end.y, practice.end.heading);
   const goal = { edge: goalAt.id, along: goalAt.along, name: '台南火車站', x: practice.end.x, y: practice.end.y };
 
@@ -219,15 +220,36 @@ async function start() {
   $('#weather').onchange = () => { setTime(time, $('#weather').value); saveWeather(weather); };
 
   // ---------- 車輛狀態 ----------
-  const startAt = () => starts[Number($('#from').value)];
+  const journal = new Journal({ getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
+  let here = null; // 剛抵達的景點，可以從這裡接著開
+  const startAt = () => ($('#from').value === 'here' ? here : starts[Number($('#from').value)]);
   let ride = 'car'; // car 或 moto
   const spawn = (p) => ({ ...createCar(p.x, p.y, p.heading, ride === 'moto' ? MOTO : CAR), z: p.z ?? 0 });
-  const newSession = () => new Session({ net, stops, moto: ride === 'moto', night: isNightFare($('#time').value, new Date().getHours()), trips: Number($('#quota').value), ...($('#play').value === 'taxi' ? {} : { goal, prefer: new Set(practice.via) }) });
+  const goalOf = {
+    taxi: () => ({}), practice: () => ({ goal, prefer: new Set(practice.via) }),
+    tour: () => ({ goal: sightStops.find((s) => s.name === $('#to').value), eager: 1.5 }),
+  };
+  const newSession = () => new Session({ net, stops, moto: ride === 'moto', night: isNightFare($('#time').value, new Date().getHours()), trips: Number($('#quota').value), ...goalOf[$('#play').value]() });
   function fillStarts() {
     const list = STARTS[$('#play').value];
-    $('#from').replaceChildren(...list.map(([label, i]) => new Option(label, String(i))));
+    $('#from').replaceChildren(...($('#play').value === 'tour' && here ? [new Option(`${here.name}（現在的位置）`, 'here')] : []), ...list.map(([label, i]) => new Option(label, String(i))));
+  }
+  // 去過的景點打勾
+  function fillSights(pick = $('#to').value) {
+    const areas = Map.groupBy ? Map.groupBy(SIGHTS, (s) => s.area) : SIGHTS.reduce((m, s) => m.set(s.area, [...(m.get(s.area) ?? []), s]), new Map());
+    $('#to').replaceChildren(...[...areas].map(([area, list]) => { const g = document.createElement('optgroup'); g.label = area; g.append(...list.map((s) => new Option(`${s.name}${journal.seen.has(s.name) ? ' ✓' : ''}`, s.name))); return g; }));
+    $('#to').value = pick || '赤崁樓';
+  }
+  // 抵達後，起點換成現在的位置，並挑最近、還沒去過的下一個景點
+  function arrived() {
+    const at = session.goal.name;
+    here = { name: at, x: car.x, y: car.y, z: car.z, heading: car.heading };
+    fillStarts();
+    const far = (s) => Math.hypot(s.x - car.x, s.y - car.y) + (journal.seen.has(s.name) ? 1e6 : 0) + (s.name === at ? 1e7 : 0);
+    fillSights(SIGHTS.reduce((a, b) => (far(b) < far(a) ? b : a)).name);
   }
   fillStarts();
+  fillSights();
   let car = spawn(startAt());
   let previous = { ...car };
   let camYaw = car.heading;
@@ -269,7 +291,7 @@ async function start() {
     paused: ['暫停', phone ? '按「繼續」回到駕駛。' : '按 Esc 或「繼續」回到駕駛。', '繼續'],
     finished: ['抵達台南火車站', '', '再開一次'],
   };
-  const TITLE = { taxi: ['台南計程車', '在台南接客、送客。開得穩又守規則，評價才會高。'], delivery: ['台南機車外送', '在台南取餐、送餐。兩車道以上的路要走外側車道，左轉要兩段式。'], practice: ['嘉藥到台南火車站', `路線 A，走臺一線與大同路，全程 8.7 公里，約 15 分鐘。遵守交通規則開到終點。`] };
+  const TITLE = { tour: ['開車去景點', '選一個台南景點，照導航開過去。到了可以從那裡接著去下一個。'], taxi: ['台南計程車', '在台南接客、送客。開得穩又守規則，評價才會高。'], delivery: ['台南機車外送', '在台南取餐、送餐。兩車道以上的路要走外側車道，左轉要兩段式。'], practice: ['嘉藥到台南火車站', `路線 A，走臺一線與大同路，全程 8.7 公里，約 15 分鐘。遵守交通規則開到終點。`] };
   const WORDS = {
     taxi: { help: '開進黃色停車區停妥，乘客就會上車。到目的地再停妥一次，乘客付錢並給評價。', count: '載客', lost: '位', board: '乘客上車', to: (n) => `到${n}，麻煩了。`, next: (n) => `下一位在${n}。`, none: '附近沒有乘客了。', missed: '開過頭，乘客離開了', riding: (n) => `載客中，到${n}`, empty: '空車，前往接客', idle: '沒有下一位乘客', goal: '乘客' },
     delivery: { help: '騎進黃色停車區停妥，就會拿到餐點。送到目的地再停妥一次，客人付錢並給評價。', count: '外送', lost: '單', board: '取餐完成', to: (n) => `送到${n}，麻煩了。`, next: (n) => `下一單在${n}取餐。`, none: '附近沒有訂單了。', missed: '騎過頭，訂單取消了', riding: (n) => `送餐中，到${n}`, empty: '前往取餐', idle: '沒有下一張訂單', goal: '取餐點' },
@@ -280,6 +302,7 @@ async function start() {
     [$('#menu-title').textContent, $('#menu-text').textContent] = TITLE[$('#play').value === 'taxi' && moto ? 'delivery' : $('#play').value];
     $('#taxi-help').textContent = WORDS[moto ? 'delivery' : 'taxi'].help;
     $('#taxi-help').hidden = $('#quota-row').hidden = $('#play').value !== 'taxi';
+    $('#to-row').hidden = $('#play').value !== 'tour';
   }
   const minutes = (t) => `${Math.floor(t / 60)} 分 ${String(Math.floor(t % 60)).padStart(2, '0')} 秒`;
   // 營業額、載客紀錄與全部違規紀錄
@@ -315,7 +338,6 @@ async function start() {
     $('#records').hidden = !log.length && !(taxi && shift.trips.length);
   }
   // ---------- 行車日誌 ----------
-  const journal = new Journal({ getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
   const chatter = new Chatter();
   let talk = null; // 乘客想說的話，也等其他提示消失
   let passing = null; // 剛經過的景點，等其他提示消失再說
@@ -348,13 +370,13 @@ async function start() {
     $('#toast').hidden = true;
     input.clear();
     const [title, text, go] = MENU[next];
-    $('#menu-title').textContent = next === 'finished' && taxi ? '收班' : title;
+    $('#menu-title').textContent = next !== 'finished' ? title : taxi ? '收班' : `抵達${session.goal.name}`;
     $('#menu-text').textContent = next === 'finished' ? `行車時間 ${minutes(clock)}，${session.referee.log.length ? `違規 ${session.referee.log.length} 次` : '全程沒有違規'}。` : text;
     showResult(next);
     $('#keys').hidden = next === 'finished' || !$('#records').hidden;
     $('#taxi-help').hidden = true;
     $('#pick').hidden = next === 'paused';
-    $('#go').textContent = go;
+    $('#go').textContent = next === 'finished' && session.way.eager > 1 ? '去下一個' : go;
     $('#restart').hidden = next !== 'paused';
     $('#close').hidden = next !== 'paused' || !taxi;
     $('#back').hidden = next !== 'paused' || !phone;
@@ -415,6 +437,7 @@ async function start() {
   $('#ride').onchange = () => { ride = $('#ride').value; showIntro(); $('#from').onchange(); };
   showIntro();
   $('#from').onchange = () => { car = spawn(startAt()); session = newSession(); session.begin(car); place(car); nav = session.guide.update(car, 0); };
+  $('#to').onchange = () => $('#from').onchange();
   $('#close').onclick = () => { session.shift.close(); finished = true; openMenu('finished'); };
   $('#go').onclick = () => drive({ fresh: mode !== 'paused' });
   $('#restart').onclick = () => drive({ fresh: true });
@@ -702,7 +725,7 @@ async function start() {
         else if (nav.wrongWay) toast(`開反方向了，請找安全的地方迴轉，或${RESET}`, { seconds: 0.4 });
       }
       showNav();
-      if (!finished && !taxi && here.s >= session.leg.targetM - FINISH_BEFORE_M && here.d < 14) { finished = true; openMenu('finished'); }
+      if (!finished && !taxi && here.s >= session.leg.targetM - FINISH_BEFORE_M && here.d < 14) { finished = true; if (session.way.eager > 1) arrived(); openMenu('finished'); }
       const road = here.d < 12 ? session.leg.track.segmentAt(here.s).name.replace('無名道路', '') : '';
       if (road !== shownRoad) { shownRoad = road; $('#road').textContent = road; }
       $('#road').hidden = !road;

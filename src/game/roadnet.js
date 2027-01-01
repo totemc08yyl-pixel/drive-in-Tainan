@@ -140,14 +140,15 @@ export class RoadNet {
   }
 
   // 從有向邊 start 的 along 處開到 goal 邊的 goalAlong 處，回傳邊的編號
-  path(start, along, goal, goalAlong, { prefer } = {}) {
+  path(start, along, goal, goalAlong, { prefer, eager = 1 } = {}) {
     if (start === goal && along < goalAlong - 5) return [start];
     const cost = new Map([[start, 0]]);
     const prev = new Map();
     const heap = new Heap();
     // A*：用到目的地的直線距離當下限，少看很多不相干的路
     const [gx, gy] = this.xy(this.edges[goal].from);
-    const least = prefer ? 0.5 : 1;
+    // eager 大於 1 時偏向直接往目的地找，跨區的長途快很多，路線可能不是最短
+    const least = (prefer ? 0.5 : 1) * eager;
     const guess = (i) => { const n = this.edges[i].to; return i === goal ? 0 : Math.hypot(this.nodes[n * 2] - gx, this.nodes[n * 2 + 1] - gy) * least; };
     const done = new Set();
     heap.push(0, start);

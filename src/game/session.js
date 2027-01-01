@@ -4,16 +4,16 @@ import { Referee } from './referee.js';
 import { DELIVERY, Shift, TAXI } from './taxi.js';
 
 export class Session {
-  // goal 是駕駛練習的終點 { edge, along, name }；沒有 goal 就是計程車模式
-  constructor({ net, stops, goal = null, prefer = null, trips, random, moto = false, night = false }) {
-    Object.assign(this, { net, goal, prefer, moto });
+  // goal 是駕駛練習或景點的終點 { edge, along, name }；沒有 goal 就是計程車模式
+  constructor({ net, stops, goal = null, prefer = null, trips, random, moto = false, night = false, eager = 1 }) {
+    Object.assign(this, { net, goal, moto, way: { prefer, eager, moto } });
     this.shift = goal ? null : new Shift(stops, (from, stop) => net.leg(from, stop, { moto }), { trips, random, night, job: moto ? DELIVERY : TAXI });
   }
 
   begin(car) {
     this.referee = null;
     this.lost = 0;
-    if (this.shift) { this.shift.start(car); this.#follow(this.shift.leg); } else this.#follow(this.net.leg(car, this.goal, { prefer: this.prefer, moto: this.moto }));
+    if (this.shift) { this.shift.start(car); this.#follow(this.shift.leg); } else this.#follow(this.net.leg(car, this.goal, this.way));
   }
 
   #follow(leg) {
@@ -26,7 +26,7 @@ export class Session {
 
   // 從目前位置重新算到同一個目的地
   reroute(car) {
-    const leg = this.shift ? this.shift.reroute(car) : this.net.leg(car, this.goal, { prefer: this.prefer, moto: this.moto });
+    const leg = this.shift ? this.shift.reroute(car) : this.net.leg(car, this.goal, this.way);
     this.#follow(leg);
     return Boolean(leg);
   }
