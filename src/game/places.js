@@ -21,6 +21,20 @@ const off = (p, u, v) => [p.x + Math.cos(p.a) * u - Math.sin(p.a) * v, p.y + Mat
 export const FUEL = { size: [12, 8], columns: [[-3.6, 0], [3.6, 0]], island: [7.6, 1.1] };
 export const fuelScale = (p) => [p.l / FUEL.size[0], p.w / FUEL.size[1]];
 
+// 單點設施的長（沿著路）和寬。方向 a 是沿著路，正面朝右手邊（-90 度）
+export const POINT_SIZE = { statue: [1.6, 1.6], stele: [1.8, 1], art0: [2, 2], art1: [2, 2], art2: [2, 2], post: [1.3, 0.7], mazu: [7, 7], lighthouse: [5, 5] };
+const POINT_KIND = { bike: 'bike', stele: 'stele', post: 'post', lighthouse: 'lighthouse' };
+// 公共自行車站：一個車位 0.72 公尺，一端是服務立柱
+export const DOCK_M = 0.72;
+export const bikeLength = (docks) => docks * DOCK_M + 1.4;
+export const sizeOf = (p) => (p.k === 'bike' ? [bikeLength(p.c), 1.9] : POINT_SIZE[p.k]);
+// 每個車位的位置，full 是有沒有停車。立柱在 -l/2 那一端
+export function docks(p) {
+  const random = seeded(Math.round(Math.abs(p.x * 17 + p.y * 11)) + 3);
+  random();
+  return Array.from({ length: p.c }, (_, i) => { const [x, y] = off(p, (i + 0.5) * DOCK_M - bikeLength(p.c) / 2 + 1.4, 0); return { x, y, full: random() < 0.62 }; });
+}
+
 // 公園和夜市的障礙物，[形狀, 說明]
 export function parkObstacles(tile) {
   const out = [];
@@ -39,6 +53,7 @@ export function placeObstacles(list, rails = [], more = []) {
     else if (p.k === 'fuel') { const [sl] = fuelScale(p); out.add(rect(p.x, p.y, p.a, FUEL.island[0] * sl, FUEL.island[1]), { kind: 'pole' }); if (p.s) out.add(rect(...p.s, 0.3, 1.2), { kind: 'pole' }); }
     else if (p.k === 'gate') out.add(rect(p.x, p.y, p.a, 0.5, 13), { kind: 'building', name: p.n });
     else if (p.k === 'play') out.add(rect(p.x, p.y, p.a, 8, 3.4), { kind: 'pole' });
+    else if (sizeOf(p)) out.add(rect(p.x, p.y, p.a, ...sizeOf(p)), { kind: POINT_KIND[p.k] ?? 'statue', z0: 0, z1: p.k === 'bike' ? 1.1 : 2 });
     else if (p.k === 'court') for (const s of courtPosts(p)) out.add(rect(...s, p.a, 0.2, 0.2), { kind: 'pole' });
   }
   return out;
@@ -53,7 +68,7 @@ export function courtPosts(p) {
 // 這個點在不在設施的範圍裡，路樹和機車要避開
 export function covers(list, [x, y], room = 1.2) {
   return list.some((p) => {
-    const [l, w] = p.k === 'gate' ? [0.9, 13] : p.k === 'play' ? [11, 8] : p.l ? [p.l, p.w] : [0, 0];
+    const [l, w] = p.k === 'gate' ? [0.9, 13] : p.k === 'play' ? [11, 8] : sizeOf(p) ?? (p.l ? [p.l, p.w] : [0, 0]);
     const inBox = (cx, cy, a, bl, bw) => { const [dx, dy] = [x - cx, y - cy]; return Math.abs(dx * Math.cos(a) + dy * Math.sin(a)) < bl / 2 + room && Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)) < bw / 2 + room; };
     if (p.k === 'lot') return p.r.some(([rx, ry, n]) => inBox(rx + Math.cos(p.a) * (n - 1) * 1.3, ry + Math.sin(p.a) * (n - 1) * 1.3, p.a, n * 2.6, 5));
     return inBox(p.x, p.y, p.a, l, w) || (p.s && Math.hypot(p.s[0] - x, p.s[1] - y) < 2.5);

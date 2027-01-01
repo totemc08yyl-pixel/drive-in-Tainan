@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { AXLES, carShape, WHEEL } from './car-shape.js';
 import { rect } from './collision.js';
 import { canvasTexture, to3, triangles } from './geometry.js';
-import { courtPosts, FUEL, fuelScale, parkedCars } from './places.js';
+import { courtPosts, FUEL, fuelScale, parkedCars, sizeOf } from './places.js';
+import { pointProps, pointShapes } from './point-shapes.js';
 import { at, fuse, rod, roundBox, wheelParts } from './shapes.js';
 import { finish } from './textures.js';
 import { truckParts } from './truck-shape.js';
@@ -88,7 +89,8 @@ export function placeProps(list) {
   const add = (kind, p, heading, more) => out.push({ kind, p: [p[0], p[1], p[2] ?? 0], heading, rank: 0, ...more });
   for (const p of list) {
     const P = (u, v) => [p.x + Math.cos(p.a) * u - Math.sin(p.a) * v, p.y + Math.sin(p.a) * u + Math.cos(p.a) * v];
-    if (p.k === 'lot') for (const c of parkedCars(p)) add('parked', [c.x, c.y, 0.03], c.a, { color: c.color });
+    if (sizeOf(p)) out.push(...pointProps(p));
+    else if (p.k === 'lot') for (const c of parkedCars(p)) add('parked', [c.x, c.y, 0.03], c.a, { color: c.color });
     else if (p.k === 'fuel') { const [l, w] = fuelScale(p); add('fuel', [p.x, p.y], p.a, { scale: [l, 1, w] }); add('flood', [p.x, p.y], 0); if (p.s) add('fuelsign', p.s.slice(0, 2), p.s[2]); }
     else if (p.k === 'court') {
       const posts = courtPosts(p);
@@ -159,5 +161,6 @@ export function placeShapes(small) {
     { kind: 'slide', cap: 4, cast: 1, material: solid, geometry: fuse(slide) },
     { kind: 'swing', cap: 4, cast: 1, material: solid, geometry: fuse(swing) },
     { kind: 'gate', cap: 4, cast: 1, material: solid, geometry: fuse(gate) },
+    ...pointShapes(small),
   ];
 }
