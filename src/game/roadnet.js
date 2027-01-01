@@ -125,6 +125,20 @@ export class RoadNet {
     return best;
   }
 
+  // 離最近的路面邊緣幾公尺，負值是在路面上。高架不算
+  roadGap(x, y, reach = 14) {
+    const c = (v) => Math.floor(v / CELL);
+    let best = reach;
+    for (let i = c(x - reach); i <= c(x + reach); i++) for (let j = c(y - reach); j <= c(y + reach); j++) for (const id of this.cells.get(i * 1e5 + j) ?? []) {
+      const e = this.edges[id];
+      const a = this.xy(e.from);
+      const along = Math.max(0, Math.min(e.length, (x - a[0]) * Math.cos(e.angle) + (y - a[1]) * Math.sin(e.angle)));
+      const d = Math.hypot(x - a[0] - Math.cos(e.angle) * along, y - a[1] - Math.sin(e.angle) * along) - this.ways[e.way].lanes * 1.5 - 0.5;
+      if (d < best && this.heightOn(e, along) < 2.5) best = d;
+    }
+    return best;
+  }
+
   // 從有向邊 start 的 along 處開到 goal 邊的 goalAlong 處，回傳邊的編號
   path(start, along, goal, goalAlong, { prefer } = {}) {
     if (start === goal && along < goalAlong - 5) return [start];

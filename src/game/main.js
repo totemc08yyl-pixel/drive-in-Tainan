@@ -12,6 +12,8 @@ import { createMinimap } from './minimap.js';
 import { LampMap, light, moodOf, MOODS, rainy, savedTime, saveTime, savedWeather, saveWeather } from './mood.js';
 import { createMotoModel } from './moto-model.js';
 import { distanceText } from './navigator.js';
+import { Pedestrians } from './pedestrians.js';
+import { createPeopleScene } from './people-scene.js';
 import { Particles } from './particles.js';
 import { CAR, createCar, MOTO } from './physics.js';
 import { Probe } from './probe.js';
@@ -87,8 +89,11 @@ async function start() {
   const fareScene = createFareScene(scene);
   const traffic = new Traffic(net, { count: phone ? 7 : 15 });
   const trafficScene = createTrafficScene(scene, { small: phone });
+  const PEOPLE = phone ? 16 : 36;
+  const walkers = new Pedestrians(net, { count: PEOPLE, reach: phone ? 105 : 140 });
+  const peopleScene = createPeopleScene(scene, { max: PEOPLE, small: phone });
   // 建物和車流都要檢查碰撞
-  const solid = { hitBox: (...pose) => world.city.hitBox(...pose) ?? traffic.hitBox(...pose) };
+  const solid = { hitBox: (...pose) => world.city.hitBox(...pose) ?? traffic.hitBox(...pose) ?? walkers.hitBox(...pose) };
   const models = { car: createCarModel(), moto: createMotoModel() };
   scene.add(models.car.object, models.moto.object);
   const cockpits = { car: createCockpit('car', models.car), moto: createCockpit('moto', models.moto) };
@@ -196,6 +201,7 @@ async function start() {
     session.relocate(s);
     world.follow(car.x, car.y);
     traffic.clearNear(car.x, car.y);
+    walkers.clearNear(car.x, car.y);
     lamp.off();
   };
 
@@ -293,7 +299,7 @@ async function start() {
       place(car);
       Object.keys(shown).forEach((k) => delete shown[k]);
       particles.clear();
-      traffic.clear(); finished = false; clock = 0; closing = 0; owed = 0;
+      traffic.clear(); walkers.clear(); finished = false; clock = 0; closing = 0; owed = 0;
       nav = session.guide.update(car, 0, session.stop);
       fareScene.clear();
       $('#trip').hidden = !taxi;
@@ -336,8 +342,9 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'driving') openMenu('paused'); });
 
   function onHit(hit) {
-    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
+    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車', person: '行人' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
     if (hit.impactKmh > 6) particles.burst({ x: car.x + Math.cos(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, y: car.y + Math.sin(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, z: car.z }, hit.impactKmh);
+    if (hit.person) walkers.bump(hit.person);
     if (hit.impactKmh > 2) sound.hit(hit.impactKmh);
     const [charged] = session.referee.collide(what, hit.impactKmh, nav.here, clock);
     if (charged) { charges.push(charged); notice(charged.title); } else session.shift?.relocate();
@@ -527,6 +534,7 @@ async function start() {
   world.warm(() => {
     const under = { x: car.x, y: car.y, z: -60, heading: 0, speed: 0, braking: false, side: null };
     trafficScene.update([{ ...under, moto: false, color: 0 }, { ...under, moto: false, color: 0.011 }, { ...under, moto: true, color: 0 }], 0);
+    peopleScene.update([{ ...under, look: 0.3, step: 0 }], { wet: true });
     particles.emit([car.x, -60, -car.y], [0, 0, 0], {});
     particles.update(0, { car, z: 0, moto: false, off: false, trees: [], height: 100 });
     const draw = () => (level.rich ? glow.render(scene, camera) : renderer.render(scene, camera));
@@ -544,6 +552,7 @@ async function start() {
     for (const o of culled) o.frustumCulled = true;
     particles.clear();
     trafficScene.update([], 0);
+    peopleScene.update([]);
   });
 
   let skyTime = 0;
@@ -581,7 +590,9 @@ async function start() {
         if (hit) onHit(hit);
       }
       clock += dt;
-      traffic.update(car, clock, dt, { path: session.leg.track.lanePath(), side: lamp.side });
+      traffic.update(car, clock, dt, { path: session.leg.track.lanePath(), side: lamp.side, people: walkers.onRoad });
+      walkers.count = Math.round(PEOPLE * (mood.lamps === 1 ? 0.6 : 1) * (mood.wet ? 0.7 : 1)); // 夜裡和雨天人比較少
+      walkers.update(car, clock, dt, { cars: traffic.cars, path: session.leg.track.lanePath(), solid: world.city });
       lamp.update(car, dt);
       const { nav: guide, rules, taxi: job, rerouted } = session.update(car, lamp.side, clock, dt, charges);
       charges = [];
@@ -611,6 +622,7 @@ async function start() {
     roadSigns.update(car.x, car.y, mode !== 'driving');
     trafficScene.update(traffic.cars, clock, mode === 'driving' && !waiting ? dt : 0);
     lampMap.update(car.x, car.y);
+    peopleScene.update(walkers.list, { wet: weather === 'rain' });
     fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0);
     if (Math.hypot(car.x - treesAt[0], car.y - treesAt[1]) > 15) { treesAt = [car.x, car.y]; trees = world.props.trees(car.x, car.y); }
     particles.update(mode === 'driving' && !waiting ? dt : 0, { car, z: car.z, moto: ride === 'moto', off: nav.off, trees, height: renderer.domElement.height, wet: weather === 'rain' });
@@ -637,7 +649,7 @@ async function start() {
   // 自動試駕檢查用，只有網址加 ?debug 時才有
   if (debug) {
     window.game = {
-      net, world, traffic, renderer, scene, camera, roadSigns, sound, setTime, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
+      net, world, traffic, walkers, renderer, scene, camera, roadSigns, sound, setTime, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
       get clock() { return clock; }, set clock(t) { clock = t; }, get nav() { return nav; }, get car() { return car; }, get mode() { return mode; }, place: (p) => place(spawn(p), null), get frames() { return frames; },
       get fps() { return ((frames.length - 1) * 1000) / (frames.at(-1) - frames[0]); },
     };

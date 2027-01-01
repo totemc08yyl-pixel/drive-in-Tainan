@@ -128,8 +128,9 @@ export class Traffic {
   }
 
   // path 是玩家導航路線的行車軌跡，side 是玩家的方向燈（都可以不給）
-  update(player, clock, dt, { path = null, side = null } = {}) {
+  update(player, clock, dt, { path = null, side = null, people = [] } = {}) {
     this.playerSide = side;
+    this.people = people; // 正在過馬路的行人，車子會停下來讓
     if (dt <= 0) return;
     if (path !== this.playerPath) { this.playerPath = path; this.playerS = null; }
     if (path) { const at = path.nearest(player.x, player.y, this.playerS); this.playerS = at.s; if (at.d > 6) this.playerS = path.nearest(player.x, player.y).s; }
@@ -166,7 +167,7 @@ export class Traffic {
       const light = lightAt(g, clock);
       if (light === 'red' || (light === 'yellow' && room > (v * v) / 7)) { const a = keep(room + 1.2, 0); if (a < push) { push = a; why = 'light'; } }
     }
-    const front = gapAhead(path, car.s, car, all, Math.min(42, 10 + v * 3));
+    const front = gapAhead(path, car.s, car, this.people.length ? [...all, ...this.people] : all, Math.min(42, 10 + v * 3));
     if (front) { const a = keep(front.gap, Math.max(0, front.speed)); if (a < push) { push = a; why = Math.cos(front.other.heading - car.heading) > 0.4 ? 'follow' : 'yield'; } }
     // 玩家打燈要切過來，而且車身在前面，就讓他先走
     if (this.playerSide && Math.cos(player.heading - car.heading) > 0.8 && Math.abs((player.z ?? 0) - car.z) < 2.5) {
@@ -195,7 +196,7 @@ export class Traffic {
     car.s += car.speed * dt;
     this.#pose(car);
     const bump = (o) => o !== car && Math.abs(car.x - o.x) + Math.abs(car.y - o.y) < 12 && Math.abs(car.z - (o.z ?? 0)) < 2 && overlaps(car, spec.length, spec.width, o, o.spec.length, o.spec.width);
-    if (all.some(bump)) Object.assign(car, before, { speed: 0 });
+    if (all.some(bump) || this.people.some(bump)) Object.assign(car, before, { speed: 0 });
     const turn = leg.steps.find((t) => t.atM > here - 6 && t.atM < here + 32);
     car.side = turn && (turn.type === 'left' || turn.type === 'right') ? turn.type : null;
   }
