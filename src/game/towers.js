@@ -20,6 +20,14 @@ const PANE = [0x54788a, 0x4b7f86, 0x5b6f86, 0x6d7f80].map(c);
 export const officeColor = (pts) => OFFICE_WALLS[Math.floor(diceOf(pts, 59)() * OFFICE_WALLS.length)];
 // 立面：0 直條柱、1 外框格子、2 玻璃帷幕、3 橫條遮陽板
 export const officeFace = (pts) => Math.floor(diceOf(pts, 61)() * 4);
+// 住宅大樓：主牆配一種深色磚。低樓層和頂樓換成深色，轉角和直帶也用它
+const HOMES = [[0xe4ddcf, 0xa88270], [0xd9d6cf, 0x8f9395], [0xdcc9ae, 0x9d7d68], [0xe9e6de, 0xbf9f80], [0xcdb7a2, 0x8f7264], [0xd2d6d7, 0x7c8890], [0xe3d3c4, 0xb58270], [0xd5cdb9, 0x98957c]].map((v) => v.map(c));
+const homeOf = (pts) => HOMES[Math.floor(diceOf([[Math.round(pts[0][0] / 130), Math.round(pts[0][1] / 130)]], 71)() * HOMES.length)]; // 同一個社區同一套顏色
+export const homesColor = (pts) => homeOf(pts)[0];
+export function homesBands(b, pts) {
+  if (b.look !== WALL.balcony || b.floors < 7) return null;
+  return { tone: homeOf(pts)[1], low: Math.max(2, Math.round(b.floors * (0.14 + diceOf(pts, 73)() * 0.14))), high: b.floors > 11 ? 2 : 1 };
+}
 const spanOf = (pts) => pts.reduce((s, a, i) => { const e = pts[(i + 1) % pts.length]; return s + a[0] * e[1] - e[0] * a[1]; }, 0) / 2;
 const diceOf = (pts, n) => seeded(Math.round(Math.abs(pts[0][0] * 23 + pts[0][1] * 71)) + n);
 
@@ -74,9 +82,69 @@ function offices({ b, pts, edges, out, top, small, FLOOR }) {
   }
 }
 
+// 住宅大樓：轉角和每隔幾戶一條凸出的直帶，換色的樓層有一道腰線，高樓頂上有造型框架
+function homes({ b, pts, edges, out, top, small, FLOOR }) {
+  const bands = homesBands(b, pts);
+  if (!bands || pts.length > 90) return;
+  const { tone, low, high } = bands;
+  const dice = diceOf(pts, 79);
+  const every = 2 * (1 + Math.floor(dice() * 2)); // 幾格一條，兩格是一戶的陽台加窗
+  const wide = 0.5 + dice() * 0.4;
+  const own = b.color ?? T.white;
+  const stripe = dice() < 0.6 ? tone : own;
+  for (const e of edges) {
+    if (e.len < 3 || e.party) continue;
+    const z0 = e.street ? FLOOR : -0.3;
+    const rows = e.street ? b.floors - 1 : b.floors;
+    const step = (top - z0) / rows;
+    const post = (s, w, deep, color, lo, hi) => {
+      const [a, z] = [Math.max(0, s - w / 2), Math.min(e.len, s + w / 2)];
+      out.paint.add([e.P(a, -deep, lo), e.P(z, -deep, lo), e.P(z, -deep, hi), e.P(a, -deep, hi)], e.n, UV, color);
+      out.paint.add([e.P(a, 0, lo), e.P(a, -deep, lo), e.P(a, -deep, hi), e.P(a, 0, hi)], e.left, UV, color);
+      out.paint.add([e.P(z, -deep, lo), e.P(z, 0, lo), e.P(z, 0, hi), e.P(z, -deep, hi)], e.right, UV, color);
+    };
+    const bar = (z, h, deep, color) => {
+      out.paint.add([e.P(0, -deep, z), e.P(e.len, -deep, z), e.P(e.len, -deep, z + h), e.P(0, -deep, z + h)], e.n, UV, color);
+      out.paint.add([e.P(0, -deep, z + h), e.P(e.len, -deep, z + h), e.P(e.len, 0, z + h), e.P(0, 0, z + h)], [0, 0, 1], UV, color);
+      out.paint.add([e.P(0, 0, z), e.P(e.len, 0, z), e.P(e.len, -deep, z), e.P(0, -deep, z)], [0, 0, -1], UV, color);
+    };
+    post(0.3, 0.6, 0.12, tone, z0, top); post(e.len - 0.3, 0.6, 0.12, tone, z0, top);
+    const cells = Math.max(1, Math.round(e.len / 3.2));
+    if (e.len > 9) for (let i = every; i < cells; i += every) post((i * e.len) / cells, wide, 0.28, stripe, z0 + (e.street ? 0.9 : 0), top);
+    // 腰線
+    for (const r of [b.floors - rows === 0 ? low : low - 1, rows - high]) bar(z0 + r * step - 0.12, 0.3, 0.34, T.cap);
+    if (!small && b.floors > 11) for (let r = (e.street ? low - 1 : low) + 4; r < rows - high - 1; r += 4) bar(z0 + r * step - 0.08, 0.16, 0.2, T.cap);
+  }
+}
+// 高樓頂上的造型框架：樓梯間四周的柱子和格柵
+function crown({ b, pts, out, top, within, small }) {
+  const bands = homesBands(b, pts);
+  if (!bands || b.floors < 12) return;
+  const x = pts.reduce((s, p) => s + p[0], 0) / pts.length, y = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  const long = pts.map((p, i) => { const q = pts[(i + 1) % pts.length]; return [q[0] - p[0], q[1] - p[1], Math.hypot(q[0] - p[0], q[1] - p[1])]; }).sort((p, q) => q[2] - p[2])[0];
+  const u = [long[0] / long[2], long[1] / long[2]], v = [-u[1], u[0]];
+  const at = (a, k) => [x + u[0] * a + v[0] * k, y + u[1] * a + v[1] * k];
+  let [L, W] = [9, 6];
+  while (L > 4 && ![[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]].every(([i, j]) => within(at(i * (L + 0.8), j * (W + 0.8)), pts))) { L *= 0.85; W *= 0.85; }
+  if (L <= 4) return;
+  const H = top + 1.1, tall = b.floors > 18 ? 8.5 : 6.2;
+  const box = (a0, a1, k0, k1, z, h, tone) => {
+    const q = [at(a0, k0), at(a1, k0), at(a1, k1), at(a0, k1)];
+    q.forEach((p, i) => { const e = q[(i + 1) % 4]; const d = Math.hypot(e[0] - p[0], e[1] - p[1]) || 1; out.paint.add([[...p, z], [...e, z], [...e, z + h], [...p, z + h]], [(e[1] - p[1]) / d, -(e[0] - p[0]) / d, 0], UV, tone); });
+    out.paint.add(q.map((p) => [...p, z + h]), [0, 0, 1], UV, tone);
+    out.paint.add([...q].reverse().map((p) => [...p, z]), [0, 0, -1], UV, tone);
+  };
+  for (const i of [-1, -0.33, 0.33, 1]) for (const j of [-1, 1]) box(i * L - 0.35, i * L + 0.35, j * W - 0.35, j * W + 0.35, top - 0.1, H + tall - top, bands.tone);
+  for (const j of [-1, 1]) box(-L - 0.5, L + 0.5, j * W - 0.45, j * W + 0.45, H + tall - 0.1, 0.9, T.white);
+  for (const i of [-1, 1]) box(i * L - 0.45, i * L + 0.45, -W, W, H + tall - 0.1, 0.9, T.white);
+  const n = small ? 4 : 8;
+  for (let i = 1; i < n; i++) box(-L + (i * 2 * L) / n - 0.1, -L + (i * 2 * L) / n + 0.1, -W, W, H + tall + 0.25, 0.4, T.white);
+}
+
 // 校舍：每層樓板和柱子凸出來，沒有臨路的也有一個入口
 export function relief({ b, pts, edges, out, top, small, FLOOR }) {
   if (b.look === WALL.office) { offices({ b, pts, edges, out, top, small, FLOOR }); return; }
+  if (b.look === WALL.balcony) { homes({ b, pts, edges, out, top, small, FLOOR }); return; }
   if (b.look !== WALL.corridor || b.floors > 12 || pts.length > 70) return;
   const dice = diceOf(pts, 43);
   // 同一個校園用同一個顏色
@@ -124,6 +192,7 @@ export function topside({ b, pts, edges, out, add, top, small, within }) {
   const dice = diceOf(pts, 47);
   const school = b.look === WALL.corridor;
   const high = b.floors > 5 ? 1.15 : 0.8;
+  crown({ b, pts, out, top, within, small });
   if (pts.length < 140) for (const e of edges) {
     if (e.len < 0.3) continue;
     const q = (d, n) => out.paint.add([e.P(0, d, top), e.P(e.len, d, top), e.P(e.len, d, top + high), e.P(0, d, top + high)], n, UV, color);

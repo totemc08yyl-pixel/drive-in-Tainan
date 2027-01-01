@@ -117,10 +117,10 @@ export const WALL_SWAPS = [
   ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * textureGrad(roughnessMap, wallUv, wallDx, wallDy).g;'],
   ['#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * textureGrad(metalnessMap, wallUv, wallDx, wallDy).b;'],
 ];
-// 夜裡有幾成的窗戶亮著。離太遠時改用平均亮度，才不會閃爍
+// 夜裡有幾成的窗戶亮著。顏色是 0–255 的整數，加 0.0098 就不會剛好落在整數邊界上而出現雜點。離太遠時改用平均亮度，才不會閃爍
 export const WALL_LIGHTS = `if (signGlow > 0.0) {
   vec2 w = vMapUv * ${CELLS.toFixed(1)}, cell = floor(w), f = w - cell;
-  float r = fract(sin(dot(cell + floor(vColor.rg * 40.0), vec2(12.9898, 78.233))) * 43758.5453);
+  float r = fract(sin(dot(cell + floor(vColor.rg * 40.0 + 0.0098), vec2(12.9898, 78.233))) * 43758.5453);
   float odd = mod(cell.x, 2.0);
   // 每種外牆發亮的範圍：左、右、下、上，以及遠看的平均亮度
   vec4 box = vec4(0.19, 0.81, 0.3, 0.78);

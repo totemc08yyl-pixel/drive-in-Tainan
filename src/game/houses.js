@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { COMMON, panelCell, PANELS, SHOP_SIGNS, signName, STORE_PAINT, tallCell, tradeCell, wideCell } from './facades.js';
 import { tradeOf } from './shopfronts.js';
-import { deckOf, relief, topside } from './towers.js';
+import { deckOf, homesBands, relief, topside } from './towers.js';
 import { dressFace, faceOf, SKIN_COLORS } from './skins.js';
 import { to3 } from './geometry.js';
 import { seeded } from './textures.js';
@@ -238,11 +238,15 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
     list.add([e.P(s0, d, h0), e.P(s1, d, h0), e.P(s1, d, h1), e.P(s0, d, h1)], e.n, [[s0 / unit, h0 / unit], [s1 / unit, h0 / unit], [s1 / unit, h1 / unit], [s0 / unit, h1 / unit]], c);
   };
   const face = wallColor(b.color ?? WHITE, b.look ?? WALL.plain);
+  const bands = b.style === 'row' || plant ? null : homesBands(b, pts); // 住宅大樓的低樓層和頂樓換一種磚色
+  const dark = bands && wallColor(bands.tone, b.look);
   // 重複窗戶的牆：從第 k 層開始
   const windows = (e, s0, s1, h0, h1, rows) => {
     if (s1 - s0 < 0.02) return;
     const cells = s1 - s0 < 1.7 ? 0 : Math.max(1, Math.round((s1 - s0) / 3.2));
-    out.window.add([e.P(s0, 0, h0), e.P(s1, 0, h0), e.P(s1, 0, h1), e.P(s0, 0, h1)], e.n, [[0, 0], [cells, 0], [cells, rows], [0, rows]], face);
+    const part = (r0, r1, c) => { const [lo, hi] = [r0, r1].map((r) => h0 + ((h1 - h0) * r) / rows); out.window.add([e.P(s0, 0, lo), e.P(s1, 0, lo), e.P(s1, 0, hi), e.P(s0, 0, hi)], e.n, [[0, r0], [cells, r0], [cells, r1], [0, r1]], c); };
+    const low = bands ? bands.low - Math.round((b.floors * (h0 + 0.3)) / (top + 0.3)) : 0;
+    if (!bands || low < 1 || rows - bands.high <= low) part(0, rows, bands && rows < 3 ? dark : face); else { part(0, low, dark); part(low, rows - bands.high, face); part(rows - bands.high, rows, dark); }
   };
   openShops();
   edges.forEach((e, i) => {
@@ -346,10 +350,11 @@ export function dress(b, { roads, homes, out, add, small, book = new SignBook() 
     const cells = Math.max(1, Math.round((s1 - s0) / 3.2));
     const [step, deep] = [(s1 - s0) / cells, 1.05];
     const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
-    const c = b.color ?? WHITE;
+    const own = b.color ?? WHITE;
     for (let i = 0; i < cells; i += 2) for (let f = 1; f < b.floors; f++) {
       const [a, z, h] = [s0 + i * step + 0.12, s0 + (i + 1) * step - 0.12, FLOOR + ((f - 1) * (top - FLOOR)) / Math.max(1, b.floors - 1)];
       const [low, up] = [h + 0.02, h + 1.1];
+      const c = bands && (f < bands.low || f >= b.floors - bands.high) ? bands.tone : own;
       out.paint.add([e.P(a, -deep, low - 0.14), e.P(z, -deep, low - 0.14), e.P(z, -deep, up), e.P(a, -deep, up)], e.n, uv, c);
       out.paint.add([e.P(a, 0, low - 0.14), e.P(a, -deep, low - 0.14), e.P(a, -deep, up), e.P(a, 0, up)], e.left, uv, c);
       out.paint.add([e.P(z, -deep, low - 0.14), e.P(z, 0, low - 0.14), e.P(z, 0, up), e.P(z, -deep, up)], e.right, uv, c);
