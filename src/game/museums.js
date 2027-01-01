@@ -18,7 +18,8 @@ const PARTS = {
 };
 export const CLOUD = { along: 118, off: 5.5, low: 3.2, high: 17, lean: 3.6 }; // 光電牆：長、離牆、上下緣、上面往外斜多少
 
-export function museums({ b, p, whole, out, block, quad, prism, cap, openings, inset, roof, P, plaque }) {
+// 磚造建築共用的零件：柱子、拱窗、長方形的四面、多邊形的每一面
+export function masonry({ out, block, quad, P }) {
   const post = (f, a, d, z, H, w, color) => block(f, a, d, z, w, w, H, color);
   // 紅磚牆上的拱窗：白色窗框、深色玻璃
   const arched = (f, s, d, z, wide, high) => {
@@ -30,6 +31,14 @@ export function museums({ b, p, whole, out, block, quad, prism, cap, openings, i
     block(f, s, d + 0.1, z, 0.07, 0.05, high - 0.2, T.white); block(f, s, d + 0.1, z + high * 0.45, wide, 0.05, 0.07, T.white);
   };
   const faces = (f) => [[f, f.L, f.W], [{ ...f, u: f.u.map((v) => -v), v: f.v.map((v) => -v) }, f.L, f.W], [{ ...f, u: f.v.map((v) => -v), v: f.u }, f.W, f.L], [{ ...f, u: f.v, v: f.u.map((v) => -v) }, f.W, f.L]];
+  const edges = (q) => q.map((a, i) => { const e = q[(i + 1) % q.length]; const len = Math.hypot(e[0] - a[0], e[1] - a[1]) || 1; const u = [(e[0] - a[0]) / len, (e[1] - a[1]) / len]; return [{ c: [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2], u, v: [u[1], -u[0]] }, len]; });
+  const lengthwise = (f) => (f.L >= f.W ? f : { ...f, u: f.v, v: f.u.map((v) => -v), L: f.W, W: f.L });
+  return { post, arched, faces, edges, lengthwise };
+}
+
+export function museums(kit) {
+  const { b, p, whole, out, block, quad, prism, cap, openings, inset, roof, P, plaque } = kit;
+  const { post, arched, faces, lengthwise } = masonry(kit);
   return {
     history() {
       prism(p, -0.3, 13.3, T.pale, out.cement, T.roof);
@@ -58,7 +67,7 @@ export function museums({ b, p, whole, out, block, quad, prism, cap, openings, i
     },
     // 紅磚牆、拱窗、斜瓦頂的老廠房
     works() {
-      const parts = PARTS[b.id]?.map(([x, y, t, L, W, H, h]) => ({ c: [x, y], u: [Math.cos(t), Math.sin(t)], v: [-Math.sin(t), Math.cos(t)], L, W, H, h })) ?? [whole.L >= whole.W ? whole : { ...whole, u: whole.v, v: whole.u.map((v) => -v), L: whole.W, W: whole.L }].map((f) => ({ ...f, H: f.L > 30 ? 7 : f.L > 12 ? 5.4 : 4, h: Math.min(3.6, f.W * 0.24) }));
+      const parts = PARTS[b.id]?.map(([x, y, t, L, W, H, h]) => ({ c: [x, y], u: [Math.cos(t), Math.sin(t)], v: [-Math.sin(t), Math.cos(t)], L, W, H, h })) ?? [lengthwise(whole)].map((f) => ({ ...f, H: f.L > 30 ? 7 : f.L > 12 ? 5.4 : 4, h: Math.min(3.6, f.W * 0.24) }));
       for (const f of parts) {
         block(f, 0, 0, -0.3, f.L, f.W, f.H + 0.3, T.brick, out.tile, 1.2);
         block(f, 0, 0, -0.3, f.L + 0.25, f.W + 0.25, 0.9, T.sand);
@@ -83,7 +92,7 @@ export function museums({ b, p, whole, out, block, quad, prism, cap, openings, i
     },
     // 沒有牆的棚子，一邊靠水
     wharf() {
-      const f = whole.L >= whole.W ? whole : { ...whole, u: whole.v, v: whole.u.map((v) => -v), L: whole.W, W: whole.L };
+      const f = lengthwise(whole);
       block(f, 0, 0, -0.3, f.L, f.W, 0.45, T.plank);
       const n = Math.max(2, Math.round(f.L / 4.5));
       for (let i = 0; i <= n; i++) for (const s of [1, -1]) post(f, (i / n - 0.5) * (f.L - 0.8), s * (f.W / 2 - 0.5), 0, 3.5, 0.28, T.wood);
