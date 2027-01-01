@@ -36,7 +36,6 @@ select { flex: 1; min-width: 0; min-height: 42px; padding: 0 10px; font: inherit
 #toast { position: fixed; left: 50%; top: 76px; transform: translateX(-50%); width: max-content; max-width: min(90vw, 560px); padding: 10px 22px; font-size: 18px; text-align: center; color: #fff; background: rgb(20 30 34 / .88); border-radius: 8px; }
 #toast strong { display: block; font-size: 22px; }
 #toast strong:empty { display: none; }
-#toast.hit { background: #b2331a; }
 #credit { position: fixed; right: 0; bottom: 0; padding: 1px 8px; font-size: 12px; color: var(--ink); background: rgb(255 255 255 / .85); }
 #menu { position: fixed; inset: 0; display: grid; align-items: safe center; justify-items: center; padding: 12px 16px; overflow: auto; background: rgb(20 30 34 / .5); }
 #hud.dim { display: none; }

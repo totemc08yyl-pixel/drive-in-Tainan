@@ -157,11 +157,10 @@ async function start() {
   let toastTimer = 0;
   let toastKept = false;
   // keep：顯示期間不會被導航提示蓋掉
-  function toast(message, { hit = false, keep = hit, seconds = 3, title = '' } = {}) {
+  function toast(message, { keep = false, seconds = 3, title = '' } = {}) {
     toastKept = keep;
     $('#toast strong').textContent = title;
     $('#toast span').textContent = message;
-    $('#toast').classList.toggle('hit', hit);
     $('#toast').hidden = false;
     toastTimer = seconds;
   }
@@ -171,8 +170,8 @@ async function start() {
   };
   const TITLE = { taxi: ['台南計程車', '在台南接客、送客。開得穩又守規則，評價才會高。'], delivery: ['台南機車外送', '在台南取餐、送餐。兩車道以上的路要走外側車道，左轉要兩段式。'], practice: ['嘉藥到台南火車站', `路線 A，走臺一線與大同路，全程 8.7 公里，約 15 分鐘。遵守交通規則開到終點。`] };
   const WORDS = {
-    taxi: { help: '開進黃色停車區停妥，乘客就會上車。到目的地再停妥一次，乘客付錢並給評價。', count: '載客', lost: '位', board: '乘客上車', to: (n) => `到${n}，麻煩了。`, next: (n) => `下一位在${n}。`, none: '附近沒有乘客了。', missed: '開過頭，乘客離開了', upset: '乘客不舒服。', riding: (n) => `載客中，到${n}`, empty: '空車，前往接客', idle: '沒有下一位乘客', goal: '乘客' },
-    delivery: { help: '騎進黃色停車區停妥，就會拿到餐點。送到目的地再停妥一次，客人付錢並給評價。', count: '外送', lost: '單', board: '取餐完成', to: (n) => `送到${n}，麻煩了。`, next: (n) => `下一單在${n}取餐。`, none: '附近沒有訂單了。', missed: '騎過頭，訂單取消了', upset: '餐點晃到了。', riding: (n) => `送餐中，到${n}`, empty: '前往取餐', idle: '沒有下一張訂單', goal: '取餐點' },
+    taxi: { help: '開進黃色停車區停妥，乘客就會上車。到目的地再停妥一次，乘客付錢並給評價。', count: '載客', lost: '位', board: '乘客上車', to: (n) => `到${n}，麻煩了。`, next: (n) => `下一位在${n}。`, none: '附近沒有乘客了。', missed: '開過頭，乘客離開了', riding: (n) => `載客中，到${n}`, empty: '空車，前往接客', idle: '沒有下一位乘客', goal: '乘客' },
+    delivery: { help: '騎進黃色停車區停妥，就會拿到餐點。送到目的地再停妥一次，客人付錢並給評價。', count: '外送', lost: '單', board: '取餐完成', to: (n) => `送到${n}，麻煩了。`, next: (n) => `下一單在${n}取餐。`, none: '附近沒有訂單了。', missed: '騎過頭，訂單取消了', riding: (n) => `送餐中，到${n}`, empty: '前往取餐', idle: '沒有下一張訂單', goal: '取餐點' },
   };
   function showIntro() {
     const moto = $('#ride').value === 'moto';
@@ -288,7 +287,7 @@ async function start() {
     if (hit.impactKmh > 6) particles.burst({ x: car.x + Math.cos(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, y: car.y + Math.sin(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, z: car.z }, hit.impactKmh);
     const [charged] = session.referee.collide(what, hit.impactKmh, nav.here, clock);
     if (charged) charges.push(charged); else session.shift?.relocate();
-    toast(`撞到${what}。${phone ? '按住煞車' : '按 ↓ '}倒車，或${RESET}${phone ? '' : ' 回到車道'}`, { hit: true, seconds: 5, title: charged ? '碰撞' : '' });
+    toast(`${phone ? '按住煞車' : '按 ↓ '}倒車，或${RESET}${phone ? '' : ' 回到車道'}`, { keep: true });
   }
   let charges = []; // 這一幀的違規，乘客評價也要用
   function onTaxi({ events, hint }) {
@@ -297,9 +296,7 @@ async function start() {
     for (const e of events) {
       if (e.type === 'board') toast(words.to(e.name), { keep: true, seconds: 4, title: words.board });
       if (e.type === 'missed') toast(shift.target ? words.next(shift.target.name) : words.none, { keep: true, seconds: 5, title: words.missed });
-      if (e.type === 'passed') toast(`開過${e.name}了，已重新規劃路線，請繞回去。`, { hit: true, seconds: 5, title: '坐過頭' });
-      if (e.type === 'fault' && e.kind === 'brake') toast(`${words.upset}提早放開油門，分幾次輕點煞車。`, { hit: true, seconds: 4, title: '急煞' });
-      if (e.type === 'fault' && e.kind === 'swerve') toast(`${words.upset}進彎前先減速。`, { hit: true, seconds: 4, title: '急轉' });
+      if (e.type === 'passed') toast(`開過${e.name}了，已重新規劃路線`, { keep: true });
       if (e.type === 'pay') {
         if (shift.job.id === 'taxi') fareScene.alight(car);
         toast(`「${e.trip.quote}」`, { keep: true, seconds: 5, title: `收 ${e.trip.fare} 元　★${e.trip.stars.toFixed(1)}` });
@@ -312,11 +309,6 @@ async function start() {
     setText('#trip-state', riding ? words.riding(shift.to.name) : shift.target ? words.empty : words.idle);
     setText('#trip-fare', riding ? `${shift.fare} 元` : `${shift.income} 元`);
     setText('#trip-note', riding ? `★${shift.stars.toFixed(1)}` : `已跑 ${shift.trips.length}／${shift.quota} 趟`);
-  }
-  function onViolations(list) {
-    if (!list.length) return;
-    const last = list.at(-1);
-    toast(`${last.reason}。${last.fix}。`, { hit: true, seconds: 6, title: list.map((v) => v.title).join('、') });
   }
   function showRules({ limit, over }) {
     $('#limit').classList.toggle('none', limit === null);
@@ -530,7 +522,6 @@ async function start() {
       const { here } = nav;
       if (rules.changed) lamp.laneChanged(rules.changed);
       if (rerouted) toast('已重新規劃路線', { seconds: 2 });
-      onViolations(rules.fresh);
       showRules(rules);
       if (job) onTaxi(job);
       if (closing > 0 && (closing -= dt) <= 0) { finished = true; openMenu('finished'); }
