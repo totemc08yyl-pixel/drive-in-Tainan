@@ -16,6 +16,7 @@ import { CAR, createCar, MOTO } from './physics.js';
 import { Probe } from './probe.js';
 import { Resolution, LEVELS, savedLevel, saveLevel } from './quality.js';
 import { RoadNet } from './roadnet.js';
+import { RoadSigns } from './road-signs.js';
 import { Session } from './session.js';
 import { createReflection, createSky, HORIZON, SUN } from './sky.js';
 import { finish } from './textures.js';
@@ -78,6 +79,7 @@ async function start() {
   const lamp = new Indicator();
   const world = new World(info, SIGHT_M, { small: phone });
   scene.add(world.object);
+  const roadSigns = new RoadSigns(net, renderer, scene, { small: phone });
   const drawMinimap = createMinimap($('#minimap'), world.tiles);
   const fareScene = createFareScene(scene);
   const traffic = new Traffic(net, { count: phone ? 7 : 15 });
@@ -460,6 +462,7 @@ async function start() {
   }
 
   // 每種車、兩種視角和特效都先在地底畫一次，開車途中才不會因為第一次出現而停頓
+  roadSigns.update(car.x, car.y, true);
   world.warm(() => {
     const under = { x: car.x, y: car.y, z: -60, heading: 0, speed: 0, braking: false, side: null };
     trafficScene.update([{ ...under, moto: false, color: 0 }, { ...under, moto: false, color: 0.011 }, { ...under, moto: true, color: 0 }], 0);
@@ -544,6 +547,7 @@ async function start() {
       $('#gear').textContent = car.reversing ? 'R' : 'D';
     }
     world.updateSignals(clock);
+    roadSigns.update(car.x, car.y, mode !== 'driving');
     trafficScene.update(traffic.cars, clock, mode === 'driving' && !waiting ? dt : 0);
     fareScene.update(taxi && mode !== 'start' ? session.shift : null, car, clock, mode === 'driving' ? dt : 0);
     if (Math.hypot(car.x - treesAt[0], car.y - treesAt[1]) > 15) { treesAt = [car.x, car.y]; trees = world.props.trees(car.x, car.y); }
@@ -569,7 +573,7 @@ async function start() {
   // 自動試駕檢查用，只有網址加 ?debug 時才有
   if (debug) {
     window.game = {
-      net, world, traffic, renderer, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
+      net, world, traffic, renderer, scene, camera, roadSigns, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
       get clock() { return clock; }, set clock(t) { clock = t; }, get nav() { return nav; }, get car() { return car; }, get mode() { return mode; }, place: (p) => place(spawn(p), null), get frames() { return frames; },
       get fps() { return ((frames.length - 1) * 1000) / (frames.at(-1) - frames[0]); },
     };
