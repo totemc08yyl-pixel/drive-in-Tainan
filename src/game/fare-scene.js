@@ -14,7 +14,7 @@ function createPerson() {
   const root = new THREE.Group();
   const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
   const part = (x, y, z) => { const m = new THREE.Mesh(new THREE.BufferGeometry(), cloth); m.position.set(x, y, z); m.castShadow = true; root.add(m); return m; };
-  const meshes = [part(0, 0, 0), part(0, HIP, -0.085), part(0, HIP, 0.085), part(0, SHOULDER, -0.205), part(0, SHOULDER, 0.205)];
+  const meshes = [part(0, 0, 0), part(0, HIP, -0.085), part(0, HIP, 0.085), part(0, SHOULDER, -0.174), part(0, SHOULDER, 0.174)];
   const [, legL, legR, left, right] = meshes;
   const bag = part(-0.1, 0, -0.42);
   const cover = part(0, 0, 0);

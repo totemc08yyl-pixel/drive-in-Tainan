@@ -8,6 +8,19 @@ const PANTS = { adult: [0x2b3644, 0x6b6356, 0x4f6178], office: [0x23272e, 0x3a3f
 const SHOE = { office: 0x1c1a19, student: 0xe6e6e2, traveller: 0xd8d2c4 };
 export const TALL = { adult: 1, office: 1.02, student: 0.95, elder: 0.93, traveller: 1, shopper: 0.95 };
 
+// 手臂稍微往外斜、手肘微彎；手上提的東西跟著手移動
+function bent(g, side) {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = Math.max(p.getY(i), -0.56);
+    const a = 0.24 * Math.min(1, Math.max(0, (-0.2 - y) / 0.12));
+    const [x, d] = [p.getX(i), y + 0.26];
+    p.setXYZ(i, y > p.getY(i) ? x - Math.sin(a) * d : x * Math.cos(a) - d * Math.sin(a), (y > p.getY(i) ? 0 : x * Math.sin(a)) + d * Math.cos(a) - 0.26 + p.getY(i) - y, p.getZ(i) - side * y * 0.12);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 // 回傳五個幾何：身體、左右腿（原點在髖關節）、左右手（原點在肩膀）
 export function passengerParts({ kind, look }) {
   const pick = (list, k) => list[(look >>> k) % list.length];
@@ -23,7 +36,7 @@ export function passengerParts({ kind, look }) {
 
   const body = [
     // 衣服從肩膀到下襬是一整件，下襬蓋住褲頭
-    [turned([[0.155, 0.93], [0.152, 0.97], [woman ? 0.128 : 0.142, 1.1], [0.158, 1.27], [0.152, 1.36], [0.11, 1.425], [0.055, 1.46], [0.045, 1.465]], [0.8, 1, woman ? 1.14 : 1.26]), top],
+    [turned([[0.155, 0.93], [0.152, 0.97], [woman ? 0.128 : 0.142, 1.1], [0.156, 1.25], [0.157, 1.32], [0.14, 1.385], [0.098, 1.428], [0.058, 1.452]], [0.8, 1, woman ? 1.14 : 1.26]), top],
     [turned([[0.01, 0.8], [0.09, 0.82], [0.136, 0.89], [0.128, 0.98]], [0.8, 1, woman ? 1.14 : 1.24]), pants],
     [rod([0, 1.4, 0], [0.01, 1.52, 0], 0.048, 10), skin], [ball(0.1, 0.015, 1.6, 0, [1, 1.2, 0.88]), skin], [ball(0.112, -0.012, 1.638, 0, [1, 1.04, 0.93]), hair],
     [ball(0.016, 0.112, 1.585, 0, [1, 1.3, 0.8]), skin], [ball(0.016, 0.098, 1.545, 0, [0.4, 0.28, 1.25]), 0x9a5548], ...[1, -1].flatMap((z) => [[ball(0.011, 0.1, 1.612, z * 0.034), 0x1a1614], [ball(0.022, 0.01, 1.595, z * 0.09, [0.7, 1.2, 0.5]), skin]]),
@@ -36,7 +49,7 @@ export function passengerParts({ kind, look }) {
   if (skirt) body.push([at(new THREE.CylinderGeometry(0.15, 0.25, 0.42, 16, 1), 0, 0.78, 0, { s: [0.85, 1, 1.12] }), pants]);
   const leg = (z) => [[ball(0.078, 0, 0, z), skirt ? skin : pants], [limb(0.078, 0.058, 0, -0.44, z), skirt ? skin : pants], [ball(0.058, 0, -0.44, z), skirt ? skin : pants], [limb(0.058, skirt ? 0.036 : 0.05, -0.44, -0.85, z), skirt ? skin : pants], [block(0.25, 0.08, 0.095, 0.03, 0.045, -0.875, z), shoe]];
   const sleeve = kind === 'office' || kind === 'elder';
-  const arm = () => [[ball(0.056, 0, -0.005, 0), top], [limb(0.056, 0.05, 0, -0.25), top], ...(sleeve ? [[ball(0.05, 0, -0.25, 0), top], [limb(0.05, 0.036, -0.25, -0.51), top]] : [[limb(0.041, 0.038, -0.2, -0.28), skin], [ball(0.038, 0, -0.28, 0), skin], [limb(0.038, 0.027, -0.28, -0.53), skin]]), [ball(0.042, 0.01, -0.55, 0, [1, 1.2, 0.7]), skin]];
+  const arm = () => [[ball(0.058, 0, -0.005, 0, [1, 0.95, 0.95]), top], [limb(0.058, sleeve ? 0.05 : 0.061, 0, sleeve ? -0.25 : -0.21), top], ...(sleeve ? [[ball(0.05, 0, -0.25, 0), top], [limb(0.05, 0.036, -0.25, -0.51), top]] : [[limb(0.041, 0.038, -0.2, -0.28), skin], [ball(0.038, 0, -0.28, 0), skin], [limb(0.038, 0.027, -0.28, -0.53), skin]]), [ball(0.042, 0.01, -0.55, 0, [1, 1.2, 0.7]), skin]];
   const [left, right] = [arm(), arm()];
 
   if (kind === 'student') { // 書包背在背後
@@ -58,7 +71,7 @@ export function passengerParts({ kind, look }) {
     body.push([block(0.07, 0.075, 0.12, 0.015, 0.15, 1.16, 0), 0x1c1e20], [at(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 12), 0.2, 1.16, 0, { rz: Math.PI / 2 }), 0x2c3034]);
     for (const z of [0.06, -0.06]) body.push([rod([0.13, 1.19, z], [0.04, 1.42, z * 1.4], 0.008, 5), 0x1c1e20]);
   }
-  return [body, leg(0), leg(0), left, right].map((g) => fuse(g));
+  return [body, leg(0), leg(0), left, right].map((g) => fuse(g)).map((g, i) => (i < 3 ? g : bent(g, i === 3 ? -1 : 1)));
 }
 
 // 行李箱單獨一個，立在腳邊，不跟著手擺動
@@ -73,5 +86,5 @@ export function suitcase({ look }) {
 
 // 撐開的傘，握在右手
 export const umbrella = ({ look }) => fuse([
-  [rod([0.43, 0.93, 0.205], [0.2, 2.1, 0.07], 0.012, 6), 0x8a8f92], [at(new THREE.ConeGeometry(0.6, 0.25, 8, 1, true), 0.21, 2.05, 0.075, { rz: 0.16 }), [0x2b3f66, 0x9c2f36, 0x3f7a6c, 0x6a4d80][(look >>> 2) % 4]],
+  [rod([0.47, 0.97, 0.24], [0.2, 2.1, 0.07], 0.012, 6), 0x8a8f92], [at(new THREE.ConeGeometry(0.6, 0.25, 8, 1, true), 0.21, 2.05, 0.075, { rz: 0.16 }), [0x2b3f66, 0x9c2f36, 0x3f7a6c, 0x6a4d80][(look >>> 2) % 4]],
 ]);
