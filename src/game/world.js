@@ -81,8 +81,10 @@ export class World {
     samples.add(below);
     const free = this.land.sample(samples);
     this.object.add(samples);
+    const done = this.rail?.sample(samples);
     draw();
     free();
+    done?.();
     samples.removeFromParent();
     g.dispose();
   }
@@ -107,6 +109,7 @@ export class World {
     const keep = new Set(tilesAround(x, y, this.sight + 300, this.info.tile, this.known));
     for (const key of this.tiles.keys()) if (!keep.has(key)) this.#drop(key);
     this.props.update(x, y);
+    this.rail?.update(x, y, performance.now() / 1000);
     this.land.update(x, y, performance.now() / 1000);
   }
 
@@ -150,7 +153,7 @@ export class World {
 
   // 車子附近的分塊都建好了沒有；還沒好就不能開進去
   ready(x, y, reach = 60) { return tilesAround(x, y, reach, this.info.tile, this.known).every((k) => this.city.parts.has(k)); }
-  get settled() { return !this.work.length && [...this.tiles.values()].every((t) => t.state === 'done'); }
+  get settled() { return !this.work.length && (this.rail?.settled ?? true) && [...this.tiles.values()].every((t) => t.state === 'done'); }
   updateSignals(t) { for (const e of this.tiles.values()) e.updateSignals?.(t); }
 
   * #build(key, entry) {

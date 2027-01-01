@@ -128,7 +128,8 @@ export class Traffic {
   }
 
   // path 是玩家導航路線的行車軌跡，side 是玩家的方向燈（都可以不給）
-  update(player, clock, dt, { path = null, side = null, people = [] } = {}) {
+  update(player, clock, dt, { path = null, side = null, people = [], gates = null } = {}) {
+    this.gates = gates; // 給一輛車，回傳它前方放下的平交道柵欄
     this.playerSide = side;
     this.people = people; // 正在過馬路的行人，車子會停下來讓
     if (dt <= 0) return;
@@ -167,7 +168,7 @@ export class Traffic {
       const light = lightAt(g, clock);
       if (light === 'red' || (light === 'yellow' && room > (v * v) / 7)) { const a = keep(room + 1.2, 0); if (a < push) { push = a; why = 'light'; } }
     }
-    const front = gapAhead(path, car.s, car, this.people.length ? [...all, ...this.people] : all, Math.min(42, 10 + v * 3));
+    const front = gapAhead(path, car.s, car, this.people.length || this.gates ? [...all, ...this.people, ...(this.gates?.(car) ?? [])] : all, Math.min(42, 10 + v * 3));
     if (front) { const a = keep(front.gap, Math.max(0, front.speed)); if (a < push) { push = a; why = Math.cos(front.other.heading - car.heading) > 0.4 ? 'follow' : 'yield'; } }
     // 玩家打燈要切過來，而且車身在前面，就讓他先走
     if (this.playerSide && Math.cos(player.heading - car.heading) > 0.8 && Math.abs((player.z ?? 0) - car.z) < 2.5) {
@@ -189,7 +190,7 @@ export class Traffic {
     if (car.speed < 0.05 && push < 0) car.speed = 0;
     car.braking = push < -0.6 || car.speed === 0;
     // 卡太久就離開，不會一直擋路
-    car.stuck = car.speed < 0.2 && why !== 'light' ? car.stuck + dt : 0;
+    car.stuck = car.speed < 0.2 && why !== 'light' && !front?.other.barrier ? car.stuck + dt : 0;
     if (car.stuck > (why === 'follow' ? 70 : 15)) { car.gone = true; return; }
 
     const before = { s: car.s, rear: car.rear, x: car.x, y: car.y, z: car.z, heading: car.heading };

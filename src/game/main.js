@@ -12,6 +12,8 @@ import { createMinimap } from './minimap.js';
 import { LampMap, light, moodOf, MOODS, rainy, savedTime, saveTime, savedWeather, saveWeather } from './mood.js';
 import { createMotoModel } from './moto-model.js';
 import { distanceText } from './navigator.js';
+import { Rail } from './trains.js';
+import { RailScene } from './rail-scene.js';
 import { Pedestrians } from './pedestrians.js';
 import { createPeopleScene } from './people-scene.js';
 import { Particles } from './particles.js';
@@ -44,7 +46,7 @@ async function load(name) {
 }
 
 async function start() {
-  const [info, graph, { stops }] = await Promise.all(['net/index', 'net/graph', 'net/stops'].map(load));
+  const [info, graph, { stops }, railData] = await Promise.all(['net/index', 'net/graph', 'net/stops', 'net/rail'].map(load));
   const net = new RoadNet(graph);
   const { practice } = info;
   const starts = [...info.starts, ...(info.more ?? [])];
@@ -93,7 +95,10 @@ async function start() {
   const walkers = new Pedestrians(net, { count: PEOPLE, reach: phone ? 105 : 140 });
   const peopleScene = createPeopleScene(scene, { max: PEOPLE, small: phone });
   // 建物和車流都要檢查碰撞
-  const solid = { hitBox: (...pose) => world.city.hitBox(...pose) ?? traffic.hitBox(...pose) ?? walkers.hitBox(...pose) };
+  const rail = new Rail(railData);
+  world.rail = new RailScene(world.object, rail, world.look, { small: phone, sight: SIGHT_M });
+  const solid = { hitBox: (...pose) => world.city.hitBox(...pose) ?? traffic.hitBox(...pose) ?? walkers.hitBox(...pose) ?? rail.hitBox(...pose) };
+  const walkable = { hitBox: (pose, ...size) => (rail.onTrack(pose.x, pose.y) ? { kind: 'rail' } : world.city.hitBox(pose, ...size)) };
   const models = { car: createCarModel(), moto: createMotoModel() };
   scene.add(models.car.object, models.moto.object);
   const cockpits = { car: createCockpit('car', models.car), moto: createCockpit('moto', models.moto) };
@@ -156,6 +161,7 @@ async function start() {
     light.nightAmount.value = mood.lamps; light.signGlow.value = mood.signs; light.bounceLight.value = mood.bounce;
     roadSigns.face.emissiveIntensity = 0.06 + mood.lamps * 0.34;
     world.props.setNight(mood.lamps > 0);
+    world.rail.setNight(mood.signs);
     fareScene.setNight(mood.lamps);
     particles.setBright(mood.street);
     lampMap.at = null;
@@ -299,7 +305,7 @@ async function start() {
       place(car);
       Object.keys(shown).forEach((k) => delete shown[k]);
       particles.clear();
-      traffic.clear(); walkers.clear(); finished = false; clock = 0; closing = 0; owed = 0;
+      traffic.clear(); walkers.clear(); rail.clear(); finished = false; clock = 0; closing = 0; owed = 0;
       nav = session.guide.update(car, 0, session.stop);
       fareScene.clear();
       $('#trip').hidden = !taxi;
@@ -342,7 +348,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'driving') openMenu('paused'); });
 
   function onHit(hit) {
-    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車', person: '行人' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
+    const what = { gate: '校門', pole: '號誌桿', bridge: '橋墩或引道', filler: '建物（示意）', car: '其他車輛', moto: '其他機車', person: '行人', train: '火車' }[hit.kind] ?? (hit.name ? `建物（${hit.name}）` : '建物');
     if (hit.impactKmh > 6) particles.burst({ x: car.x + Math.cos(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, y: car.y + Math.sin(car.heading) * Math.sign(car.speed || 1) * car.spec.length * 0.5, z: car.z }, hit.impactKmh);
     if (hit.person) walkers.bump(hit.person);
     if (hit.impactKmh > 2) sound.hit(hit.impactKmh);
@@ -590,9 +596,10 @@ async function start() {
         if (hit) onHit(hit);
       }
       clock += dt;
-      traffic.update(car, clock, dt, { path: session.leg.track.lanePath(), side: lamp.side, people: walkers.onRoad });
+      traffic.update(car, clock, dt, { path: session.leg.track.lanePath(), side: lamp.side, people: walkers.onRoad, gates: (c) => rail.barriers(c) });
+      rail.update(car, dt, traffic.cars);
       walkers.count = Math.round(PEOPLE * (mood.lamps === 1 ? 0.6 : 1) * (mood.wet ? 0.7 : 1)); // 夜裡和雨天人比較少
-      walkers.update(car, clock, dt, { cars: traffic.cars, path: session.leg.track.lanePath(), solid: world.city });
+      walkers.update(car, clock, dt, { cars: traffic.cars, path: session.leg.track.lanePath(), solid: walkable });
       lamp.update(car, dt);
       const { nav: guide, rules, taxi: job, rerouted } = session.update(car, lamp.side, clock, dt, charges);
       charges = [];
@@ -627,7 +634,7 @@ async function start() {
     if (Math.hypot(car.x - treesAt[0], car.y - treesAt[1]) > 15) { treesAt = [car.x, car.y]; trees = world.props.trees(car.x, car.y); }
     particles.update(mode === 'driving' && !waiting ? dt : 0, { car, z: car.z, moto: ride === 'moto', off: nav.off, trees, height: renderer.domElement.height, wet: weather === 'rain' });
     if (mode !== 'paused' && !waiting) { light.rainTime.value = (light.rainTime.value + dt) % 600; rain.update(dt, { car, z: car.z, inside: first && mode === 'driving', moto: ride === 'moto', height: renderer.domElement.height }); }
-    if (mode === 'driving' && !waiting) sound.update(dt, { car, ride, rpm: ride === 'moto' ? scooterRpm() : engineRpm(), lit: lamp.lit, inside: first, others: traffic.cars, wet: weather === 'rain' });
+    if (mode === 'driving' && !waiting) sound.update(dt, { train: Math.max(0, ...rail.trains.map((t) => (t.near < 160 ? (1 - t.near / 160) ** 1.5 * Math.min(1, t.speed / 20) : 0))), bell: Math.max(0, ...rail.gates.map((g) => (g.closed ? 1 - Math.hypot(g.x - car.x, g.y - car.y) / 110 : 0))), car, ride, rpm: ride === 'moto' ? scooterRpm() : engineRpm(), lit: lamp.lit, inside: first, others: traffic.cars, wet: weather === 'rain' });
     const t = owed / STEP;
     if (!$('#hud').hidden) drawMinimap(car, session.leg, dt, session.shift?.target?.atM);
     render({
@@ -649,7 +656,7 @@ async function start() {
   // 自動試駕檢查用，只有網址加 ?debug 時才有
   if (debug) {
     window.game = {
-      net, world, traffic, walkers, renderer, scene, camera, roadSigns, sound, setTime, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
+      net, world, traffic, walkers, rail, renderer, scene, camera, roadSigns, sound, setTime, advance, lamp, get session() { return session; }, get leg() { return session.leg; }, get referee() { return session.referee; }, get shift() { return session.shift; },
       get clock() { return clock; }, set clock(t) { clock = t; }, get nav() { return nav; }, get car() { return car; }, get mode() { return mode; }, place: (p) => place(spawn(p), null), get frames() { return frames; },
       get fps() { return ((frames.length - 1) * 1000) / (frames.at(-1) - frames[0]); },
     };

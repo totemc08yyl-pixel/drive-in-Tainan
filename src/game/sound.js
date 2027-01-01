@@ -94,6 +94,7 @@ export class Sound {
     this.rain = voice('air', { type: 'highpass', frequency: 1900, Q: 0.3 });
     this.patter = voice('air', { type: 'bandpass', frequency: 1100, Q: 0.6 }, this.master);
     this.town = voice('road', { type: 'lowpass', frequency: 320, Q: 0.2 });
+    this.train = voice('road', { type: 'lowpass', frequency: 260, Q: 0.5 });
     // 身邊最近的兩輛車
     this.others = [0, 1].map(() => { const pan = ctx.createStereoPanner ? node('createStereoPanner', {}, this.cabin) : this.cabin; return { ...voice('road', { type: 'bandpass', frequency: 420, Q: 0.4 }, pan), pan: pan.pan ?? null }; });
     const horn = this.hornGain = node('createGain', { gain: 0 }, this.cabin);
@@ -133,7 +134,7 @@ export class Sound {
   }
 
   // ---------- 每一幀 ----------
-  update(dt, { car, ride, rpm, lit, inside, others, wet }) {
+  update(dt, { car, ride, rpm, lit, inside, others, wet, train = 0, bell = 0 }) {
     if (!this.on || !dt) return;
     if (ride !== this.ride) this.horn(false);
     this.ride = ride;
@@ -161,6 +162,10 @@ export class Sound {
     to(this.rain.gain.gain, wet ? 0.085 : 0, 0.4);
     to(this.patter.gain.gain, wet && inside && ride === 'car' ? 0.07 : 0, 0.15);
     to(this.cabin.frequency, inside && ride === 'car' ? 1700 : 12000, 0.1);
+    to(this.train.gain.gain, train * 1.1, 0.15);
+    to(this.train.cut.frequency, 180 + train * 420, 0.2);
+    // 平交道的噹噹聲
+    if (bell > 0.02 && (this.bellAt = (this.bellAt ?? 0) - dt) <= 0) { this.bellAt = 0.42; this.bellHigh = !this.bellHigh; this.#tone(this.bellHigh ? 720 : 620, 0, 0.38, 0.12 * bell, 'triangle'); this.#tone(this.bellHigh ? 1830 : 1570, 0, 0.2, 0.05 * bell); }
     const near = others.map((o) => ({ o, d: Math.hypot(o.x - car.x, o.y - car.y) })).sort((a, b) => a.d - b.d);
     this.others.forEach((voice, i) => {
       const it = near[i];

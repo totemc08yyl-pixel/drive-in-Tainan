@@ -44,6 +44,7 @@ export function autopilot({ track, signals, steps }, { traffic = null } = {}) {
     const ray = { cum: [0, 40], at: (d) => ({ x: car.x + Math.cos(car.heading) * d, y: car.y + Math.sin(car.heading) * d, heading: car.heading }) };
     const soon = (traffic?.cars ?? []).filter((c) => c.speed > 0.5 && Math.abs(Math.sin(c.heading - car.heading)) > 0.3).map((c) => ({ ...c, x: c.x + Math.cos(c.heading) * c.speed * 0.8, y: c.y + Math.sin(c.heading) * c.speed * 0.8 }));
     const fronts = traffic ? [gapAhead(path, here.s, car, traffic.cars, 14 + v * 3, 1), gapAhead(ray, 0, car, traffic.cars, length / 2 + 1.5 + v * v / 8, 0.3), gapAhead(path, here.s, car, soon, 8 + v * 1.5)] : [];
+    if (traffic?.gates) fronts.push(gapAhead(path, here.s, car, traffic.gates(car), 20 + v * 4, 1));
     for (const front of fronts) if (front) want = Math.min(want, front.gap < 2.5 ? 0 : Math.sqrt(Math.max(0, front.speed) ** 2 + 5 * (front.gap - 2.5)));
     if (Math.abs(e) > 0.35) want = Math.min(want, Math.abs(e) > 0.8 ? 3 : 4.5); // 還沒轉正之前不加速
     const g = signals.find((x) => x.stopM > s + length / 2 - 0.2);
