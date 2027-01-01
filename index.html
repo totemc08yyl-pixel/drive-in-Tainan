@@ -53,6 +53,13 @@
           <ol id="violations" aria-label="違規紀錄"></ol>
         </div>
       </div>
+      <div id="journal" hidden>
+        <h1>行車日誌</h1>
+        <p id="journal-total"></p>
+        <h2 id="journal-count"></h2>
+        <ul id="sights" tabindex="0" aria-labelledby="journal-count"></ul>
+        <button id="journal-back" type="button">返回</button>
+      </div>
       <div id="pick">
         <label>車種 <select id="ride"><option value="car">汽車</option><option value="moto">機車</option></select></label>
         <label>玩法 <select id="play"><option value="taxi">計程車載客</option><option value="practice">駕駛練習</option></select></label>
@@ -80,6 +87,7 @@
         <button id="restart" type="button" hidden>回到起點</button>
         <button id="back" type="button" hidden>回到車道</button>
         <button id="close" type="button" hidden>收班結算</button>
+        <button id="journal-open" type="button">行車日誌</button>
         <a href="map.html">路線資料檢視</a>
       </div>
       <p class="note">房屋外框多半來自 OpenStreetMap，沒有資料的市區路段補了示意的街屋；騎樓、門面、招牌和店名都是虛構的，不是實景。地標與廟宇的外觀、建物高度、部分車道與標線、號誌秒數和多數速限、待轉格和禁行機車道也是推定的；路名牌用地圖上的真實路名，桿位是推算的；停靠點是遊戲設定，車資依台南市 2022 年起的日間費率，外送的費用也是遊戲設定。山的形狀來自高程資料（GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey），路面是平的。本遊戲不能代替正式駕訓。</p>

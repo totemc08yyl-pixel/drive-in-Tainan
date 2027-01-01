@@ -8,6 +8,7 @@ import { to3 } from './geometry.js';
 import { Indicator } from './indicator.js';
 import { Glow } from './glow.js';
 import { blockZoom, createInput } from './input.js';
+import { Journal, SIGHTS } from './journal.js';
 import { FINISH_BEFORE_M } from './journey.js';
 import { createMinimap } from './minimap.js';
 import { LampMap, light, moodOf, MOODS, rainy, savedTime, saveTime, savedWeather, saveWeather } from './mood.js';
@@ -311,7 +312,33 @@ async function start() {
     $('#violations').hidden = !log.length;
     $('#records').hidden = !log.length && !(taxi && shift.trips.length);
   }
+  // ---------- 行車日誌 ----------
+  const journal = new Journal({ getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) });
+  let passing = null; // 剛經過的景點，等其他提示消失再說
+  function showJournal(on) {
+    $('#menu > div').classList.toggle('reading', on);
+    $('#journal').hidden = !on;
+    if (!on) { $('#journal-open').focus({ preventScroll: true }); return; }
+    $('#journal-total').textContent = `累計 ${journal.trips} 趟，開了 ${(journal.metres / 1000).toFixed(1)} 公里，營業額 ${journal.income} 元`;
+    $('#journal-count').textContent = `經過的景點 ${journal.seen.size}／${SIGHTS.length}`;
+    $('#sights').replaceChildren(...SIGHTS.map((s) => {
+      const li = document.createElement('li');
+      const area = document.createElement('small');
+      area.textContent = s.area;
+      li.classList.toggle('seen', journal.seen.has(s.name));
+      li.setAttribute('aria-label', `${s.name}，${s.area}，${journal.seen.has(s.name) ? '已經過' : '還沒去'}`);
+      li.append(s.name, area);
+      return li;
+    }));
+    $('#sights').scrollTop = 0;
+    $('#menu').scrollTop = 0;
+    $('#journal-back').focus({ preventScroll: true });
+  }
+  $('#journal-open').onclick = () => showJournal(true);
+  $('#journal-back').onclick = () => showJournal(false);
   function openMenu(next) {
+    journal.save();
+    if (!$('#journal').hidden) showJournal(false);
     mode = next;
     sound.pause();
     $('#toast').hidden = true;
@@ -362,7 +389,7 @@ async function start() {
   blockZoom();
   const input = createInput({
     isActive: () => mode === 'driving',
-    onPause: () => { if (mode === 'driving') openMenu('paused'); else if (mode === 'paused') drive({ fresh: false }); },
+    onPause: () => { if (mode === 'driving') openMenu('paused'); else if (!$('#journal').hidden) showJournal(false); else if (mode === 'paused') drive({ fresh: false }); },
     onSignal: (side) => signal(side),
     onReset: () => backToLane(),
     onHorn: (down) => sound.horn(down),
@@ -413,6 +440,7 @@ async function start() {
       if (e.type === 'pay') {
         if (shift.job.id === 'taxi') fareScene.alight(car);
         toast(`「${e.trip.quote}」`, { keep: true, seconds: 5, title: `收 ${e.trip.fare} 元　★${e.trip.stars.toFixed(1)}` });
+        journal.trip(e.trip);
         if (e.last) closing = 4;
       }
     }
@@ -641,6 +669,7 @@ async function start() {
         if (hit) onHit(hit);
       }
       clock += dt;
+      passing = journal.drive(car, Math.abs(car.speed) * dt) ?? passing;
       traffic.update(car, clock, dt, { path: session.leg.track.lanePath(), side: lamp.side, people: walkers.onRoad, gates: (c) => rail.barriers(c) });
       rail.update(car, dt, traffic.cars);
       walkers.count = Math.round(PEOPLE * (mood.lamps === 1 ? 0.6 : 1) * (mood.wet ? 0.7 : 1)); // 夜裡和雨天人比較少
@@ -657,6 +686,7 @@ async function start() {
       if (job) onTaxi(job);
       if (closing > 0 && (closing -= dt) <= 0) { finished = true; openMenu('finished'); }
       if (toastTimer > 0 && (toastTimer -= dt) <= 0) { $('#toast').hidden = true; toastKept = false; }
+      if (passing && !toastKept) { toast(`已記到行車日誌（${journal.seen.size}／${SIGHTS.length}）`, { keep: true, seconds: 3, title: `經過${passing.name}` }); passing = null; }
       if (!toastKept) {
         if (rules.hint) toast(rules.hint, { seconds: 0.4 });
         if (nav.off) toast(`偏離路線了，照箭頭開回去，或${RESET}`, { seconds: 0.4 });
