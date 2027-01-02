@@ -12,6 +12,7 @@ import { blockZoom, createInput } from './input.js';
 import { Journal, SIGHTS } from './journal.js';
 import { Medians } from './medians.js';
 import { FINISH_BEFORE_M } from './journey.js';
+import { createFullscreen } from './fullscreen.js';
 import { createMinimap } from './minimap.js';
 import { clockText, FLOW, LampMap, light, moodAt, moodOf, MOODS, rainy, savedTime, saveTime, savedWeather, saveWeather } from './mood.js';
 import { createMotoModel } from './moto-model.js';
@@ -485,6 +486,7 @@ async function start() {
   $('#close').onclick = () => { session.shift.close(); finished = true; openMenu('finished'); };
   $('#go').onclick = () => drive({ fresh: mode !== 'paused' });
   $('#restart').onclick = () => drive({ fresh: true });
+  createFullscreen({ auto: phone, button: $('#full'), help: $('#full-help'), starters: [$('#go'), $('#restart'), $('#back')] });
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'driving') openMenu('paused'); });
 
   function onHit(hit) {

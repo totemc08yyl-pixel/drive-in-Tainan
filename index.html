@@ -4,7 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>台南計程車</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="src/app/icon-192.png">
+  <link rel="manifest" href="src/app/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="src/app/icon-180.png">
+  <meta name="apple-mobile-web-app-title" content="台南計程車">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#141e22">
   <link rel="stylesheet" href="src/game/game.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
 </head>
@@ -46,6 +53,7 @@
     <div>
       <h1 id="menu-title">台南計程車</h1>
       <p id="menu-text"></p>
+      <p id="full-help" hidden><span></span> <a></a></p>
       <div id="result" hidden>
         <div id="income"><span>營業額</span><strong id="income-total"></strong><span id="income-note"></span></div>
         <div id="records" tabindex="0" role="group" aria-label="載客與違規紀錄">
@@ -89,6 +97,7 @@
         <button id="restart" type="button" hidden>回到起點</button>
         <button id="back" type="button" hidden>回到車道</button>
         <button id="close" type="button" hidden>收班結算</button>
+        <button id="full" type="button" hidden>全螢幕</button>
         <button id="journal-open" type="button">行車日誌</button>
         <a href="map.html">路線資料檢視</a>
       </div>
